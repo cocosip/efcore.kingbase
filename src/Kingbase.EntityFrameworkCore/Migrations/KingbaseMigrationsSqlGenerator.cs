@@ -102,6 +102,13 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
                 value.Schema = Scope(value.Schema, scope);
                 return;
             case AddForeignKeyOperation value:
+                if (value.OnDelete == ReferentialAction.SetDefault
+                    || value.OnUpdate == ReferentialAction.SetDefault)
+                {
+                    throw new NotSupportedException(
+                        "Foreign key SET DEFAULT actions are not supported by the Kingbase provider in P0.");
+                }
+
                 value.Schema = Scope(value.Schema, scope);
                 if (value.PrincipalSchema is not null)
                 {

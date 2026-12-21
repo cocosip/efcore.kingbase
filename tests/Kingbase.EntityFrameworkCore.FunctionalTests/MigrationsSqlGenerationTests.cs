@@ -319,4 +319,33 @@ public sealed class MigrationsSqlGenerationTests
         Assert.Contains("DELETE FROM " + expectedTable, delete, StringComparison.Ordinal);
         Assert.Contains("WHERE", delete, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Theory]
+    [InlineData(KingbaseCompatibilityMode.PostgreSql, true)]
+    [InlineData(KingbaseCompatibilityMode.PostgreSql, false)]
+    [InlineData(KingbaseCompatibilityMode.Oracle, true)]
+    [InlineData(KingbaseCompatibilityMode.Oracle, false)]
+    [InlineData(KingbaseCompatibilityMode.MySql, true)]
+    [InlineData(KingbaseCompatibilityMode.MySql, false)]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, true)]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, false)]
+    public void Foreign_key_SetDefault_action_is_rejected_before_sql(
+        KingbaseCompatibilityMode mode,
+        bool onDelete)
+    {
+        using var context = Create(mode);
+        var operation = new AddForeignKeyOperation
+        {
+            Table = "Entities",
+            Columns = ["Id"],
+            PrincipalTable = "Parents",
+            PrincipalColumns = ["Id"],
+            OnDelete = onDelete ? ReferentialAction.SetDefault : ReferentialAction.Restrict,
+            OnUpdate = onDelete ? ReferentialAction.Restrict : ReferentialAction.SetDefault
+        };
+
+        var exception = Assert.Throws<NotSupportedException>(() => Generate(context, operation));
+
+        Assert.Contains("SET DEFAULT", exception.Message, StringComparison.Ordinal);
+    }
 }
