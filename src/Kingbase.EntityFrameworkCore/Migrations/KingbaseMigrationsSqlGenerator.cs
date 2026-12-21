@@ -65,6 +65,14 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
             case DropTableOperation value:
                 value.Schema = Scope(value.Schema, scope);
                 return;
+            case AlterTableOperation value:
+                value.Schema = Scope(value.Schema, scope);
+                if (value.OldTable is not null)
+                {
+                    value.OldTable.Schema = Scope(value.OldTable.Schema, scope);
+                }
+
+                return;
             case RenameTableOperation value:
                 value.Schema = Scope(value.Schema, scope);
                 if (value.NewSchema is not null)
@@ -506,6 +514,23 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
     }
 
     protected override void Generate(
+        AlterTableOperation operation,
+        IModel? model,
+        MigrationCommandListBuilder builder)
+    {
+        if (operation.Comment is not null)
+        {
+            AppendTableComment(operation.Schema, operation.Name, operation.Comment, builder);
+            return;
+        }
+
+        if (operation.OldTable?.Comment is not null)
+        {
+            AppendRemoveTableComment(operation.Schema, operation.Name, builder);
+        }
+    }
+
+    protected override void Generate(
         AddColumnOperation operation,
         IModel? model,
         MigrationCommandListBuilder builder,
@@ -857,6 +882,36 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         EndStatement(builder);
     }
 
+    private void AppendRemoveTableComment(
+        string? schema,
+        string table,
+        MigrationCommandListBuilder builder)
+    {
+        if (_mode == KingbaseCompatibilityMode.SqlServer)
+        {
+            AppendSqlServerDropComment(schema, table, name: null, builder);
+            return;
+        }
+
+        if (_mode == KingbaseCompatibilityMode.MySql)
+        {
+            builder.Append("ALTER TABLE ")
+                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(table, schema))
+                .Append(" COMMENT = ''")
+                .AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
+        }
+        else
+        {
+            builder.Append("COMMENT ON TABLE ")
+                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(table, schema))
+                .Append(" IS ")
+                .Append(_mode == KingbaseCompatibilityMode.Oracle ? StringLiteral("") : "NULL")
+                .AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
+        }
+
+        EndStatement(builder);
+    }
+
     private void AppendColumnComment(
         string? schema,
         string table,
@@ -923,18 +978,21 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
     private void AppendSqlServerDropComment(
         string? schema,
         string table,
-        string name,
+        string? name,
         MigrationCommandListBuilder builder)
     {
         var schemaLiteral = NStringLiteral(schema ?? string.Empty);
         var tableLiteral = NStringLiteral(table);
-        var columnLiteral = NStringLiteral(name);
         var levelKey = "N'SCHEMA', " + schemaLiteral
-            + ", N'TABLE', " + tableLiteral
-            + ", N'COLUMN', " + columnLiteral;
+            + ", N'TABLE', " + tableLiteral;
         var levels = "@level0type = N'SCHEMA', @level0name = " + schemaLiteral
-            + ", @level1type = N'TABLE', @level1name = " + tableLiteral
-            + ", @level2type = N'COLUMN', @level2name = " + columnLiteral;
+            + ", @level1type = N'TABLE', @level1name = " + tableLiteral;
+        if (name is not null)
+        {
+            var columnLiteral = NStringLiteral(name);
+            levelKey += ", N'COLUMN', " + columnLiteral;
+            levels += ", @level2type = N'COLUMN', @level2name = " + columnLiteral;
+        }
 
         builder.AppendLine(
                 "IF EXISTS (SELECT 1 FROM sys.fn_listextendedproperty(N'MS_Description', "

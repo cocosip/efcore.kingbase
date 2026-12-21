@@ -208,6 +208,49 @@ public sealed class MigrationsSqlGenerationTests
     }
 
     [Theory]
+    [InlineData(KingbaseCompatibilityMode.PostgreSql, "COMMENT ON TABLE \"app\".\"Item\" IS NULL;")]
+    [InlineData(KingbaseCompatibilityMode.Oracle, "COMMENT ON TABLE \"app\".\"Item\" IS '';")]
+    [InlineData(KingbaseCompatibilityMode.MySql, "ALTER TABLE `app`.`Item` COMMENT = '';")]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, "EXEC sys.sp_dropextendedproperty @name = N'MS_Description'")]
+    public void Alter_table_comment_change_and_removal_are_emitted(
+        KingbaseCompatibilityMode mode,
+        string expectedRemovalFragment)
+    {
+        using var context = Create(mode);
+        var oldTable = new CreateTableOperation { Schema = "app", Name = "Item", Comment = "旧注释" };
+        var changeSql = Generate(context, new AlterTableOperation
+        {
+            Schema = "app",
+            Name = "Item",
+            Comment = "新表注释",
+            OldTable = oldTable
+        });
+        var removalSql = Generate(context, new AlterTableOperation
+        {
+            Schema = "app",
+            Name = "Item",
+            Comment = null,
+            OldTable = oldTable
+        });
+
+        Assert.Contains("新表注释", changeSql, StringComparison.Ordinal);
+        if (mode == KingbaseCompatibilityMode.SqlServer)
+        {
+            Assert.Contains("sys.sp_updateextendedproperty", changeSql, StringComparison.Ordinal);
+            Assert.Contains("sys.sp_addextendedproperty", changeSql, StringComparison.Ordinal);
+            Assert.Contains("@level1name = N'Item'", changeSql, StringComparison.Ordinal);
+            Assert.Contains("sys.sp_dropextendedproperty", removalSql, StringComparison.Ordinal);
+            Assert.Contains("@level1name = N'Item'", removalSql, StringComparison.Ordinal);
+            Assert.DoesNotContain("sp_addextendedproperty", removalSql, StringComparison.Ordinal);
+            Assert.DoesNotContain("sp_updateextendedproperty", removalSql, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Equal(expectedRemovalFragment, removalSql.Trim());
+        }
+    }
+
+    [Theory]
     [InlineData(KingbaseCompatibilityMode.PostgreSql, "ALTER TABLE \"app\".\"Item\" RENAME TO \"Renamed\"")]
     [InlineData(KingbaseCompatibilityMode.MySql, "ALTER TABLE `app`.`Item` RENAME TO `Renamed`")]
     [InlineData(KingbaseCompatibilityMode.Oracle, "ALTER TABLE \"app\".\"Item\" RENAME TO \"Renamed\"")]
