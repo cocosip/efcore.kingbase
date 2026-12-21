@@ -814,9 +814,9 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
             .Append("JOIN sys.columns AS c ON c.object_id = dc.parent_object_id AND c.column_id = dc.parent_column_id ")
             .Append("JOIN sys.tables AS t ON t.object_id = c.object_id ")
             .Append("JOIN sys.schemas AS s ON s.schema_id = t.schema_id ")
-            .Append("WHERE s.name = ").Append(StringLiteral(schema))
-            .Append(" AND t.name = ").Append(StringLiteral(operation.Table))
-            .Append(" AND c.name = ").Append(StringLiteral(operation.Name)).AppendLine(";")
+            .Append("WHERE s.name = ").Append(NStringLiteral(schema))
+            .Append(" AND t.name = ").Append(NStringLiteral(operation.Table))
+            .Append(" AND c.name = ").Append(NStringLiteral(operation.Name)).AppendLine(";")
             .Append("IF @ef_default IS NOT NULL EXEC(N'ALTER TABLE ").Append(escapedTable)
             .Append(" DROP CONSTRAINT [' + REPLACE(@ef_default, N']', N']]') + N']');")
             .AppendLine();
