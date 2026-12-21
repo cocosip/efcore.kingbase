@@ -152,9 +152,18 @@ internal sealed class KingbaseTypeMapping : RelationalTypeMapping
             "real" => GenerateFloatingLiteral(providerValue, "real"),
             "double precision" => GenerateFloatingLiteral(providerValue, "double precision"),
             "text" or "character varying" or "character" => GenerateStringLiteral((string)providerValue),
-            "bytea" => _mode == KingbaseCompatibilityMode.Oracle
-                ? $"hextoraw('{Convert.ToHexString((byte[])providerValue)}')"
-                : $"decode('{Convert.ToHexString((byte[])providerValue)}','hex')",
+            "bytea" => _mode switch
+            {
+                KingbaseCompatibilityMode.PostgreSql =>
+                    $"decode('{Convert.ToHexString((byte[])providerValue)}','hex')",
+                KingbaseCompatibilityMode.Oracle =>
+                    $"hextoraw('{Convert.ToHexString((byte[])providerValue)}')",
+                KingbaseCompatibilityMode.MySql =>
+                    $"X'{Convert.ToHexString((byte[])providerValue)}'",
+                KingbaseCompatibilityMode.SqlServer =>
+                    $"0x{Convert.ToHexString((byte[])providerValue)}",
+                _ => throw new NotSupportedException($"Unsupported compatibility mode '{_mode}'.")
+            },
             "uuid" => $"'{((Guid)providerValue).ToString("D", CultureInfo.InvariantCulture)}'",
             "date" => $"DATE '{((DateOnly)providerValue).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}'",
             "time without time zone" => $"TIME '{((TimeOnly)providerValue).ToString("HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}'",
@@ -180,9 +189,15 @@ internal sealed class KingbaseTypeMapping : RelationalTypeMapping
         return value;
     }
 
-    private static string GenerateFloatingLiteral(object value, string storeType)
+    private string GenerateFloatingLiteral(object value, string storeType)
     {
         var number = Convert.ToDouble(value, CultureInfo.InvariantCulture);
+        if (!double.IsFinite(number) && _mode != KingbaseCompatibilityMode.PostgreSql)
+        {
+            throw new NotSupportedException(
+                $"Non-finite {storeType} literals are not supported in {_mode} mode in P0; the profile must prove server support first.");
+        }
+
         if (double.IsNaN(number))
         {
             return $"CAST('NaN' AS {storeType})";

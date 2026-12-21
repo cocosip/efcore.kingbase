@@ -75,6 +75,11 @@ Mode-specific SQL shapes are generated for these translations, but live semantic
 remains gated by the evidence ledger in the repository; SQL shape checks alone are not live
 proof.
 
+Binary SQL literals use each mode's hex syntax (`decode(...,'hex')`, `hextoraw(...)`, `X'...'`,
+or `0x...`). In P0, non-finite `float`/`double` SQL literals (defaults/seed data) are emitted
+only in `PostgreSql` mode; Oracle/MySQL/SQLServer modes reject them until the declared live
+profile proves support.
+
 ## Migrations and tooling
 
 Install `Microsoft.EntityFrameworkCore.Design` in the application for `dotnet ef`. Design-time

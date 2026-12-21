@@ -97,4 +97,47 @@ public sealed class TypeFacetTests
     public void Explicit_unsupported_store_types_are_rejected(KingbaseCompatibilityMode mode)
         => AssertModelRejected(mode, builder =>
             builder.Entity<TestEntity>().Property(value => value.Name).HasColumnType("json"));
+
+    [Theory]
+    [InlineData(KingbaseCompatibilityMode.PostgreSql, "decode('00ABFF','hex')")]
+    [InlineData(KingbaseCompatibilityMode.Oracle, "hextoraw('00ABFF')")]
+    [InlineData(KingbaseCompatibilityMode.MySql, "X'00ABFF'")]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, "0x00ABFF")]
+    public void Binary_literals_use_the_mode_specific_hex_syntax(
+        KingbaseCompatibilityMode mode,
+        string expected)
+    {
+        using var context = new TestContext(TestSupport.Options(mode));
+        var mapping = context.GetService<IRelationalTypeMappingSource>().FindMapping(typeof(byte[]))!;
+
+        Assert.Equal(expected, mapping.GenerateSqlLiteral(new byte[] { 0x00, 0xAB, 0xFF }));
+    }
+
+    [Theory]
+    [InlineData(KingbaseCompatibilityMode.PostgreSql, true)]
+    [InlineData(KingbaseCompatibilityMode.Oracle, false)]
+    [InlineData(KingbaseCompatibilityMode.MySql, false)]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, false)]
+    public void Non_finite_floating_literals_are_pg_only_until_profile_proof(
+        KingbaseCompatibilityMode mode,
+        bool supported)
+    {
+        using var context = new TestContext(TestSupport.Options(mode));
+        var source = context.GetService<IRelationalTypeMappingSource>();
+        var floatMapping = source.FindMapping(typeof(float))!;
+        var doubleMapping = source.FindMapping(typeof(double))!;
+
+        if (supported)
+        {
+            Assert.Equal("CAST('NaN' AS real)", floatMapping.GenerateSqlLiteral(float.NaN));
+            Assert.Equal("CAST('Infinity' AS double precision)", doubleMapping.GenerateSqlLiteral(double.PositiveInfinity));
+            Assert.Equal("CAST('-Infinity' AS double precision)", doubleMapping.GenerateSqlLiteral(double.NegativeInfinity));
+        }
+        else
+        {
+            Assert.Throws<NotSupportedException>(() => floatMapping.GenerateSqlLiteral(float.NaN));
+            Assert.Throws<NotSupportedException>(() => doubleMapping.GenerateSqlLiteral(double.PositiveInfinity));
+            Assert.Throws<NotSupportedException>(() => doubleMapping.GenerateSqlLiteral(double.NegativeInfinity));
+        }
+    }
 }
