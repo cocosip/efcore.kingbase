@@ -1,0 +1,15 @@
+artifacts/
+bin/
+obj/
+*.user
+*.suo
+.vs/
+.idea/
+.vscode/
+TestResults/
+*.trx
+*.nupkg
+*.snupkg
+*.log
+__pycache__/
+*.pyc

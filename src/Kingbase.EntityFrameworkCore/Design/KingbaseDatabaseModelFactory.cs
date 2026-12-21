@@ -1,0 +1,714 @@
+#pragma warning disable EF1001 // Database model factory is the provider's design-time reverse-engineering extension point.
+using System.Data;
+using System.Data.Common;
+using System.Globalization;
+using KingbaseConnector;
+using Kingbase.EntityFrameworkCore.Internal;
+using Microsoft.EntityFrameworkCore.Design.Internal;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Scaffolding;
+using Microsoft.EntityFrameworkCore.Scaffolding.Metadata;
+
+namespace Kingbase.EntityFrameworkCore.Design;
+
+internal sealed class KingbaseDatabaseModelFactory : IDatabaseModelFactory
+{
+    private readonly IOperationReporter _reporter;
+
+    public KingbaseDatabaseModelFactory(IOperationReporter reporter)
+        => _reporter = reporter;
+
+    public DatabaseModel Create(string connectionString, DatabaseModelFactoryOptions options)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(connectionString);
+        ArgumentNullException.ThrowIfNull(options);
+
+        KingbaseConnectionStringBuilder builder;
+        try
+        {
+            builder = new KingbaseConnectionStringBuilder(connectionString);
+        }
+        catch (Exception exception) when (exception is ArgumentException or FormatException)
+        {
+            throw new ArgumentException("The Kingbase connection string is invalid.", nameof(connectionString), exception);
+        }
+
+        _ = ParseExplicitMode(builder);
+        using var connection = new KingbaseConnection(connectionString);
+        return Create(connection, options);
+    }
+
+    public DatabaseModel Create(DbConnection connection, DatabaseModelFactoryOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(options);
+        if (connection is not KingbaseConnection)
+        {
+            throw new ArgumentException("Scaffolding requires a KingbaseConnector.KingbaseConnection.", nameof(connection));
+        }
+
+        KingbaseConnectionStringBuilder builder;
+        try
+        {
+            builder = new KingbaseConnectionStringBuilder(connection.ConnectionString);
+        }
+        catch (Exception exception) when (exception is ArgumentException or FormatException)
+        {
+            throw new ArgumentException("The supplied KingbaseConnection has an invalid connection string.", nameof(connection), exception);
+        }
+
+        var mode = ParseExplicitMode(builder);
+        var opened = connection.State == ConnectionState.Closed;
+        if (opened)
+        {
+            connection.Open();
+        }
+
+        try
+        {
+            return ReadModel(connection, mode, options);
+        }
+        finally
+        {
+            if (opened)
+            {
+                connection.Close();
+            }
+        }
+    }
+
+    private static KingbaseCompatibilityMode ParseExplicitMode(KingbaseConnectionStringBuilder builder)
+        => builder.CompatibilityMode switch
+        {
+            KingbaseConnector.KingbaseCompatibilityMode.PostgreSql => KingbaseCompatibilityMode.PostgreSql,
+            KingbaseConnector.KingbaseCompatibilityMode.Oracle => KingbaseCompatibilityMode.Oracle,
+            KingbaseConnector.KingbaseCompatibilityMode.MySql => KingbaseCompatibilityMode.MySql,
+            KingbaseConnector.KingbaseCompatibilityMode.SqlServer => KingbaseCompatibilityMode.SqlServer,
+            _ => throw new InvalidOperationException(
+                "Scaffolding requires the connection string to contain an explicit Compatibility Mode=PostgreSql|Oracle|MySql|SqlServer value. Missing or Auto mode is not accepted because scaffold output needs a fixed mode.")
+        };
+
+    private DatabaseModel ReadModel(
+        DbConnection connection,
+        KingbaseCompatibilityMode mode,
+        DatabaseModelFactoryOptions options)
+    {
+        var requestedSchemas = options.Schemas.Where(value => !string.IsNullOrEmpty(value)).ToList();
+        if (requestedSchemas.Count == 0)
+        {
+            requestedSchemas.Add(ReadCurrentSchema(connection, mode));
+        }
+
+        var tableFilter = new HashSet<string>(options.Tables, StringComparer.Ordinal);
+        var model = new DatabaseModel
+        {
+            DatabaseName = connection.Database,
+            DefaultSchema = requestedSchemas.Count == 1 ? requestedSchemas[0] : null
+        };
+        var tables = new Dictionary<(string Schema, string Name), DatabaseTable>();
+        var columnInfo = new Dictionary<(DatabaseTable Table, string Name), ColumnMetadata>();
+
+        ReadTables(connection, mode, requestedSchemas, tableFilter, tables);
+        ReadColumns(connection, mode, requestedSchemas, tables, columnInfo);
+        ReadPrimaryAndUniqueConstraints(connection, requestedSchemas, tables);
+        ReadIndexes(connection, mode, requestedSchemas, tables);
+        ReadForeignKeys(connection, requestedSchemas, tables);
+
+        foreach (var table in tables.Values)
+        {
+            if (table.PrimaryKey is null)
+            {
+                _reporter.WriteWarning(
+                    $"Table '{table.Schema}.{table.Name}' has no primary key and was skipped because keyless mappings are outside P0.");
+                continue;
+            }
+
+            model.Tables.Add(table);
+            table.Database = model;
+            var keyColumns = new HashSet<string>(table.PrimaryKey.Columns.Select(column => column.Name), StringComparer.Ordinal);
+            foreach (var column in table.Columns.ToList())
+            {
+                var metadata = columnInfo[(table, column.Name)];
+                var (clrType, storeType) = ResolveType(mode, metadata, keyColumns.Contains(column.Name));
+                if (clrType is null || storeType is null)
+                {
+                    _reporter.WriteWarning(
+                        $"Column '{table.Schema}.{table.Name}.{column.Name}' has unsupported type '{metadata.UdtName ?? metadata.DataType}' and was skipped.");
+                    table.Columns.Remove(column);
+                    continue;
+                }
+
+                column.StoreType = storeType;
+                column[ScaffoldingAnnotationNames.ClrType] = clrType;
+            }
+        }
+
+        foreach (var table in tables.Values.Where(table => table.PrimaryKey is not null))
+        {
+            foreach (var index in table.Indexes.ToList())
+            {
+                if (index.Columns.Any(column => !table.Columns.Contains(column)))
+                {
+                    table.Indexes.Remove(index);
+                }
+            }
+        }
+
+        return model;
+    }
+
+    private static void ReadTables(
+        DbConnection connection,
+        KingbaseCompatibilityMode mode,
+        IReadOnlyList<string> schemas,
+        HashSet<string> tableFilter,
+        Dictionary<(string Schema, string Name), DatabaseTable> tables)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT t.table_schema, t.table_name, "
+            + "(SELECT d.description FROM pg_catalog.pg_class c "
+            + " JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+            + " JOIN pg_catalog.pg_description d ON d.objoid = c.oid AND d.objsubid = 0 "
+            + " WHERE n.nspname = t.table_schema AND c.relname = t.table_name LIMIT 1) AS table_comment "
+            + "FROM information_schema.tables t "
+            + "WHERE t.table_type = 'BASE TABLE' AND t.table_schema IN (" + AddSchemaParameters(command, schemas) + ") "
+            + "ORDER BY t.table_schema, t.table_name";
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            var schema = reader.GetString(0);
+            var name = reader.GetString(1);
+            if (tableFilter.Count > 0 && !tableFilter.Contains(name) && !tableFilter.Contains(schema + "." + name))
+            {
+                continue;
+            }
+
+            tables[(schema, name)] = new DatabaseTable
+            {
+                Schema = schema,
+                Name = name,
+                Comment = GetNullableString(reader, 2)
+            };
+        }
+    }
+
+    private static void ReadColumns(
+        DbConnection connection,
+        KingbaseCompatibilityMode mode,
+        IReadOnlyList<string> schemas,
+        Dictionary<(string Schema, string Name), DatabaseTable> tables,
+        Dictionary<(DatabaseTable Table, string Name), ColumnMetadata> columnInfo)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT c.table_schema, c.table_name, c.column_name, c.data_type, c.udt_name, "
+            + "c.character_maximum_length, c.numeric_precision, c.numeric_scale, c.datetime_precision, "
+            + "c.is_nullable, c.column_default, c.is_identity, c.is_generated, c.generation_expression, "
+            + "(SELECT d.description FROM pg_catalog.pg_attribute a "
+            + " JOIN pg_catalog.pg_class cl ON cl.oid = a.attrelid "
+            + " JOIN pg_catalog.pg_namespace n ON n.oid = cl.relnamespace "
+            + " JOIN pg_catalog.pg_description d ON d.objoid = cl.oid AND d.objsubid = a.attnum "
+            + " WHERE n.nspname = c.table_schema AND cl.relname = c.table_name AND a.attname = c.column_name LIMIT 1) AS column_comment "
+            + "FROM information_schema.columns c "
+            + "WHERE c.table_schema IN (" + AddSchemaParameters(command, schemas) + ") "
+            + "ORDER BY c.table_schema, c.table_name, c.ordinal_position";
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            var schema = reader.GetString(0);
+            var tableName = reader.GetString(1);
+            var name = reader.GetString(2);
+            if (!tables.TryGetValue((schema, tableName), out var table))
+            {
+                continue;
+            }
+
+            var dataType = reader.GetString(3);
+            var udtName = reader.GetString(4);
+            var maxLength = GetNullableInt(reader, 5);
+            var precision = GetNullableInt(reader, 6);
+            var scale = GetNullableInt(reader, 7);
+            var dateTimePrecision = GetNullableInt(reader, 8);
+            var isNullable = string.Equals(GetNullableString(reader, 9), "YES", StringComparison.OrdinalIgnoreCase);
+            var defaultSql = GetNullableString(reader, 10);
+            var isIdentity = string.Equals(GetNullableString(reader, 11), "YES", StringComparison.OrdinalIgnoreCase);
+            var isGenerated = string.Equals(GetNullableString(reader, 12), "ALWAYS", StringComparison.OrdinalIgnoreCase);
+            var generationExpression = GetNullableString(reader, 13);
+            var comment = GetNullableString(reader, 14);
+
+            var isSerial = defaultSql is not null
+                && defaultSql.StartsWith("nextval(", StringComparison.OrdinalIgnoreCase);
+            var column = new DatabaseColumn
+            {
+                Table = table,
+                Name = name,
+                IsNullable = isNullable,
+                Comment = comment
+            };
+            if (isGenerated && generationExpression is not null)
+            {
+                column.ComputedColumnSql = generationExpression;
+                column.IsStored = true;
+                column.ValueGenerated = ValueGenerated.OnAddOrUpdate;
+            }
+            else if (isIdentity || isSerial)
+            {
+                column.ValueGenerated = ValueGenerated.OnAdd;
+            }
+            else if (defaultSql is not null)
+            {
+                column.DefaultValueSql = defaultSql;
+            }
+
+            var metadata = new ColumnMetadata(
+                dataType,
+                udtName,
+                maxLength,
+                precision,
+                scale,
+                dateTimePrecision,
+                isIdentity || isSerial);
+            columnInfo[(table, name)] = metadata;
+            table.Columns.Add(column);
+        }
+    }
+
+    private static void ReadPrimaryAndUniqueConstraints(
+        DbConnection connection,
+        IReadOnlyList<string> schemas,
+        Dictionary<(string Schema, string Name), DatabaseTable> tables)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT tc.table_schema, tc.table_name, tc.constraint_name, tc.constraint_type, kcu.column_name "
+            + "FROM information_schema.table_constraints tc "
+            + "JOIN information_schema.key_column_usage kcu "
+            + " ON tc.constraint_schema = kcu.constraint_schema "
+            + " AND tc.constraint_name = kcu.constraint_name "
+            + " AND tc.table_schema = kcu.table_schema AND tc.table_name = kcu.table_name "
+            + "WHERE tc.constraint_type IN ('PRIMARY KEY', 'UNIQUE') "
+            + " AND tc.table_schema IN (" + AddSchemaParameters(command, schemas) + ") "
+            + "ORDER BY tc.table_schema, tc.table_name, tc.constraint_name, kcu.ordinal_position";
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            var schema = reader.GetString(0);
+            var tableName = reader.GetString(1);
+            var constraintName = reader.GetString(2);
+            var constraintType = reader.GetString(3);
+            var columnName = reader.GetString(4);
+            if (!tables.TryGetValue((schema, tableName), out var table))
+            {
+                continue;
+            }
+
+            var column = table.Columns.FirstOrDefault(value => value.Name == columnName);
+            if (column is null)
+            {
+                continue;
+            }
+
+            if (constraintType == "PRIMARY KEY")
+            {
+                table.PrimaryKey ??= new DatabasePrimaryKey { Table = table, Name = constraintName };
+                if (!table.PrimaryKey.Columns.Contains(column))
+                {
+                    table.PrimaryKey.Columns.Add(column);
+                }
+            }
+            else
+            {
+                var unique = table.UniqueConstraints.FirstOrDefault(value => value.Name == constraintName);
+                if (unique is null)
+                {
+                    unique = new DatabaseUniqueConstraint { Table = table, Name = constraintName };
+                    table.UniqueConstraints.Add(unique);
+                }
+
+                if (!unique.Columns.Contains(column))
+                {
+                    unique.Columns.Add(column);
+                }
+            }
+        }
+    }
+
+    private static void ReadIndexes(
+        DbConnection connection,
+        KingbaseCompatibilityMode mode,
+        IReadOnlyList<string> schemas,
+        Dictionary<(string Schema, string Name), DatabaseTable> tables)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT n.nspname, t.relname, i.relname, ix.indisunique, a.attname, k.ord, ix.indpred IS NOT NULL "
+            + "FROM pg_catalog.pg_index ix "
+            + "JOIN pg_catalog.pg_class t ON t.oid = ix.indrelid "
+            + "JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace "
+            + "JOIN pg_catalog.pg_class i ON i.oid = ix.indexrelid "
+            + "JOIN LATERAL unnest(ix.indkey) WITH ORDINALITY AS k(attnum, ord) ON true "
+            + "JOIN pg_catalog.pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum "
+            + "WHERE NOT ix.indisprimary AND k.ord <= ix.indnkeyatts "
+            + "AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint con WHERE con.conindid = ix.indexrelid) "
+            + "AND n.nspname IN (" + AddSchemaParameters(command, schemas) + ") "
+            + "ORDER BY n.nspname, t.relname, i.relname, k.ord";
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            var schema = reader.GetString(0);
+            var tableName = reader.GetString(1);
+            var indexName = reader.GetString(2);
+            var isUnique = reader.GetBoolean(3);
+            var columnName = reader.GetString(4);
+            var isFiltered = reader.GetBoolean(6);
+            if (!tables.TryGetValue((schema, tableName), out var table))
+            {
+                continue;
+            }
+
+            if (isFiltered)
+            {
+                continue;
+            }
+
+            var column = table.Columns.FirstOrDefault(value => value.Name == columnName);
+            if (column is null)
+            {
+                continue;
+            }
+
+            var index = table.Indexes.FirstOrDefault(value => value.Name == indexName);
+            if (index is null)
+            {
+                index = new DatabaseIndex { Table = table, Name = indexName, IsUnique = isUnique };
+                table.Indexes.Add(index);
+            }
+
+            if (!index.Columns.Contains(column))
+            {
+                index.Columns.Add(column);
+            }
+        }
+    }
+
+    private static void ReadForeignKeys(
+        DbConnection connection,
+        IReadOnlyList<string> schemas,
+        Dictionary<(string Schema, string Name), DatabaseTable> tables)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT n.nspname, t.relname, c.conname, rn.nspname, rt.relname, a.attname, ra.attname, c.confdeltype, k.ord "
+            + "FROM pg_catalog.pg_constraint c "
+            + "JOIN pg_catalog.pg_class t ON t.oid = c.conrelid "
+            + "JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace "
+            + "JOIN pg_catalog.pg_class rt ON rt.oid = c.confrelid "
+            + "JOIN pg_catalog.pg_namespace rn ON rn.oid = rt.relnamespace "
+            + "JOIN LATERAL unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord) ON true "
+            + "JOIN LATERAL unnest(c.confkey) WITH ORDINALITY AS fk(attnum, ord) ON fk.ord = k.ord "
+            + "JOIN pg_catalog.pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.attnum "
+            + "JOIN pg_catalog.pg_attribute ra ON ra.attrelid = c.confrelid AND ra.attnum = fk.attnum "
+            + "WHERE c.contype = 'f' AND n.nspname IN (" + AddSchemaParameters(command, schemas) + ") "
+            + "ORDER BY n.nspname, t.relname, c.conname, k.ord";
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            var schema = reader.GetString(0);
+            var tableName = reader.GetString(1);
+            var constraintName = reader.GetString(2);
+            var principalSchema = reader.GetString(3);
+            var principalTableName = reader.GetString(4);
+            var columnName = reader.GetString(5);
+            var principalColumnName = reader.GetString(6);
+            var deleteAction = reader.GetString(7);
+            if (!tables.TryGetValue((schema, tableName), out var table)
+                || !tables.TryGetValue((principalSchema, principalTableName), out var principalTable))
+            {
+                continue;
+            }
+
+            var column = table.Columns.FirstOrDefault(value => value.Name == columnName);
+            var principalColumn = principalTable.Columns.FirstOrDefault(value => value.Name == principalColumnName);
+            if (column is null || principalColumn is null)
+            {
+                continue;
+            }
+
+            var foreignKey = table.ForeignKeys.FirstOrDefault(value => value.Name == constraintName);
+            if (foreignKey is null)
+            {
+                foreignKey = new DatabaseForeignKey
+                {
+                    Table = table,
+                    PrincipalTable = principalTable,
+                    Name = constraintName,
+                    OnDelete = MapReferentialAction(deleteAction)
+                };
+                table.ForeignKeys.Add(foreignKey);
+            }
+
+            if (!foreignKey.Columns.Contains(column))
+            {
+                foreignKey.Columns.Add(column);
+                foreignKey.PrincipalColumns.Add(principalColumn);
+            }
+        }
+    }
+
+    private string ReadCurrentSchema(DbConnection connection, KingbaseCompatibilityMode mode)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = KingbaseSchemaGuard.CurrentSchemaSql(mode);
+        return Convert.ToString(command.ExecuteScalar(), CultureInfo.InvariantCulture)
+            ?? throw new InvalidOperationException("The server did not return a current schema.");
+    }
+
+    private static (Type? ClrType, string? StoreType) ResolveType(
+        KingbaseCompatibilityMode mode,
+        ColumnMetadata metadata,
+        bool isKey)
+    {
+        var raw = (metadata.UdtName ?? metadata.DataType ?? string.Empty).Trim().ToLowerInvariant().Trim('"');
+        if (raw.EndsWith("[]", StringComparison.Ordinal))
+        {
+            return (null, null);
+        }
+
+        if (mode == KingbaseCompatibilityMode.Oracle)
+        {
+            return ResolveOracleType(raw, metadata, isKey);
+        }
+
+        var canonical = raw switch
+        {
+            "bool" or "boolean" or "bit" => "boolean",
+            "int2" or "smallint" or "tinyint" or "smallserial" => "smallint",
+            "int4" or "integer" or "int" or "mediumint" or "serial" => "integer",
+            "int8" or "bigint" or "bigserial" => "bigint",
+            "numeric" or "decimal" or "number" => "numeric",
+            "float4" or "real" or "float" => "real",
+            "float8" or "double precision" or "double" => "double precision",
+            "varchar" or "character varying" or "nvarchar" or "varchar2" or "nvarchar2" => "character varying",
+            "bpchar" or "char" or "character" or "nchar" => "character",
+            "text" or "clob" or "tinytext" or "mediumtext" or "longtext" => "text",
+            "bytea" or "blob" or "binary" or "varbinary" or "image" => "bytea",
+            "uuid" or "uniqueidentifier" => "uuid",
+            "date" => "date",
+            "time" or "time without time zone" => "time without time zone",
+            "timestamp" or "timestamp without time zone" or "datetime" or "datetime2" or "smalldatetime" => "timestamp without time zone",
+            "timestamptz" or "timestamp with time zone" or "datetimeoffset" => "timestamp with time zone",
+            "interval" => "interval",
+            _ => null
+        };
+        if (canonical is null)
+        {
+            return (null, null);
+        }
+
+        if (canonical == "character varying" || canonical == "character")
+        {
+            var size = metadata.MaxLength;
+            if (canonical == "character" && size is null)
+            {
+                size = 1;
+            }
+
+            var store = size is null ? "text" : canonical + "(" + size.Value.ToString(CultureInfo.InvariantCulture) + ")";
+            return (typeof(string), store);
+        }
+
+        if (canonical == "numeric")
+        {
+            string store;
+            if (metadata.Precision is null)
+            {
+                store = "numeric";
+            }
+            else
+            {
+                var scale = metadata.Scale ?? 0;
+                store = $"numeric({metadata.Precision.Value.ToString(CultureInfo.InvariantCulture)},{scale.ToString(CultureInfo.InvariantCulture)})";
+            }
+
+            return (typeof(decimal), store);
+        }
+
+        if (canonical is "time without time zone" or "timestamp without time zone" or "timestamp with time zone")
+        {
+            var store = metadata.DateTimePrecision is { } precision
+                ? canonical.Insert(canonical.IndexOf(' '), "(" + precision.ToString(CultureInfo.InvariantCulture) + ")")
+                : canonical;
+            var clrType = canonical == "time without time zone"
+                ? typeof(TimeOnly)
+                : canonical == "timestamp without time zone" ? typeof(DateTime) : typeof(DateTimeOffset);
+            return (clrType, store);
+        }
+
+        return canonical switch
+        {
+            "boolean" => (typeof(bool), "boolean"),
+            "smallint" => (typeof(short), "smallint"),
+            "integer" => (typeof(int), "integer"),
+            "bigint" => (typeof(long), "bigint"),
+            "real" => (typeof(float), "real"),
+            "double precision" => (typeof(double), "double precision"),
+            "text" => (typeof(string), "text"),
+            "bytea" => (typeof(byte[]), "bytea"),
+            "uuid" => (typeof(Guid), "uuid"),
+            "date" => (typeof(DateOnly), "date"),
+            "interval" => (typeof(TimeSpan), "interval"),
+            _ => (null, null)
+        };
+    }
+
+    private static (Type? ClrType, string? StoreType) ResolveOracleType(
+        string raw,
+        ColumnMetadata metadata,
+        bool isKey)
+    {
+        if (raw is "number" or "numeric" or "decimal")
+        {
+            var precision = metadata.Precision;
+            var scale = metadata.Scale ?? 0;
+            if (precision is null)
+            {
+                return (typeof(decimal), "number");
+            }
+
+            var store = $"number({precision.Value.ToString(CultureInfo.InvariantCulture)},{scale.ToString(CultureInfo.InvariantCulture)})";
+            if (scale == 0 && precision == 5)
+            {
+                return (typeof(short), store);
+            }
+
+            if (scale == 0 && precision == 10)
+            {
+                return (typeof(int), store);
+            }
+
+            if (scale == 0 && precision == 19)
+            {
+                return (typeof(long), store);
+            }
+
+            if (scale == 0 && precision == 20)
+            {
+                return (typeof(ulong), store);
+            }
+
+            return (typeof(decimal), store);
+        }
+
+        if (raw is "bool" or "boolean")
+        {
+            return (typeof(bool), "number(1)");
+        }
+
+        if (raw is "varchar2" or "varchar" or "nvarchar2" or "nvarchar" or "character varying")
+        {
+            return metadata.MaxLength is { } size
+                ? (typeof(string), $"varchar2({size.ToString(CultureInfo.InvariantCulture)})")
+                : (typeof(string), "clob");
+        }
+
+        if (raw is "char" or "character" or "nchar")
+        {
+            var size = metadata.MaxLength ?? 1;
+            return (typeof(string), $"char({size.ToString(CultureInfo.InvariantCulture)})");
+        }
+
+        if (raw is "clob" or "text")
+        {
+            return (typeof(string), "clob");
+        }
+
+        if (raw is "blob" or "bytea" or "raw")
+        {
+            return (typeof(byte[]), "blob");
+        }
+
+        if (raw is "uuid")
+        {
+            return (typeof(Guid), "char(36)");
+        }
+
+        if (raw is "date")
+        {
+            return (typeof(DateOnly), "date");
+        }
+
+        if (raw is "time" or "time without time zone")
+        {
+            return (typeof(TimeOnly), FormatTemporal("time", "without time zone", metadata.DateTimePrecision));
+        }
+
+        if (raw is "timestamp" or "timestamp without time zone" or "timestamp(6)" or "datetime")
+        {
+            return (typeof(DateTime), FormatTemporal("timestamp", "without time zone", metadata.DateTimePrecision));
+        }
+
+        if (raw is "timestamptz" or "timestamp with time zone")
+        {
+            return (typeof(DateTimeOffset), FormatTemporal("timestamp", "with time zone", metadata.DateTimePrecision));
+        }
+
+        if (raw == "interval")
+        {
+            return (typeof(TimeSpan), "interval");
+        }
+
+        return (null, null);
+    }
+
+    private static string FormatTemporal(string type, string zone, int? precision)
+        => precision is { } value
+            ? $"{type}({value.ToString(CultureInfo.InvariantCulture)}) {zone}"
+            : $"{type} {zone}";
+
+    private static ReferentialAction? MapReferentialAction(string action)
+        => action switch
+        {
+            "a" => ReferentialAction.NoAction,
+            "r" => ReferentialAction.Restrict,
+            "c" => ReferentialAction.Cascade,
+            "n" => ReferentialAction.SetNull,
+            "d" => ReferentialAction.SetDefault,
+            _ => ReferentialAction.NoAction
+        };
+
+    private static string AddSchemaParameters(DbCommand command, IReadOnlyList<string> schemas)
+    {
+        var names = new List<string>(schemas.Count);
+        for (var index = 0; index < schemas.Count; index++)
+        {
+            var name = "@schema" + index.ToString(CultureInfo.InvariantCulture);
+            names.Add(name);
+            var parameter = command.CreateParameter();
+            parameter.ParameterName = name;
+            parameter.DbType = DbType.String;
+            parameter.Value = schemas[index];
+            command.Parameters.Add(parameter);
+        }
+
+        return string.Join(", ", names);
+    }
+
+    private static string? GetNullableString(DbDataReader reader, int ordinal)
+        => reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
+
+    private static int? GetNullableInt(DbDataReader reader, int ordinal)
+        => reader.IsDBNull(ordinal) ? null : Convert.ToInt32(reader.GetValue(ordinal), CultureInfo.InvariantCulture);
+
+    private sealed record ColumnMetadata(
+        string? DataType,
+        string? UdtName,
+        int? MaxLength,
+        int? Precision,
+        int? Scale,
+        int? DateTimePrecision,
+        bool IsGenerated);
+}
+#pragma warning restore EF1001

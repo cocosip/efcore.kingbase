@@ -1,0 +1,121 @@
+using System.Text;
+using Kingbase.EntityFrameworkCore.Update;
+using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.EntityFrameworkCore.Update;
+
+namespace Kingbase.EntityFrameworkCore.FunctionalTests;
+
+public sealed class UpdateSqlGenerationTests
+{
+    private const string ConnectionString =
+        "Host=does-not-exist.invalid;Port=1;Database=test;Username=test;SSL Mode=Disable;Pooling=false";
+
+    [Theory]
+    [InlineData(KingbaseCompatibilityMode.PostgreSql)]
+    [InlineData(KingbaseCompatibilityMode.Oracle)]
+    [InlineData(KingbaseCompatibilityMode.MySql)]
+    [InlineData(KingbaseCompatibilityMode.SqlServer)]
+    public void Insert_uses_returning_for_generated_key_readback(KingbaseCompatibilityMode mode)
+    {
+        using var context = CreateContext(mode);
+        var (sql, resultSetMapping) = Generate(context, EntityState.Added);
+
+        Assert.StartsWith("INSERT INTO ", sql, StringComparison.Ordinal);
+        Assert.Contains("VALUES (", sql, StringComparison.Ordinal);
+        Assert.Contains("RETURNING ", sql, StringComparison.Ordinal);
+        Assert.Contains(Quote(mode, "Id"), sql, StringComparison.Ordinal);
+        Assert.True(resultSetMapping.HasFlag(ResultSetMapping.HasResultRow));
+    }
+
+    [Theory]
+    [InlineData(KingbaseCompatibilityMode.PostgreSql)]
+    [InlineData(KingbaseCompatibilityMode.Oracle)]
+    [InlineData(KingbaseCompatibilityMode.MySql)]
+    [InlineData(KingbaseCompatibilityMode.SqlServer)]
+    public void Update_and_delete_use_returning_and_original_key_predicates(KingbaseCompatibilityMode mode)
+    {
+        using var updateContext = CreateContext(mode);
+        var (updateSql, updateMapping) = Generate(updateContext, EntityState.Modified);
+        Assert.StartsWith("UPDATE ", updateSql, StringComparison.Ordinal);
+        Assert.Contains("WHERE ", updateSql, StringComparison.Ordinal);
+        Assert.Contains("RETURNING 1", updateSql, StringComparison.Ordinal);
+        Assert.True(updateMapping.HasFlag(ResultSetMapping.HasResultRow));
+
+        using var deleteContext = CreateContext(mode);
+        var (deleteSql, deleteMapping) = Generate(deleteContext, EntityState.Deleted);
+        Assert.StartsWith("DELETE FROM ", deleteSql, StringComparison.Ordinal);
+        Assert.Contains("RETURNING 1", deleteSql, StringComparison.Ordinal);
+        Assert.True(deleteMapping.HasFlag(ResultSetMapping.HasResultRow));
+    }
+
+    [Fact]
+    public void Generated_keys_are_marked_identity_by_provider_convention()
+    {
+        using var context = CreateContext(KingbaseCompatibilityMode.PostgreSql);
+        var entityType = context.Model.FindEntityType(typeof(QueryEntity))!;
+        var strategy = entityType.FindPrimaryKey()!.Properties[0]
+            .FindAnnotation(Kingbase.EntityFrameworkCore.Metadata.KingbaseAnnotationNames.ValueGenerationStrategy)?.Value;
+
+        Assert.Equal(KingbaseValueGenerationStrategy.IdentityByDefault, strategy);
+    }
+
+    private static QueryContext CreateContext(KingbaseCompatibilityMode mode)
+        => new(new DbContextOptionsBuilder<QueryContext>()
+            .UseKingbase(ConnectionString, mode)
+            .EnableKingbaseSchemaManagement("app")
+            .Options);
+
+    private static (string Sql, ResultSetMapping Mapping) Generate(QueryContext context, EntityState state)
+    {
+        var entity = new QueryEntity
+        {
+            Id = 7,
+            Name = "before",
+            Active = true,
+            Amount = 12.5m,
+            CreatedAt = new DateTime(2024, 1, 2, 3, 4, 5, DateTimeKind.Unspecified),
+            Uid = Guid.Parse("11111111-2222-3333-4444-555555555555"),
+            Payload = [1, 2, 3],
+            Count = 4,
+            Day = new DateOnly(2024, 1, 2),
+            Time = new TimeOnly(3, 4, 5),
+            Duration = TimeSpan.FromSeconds(2)
+        };
+        var entityEntry = context.Add(entity);
+        entity.Name = "after";
+        entityEntry.State = state;
+        context.ChangeTracker.DetectChanges();
+        var updateEntry = ((IInfrastructure<InternalEntityEntry>)entityEntry).Instance;
+
+        var table = context.Model.GetRelationalModel().FindTable("Entities", null)!;
+        var nextParameter = 0;
+        var command = new ModificationCommand(new ModificationCommandParameters(
+            table,
+            sensitiveLoggingEnabled: false,
+            generateParameterName: () => "@p" + nextParameter++));
+        command.AddEntry(updateEntry, mainEntry: true);
+
+        var generator = context.GetService<IUpdateSqlGenerator>();
+        var builder = new StringBuilder();
+        var mapping = state switch
+        {
+            EntityState.Added => generator.AppendInsertOperation(builder, command, 0),
+            EntityState.Modified => generator.AppendUpdateOperation(builder, command, 0),
+            EntityState.Deleted => generator.AppendDeleteOperation(builder, command, 0),
+            _ => throw new ArgumentOutOfRangeException(nameof(state))
+        };
+        return (builder.ToString(), mapping);
+    }
+
+    private static string Quote(KingbaseCompatibilityMode mode, string identifier)
+        => mode switch
+        {
+            KingbaseCompatibilityMode.PostgreSql or KingbaseCompatibilityMode.Oracle => "\"" + identifier + "\"",
+            KingbaseCompatibilityMode.MySql => "`" + identifier + "`",
+            KingbaseCompatibilityMode.SqlServer => "[" + identifier + "]",
+            _ => throw new ArgumentOutOfRangeException(nameof(mode))
+        };
+}
