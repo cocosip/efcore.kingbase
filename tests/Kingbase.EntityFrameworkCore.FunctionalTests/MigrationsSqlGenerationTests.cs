@@ -250,6 +250,29 @@ public sealed class MigrationsSqlGenerationTests
         }
     }
 
+    [Fact]
+    public void Alter_table_comment_scope_rejects_a_foreign_schema_for_old_or_new_table()
+    {
+        using var context = Create(KingbaseCompatibilityMode.PostgreSql);
+
+        var current = Assert.Throws<InvalidOperationException>(() => Generate(context, new AlterTableOperation
+        {
+            Schema = "other",
+            Name = "Item",
+            Comment = "new"
+        }));
+        var old = Assert.Throws<InvalidOperationException>(() => Generate(context, new AlterTableOperation
+        {
+            Schema = "app",
+            Name = "Item",
+            Comment = "new",
+            OldTable = new CreateTableOperation { Schema = "other", Name = "Item", Comment = "old" }
+        }));
+
+        Assert.Contains("other", current.Message, StringComparison.Ordinal);
+        Assert.Contains("other", old.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(KingbaseCompatibilityMode.PostgreSql, "ALTER TABLE \"app\".\"Item\" RENAME TO \"Renamed\"")]
     [InlineData(KingbaseCompatibilityMode.MySql, "ALTER TABLE `app`.`Item` RENAME TO `Renamed`")]
