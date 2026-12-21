@@ -19,7 +19,8 @@ Keep implementation progress, offline evidence and live-server evidence distinct
 
 ### Current baseline
 
-- `master` contains the documentation baseline only. Do not add provider code to `master`.
+- `master` is the integrated delivery branch. Provider work is developed on the owning version
+  branch and merged into `master` after checks; do not treat `master` as documentation-only.
 - Version branches are `efcore/10.0`, `efcore/9.0` and `efcore/8.0`. Each is a self-contained
   tree with its own provider, tests, docs, version and evidence.
 - Delivery order is EF Core 10 -> EF Core 9 -> EF Core 8 unless a reviewed decision changes it.
@@ -314,8 +315,9 @@ dotnet test Kingbase.EntityFrameworkCore.slnx -c Release --no-build
 dotnet pack src/Kingbase.EntityFrameworkCore/Kingbase.EntityFrameworkCore.csproj -c Release -o artifacts/release
 ```
 
-- On `master` (docs only) do not run provider builds as if they exist; create/switch to the
-  correct version branch first.
+- Before an `efcore/*` branch is merged, `master` may be documentation-only; after a merge it
+  contains that branch's provider and tests. Run provider builds on `master` only when the
+  merged tree exists, otherwise switch to the owning version branch first.
 - Before finalizing: inspect `git status`/diff, rerun the narrowest relevant check and the
   required build/tests, review any test skips and evidence, and report only verified results.
 - Never push, create tags, publish packages, alter remote settings or enable hosted CI without
