@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Kingbase.EntityFrameworkCore/Kingbase.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Kingbase.EntityFrameworkCore.FunctionalTests/Kingbase.EntityFrameworkCore.FunctionalTests.csproj" />
+    <Project Path="tests/Kingbase.EntityFrameworkCore.UnitTests/Kingbase.EntityFrameworkCore.UnitTests.csproj" />
+  </Folder>
+</Solution>

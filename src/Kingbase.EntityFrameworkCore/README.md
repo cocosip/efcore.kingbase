@@ -1,0 +1,89 @@
+# Sharp.Kingbase.EntityFrameworkCore
+
+Entity Framework Core 10 provider for KingbaseES V9 through the managed `KingbaseConnector`
+ADO.NET driver's public API. All four concrete compatibility modes are delivered together in
+this one package:
+
+- `PostgreSql`
+- `Oracle`
+- `MySql`
+- `SqlServer`
+
+`Auto` is not an EF option identity. The mode selects SQL, type profiles, literals, DDL,
+pagination and functions explicitly; one mode is never used as a fallback for another.
+
+```csharp
+using Kingbase.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+
+var options = new DbContextOptionsBuilder<AppDbContext>()
+    .UseKingbase(connectionString, KingbaseCompatibilityMode.PostgreSql)
+    .EnableKingbaseSchemaManagement("app")
+    .Options;
+```
+
+For a caller-supplied connection use the `UseKingbase(DbConnection, KingbaseCompatibilityMode)`
+overload. The supplied `KingbaseConnection` must already carry the matching explicit
+compatibility mode; the provider never rewrites it. Provider-created connection strings may
+omit the mode or use `Auto`, which is normalized to the selected explicit mode before use.
+
+## Schema safety
+
+The provider never creates or drops databases, schemas or users, and `EnsureDeleted` throws
+`NotSupportedException`. Schema-changing APIs require `EnableKingbaseSchemaManagement(schema)`
+and fail before DDL when the session current schema differs from that scope. Model objects
+explicitly mapped to another schema are rejected, and the provider never creates the opted-in
+schema. `migrationBuilder.Sql(...)` / `SqlOperation` is an explicit raw escape hatch that is
+emitted verbatim and is not parsed for schema scope.
+
+## P0 surface in this package
+
+- Options, mode/connection validation, provider services and mode-aware model/service cache keys.
+- Mode-aware identifier quoting (`"..."`, backticks, brackets), literals, typed parameters and
+  explicit profiles for booleans/integers, exact decimals, floating values, text, binary, Guid
+  and temporal CLR types. Oracle mode uses its own `NUMBER`, `VARCHAR2`/`CLOB`, `BLOB` and
+  `CHAR(36)` Guid profile.
+- Relational CRUD/query pipeline, `INSERT`/`UPDATE`/`DELETE ... RETURNING`, explicit concurrency
+  tokens, local transactions/savepoints and set-based `ExecuteUpdate`/`ExecuteDelete` through
+  EF's standard services.
+- `EnsureCreated`/`CreateTables`/`GenerateCreateScript`, schema-guarded DDL generation, a
+  migrations history repository, EF 9/10 migration lock and a bounded migrations SQL generator.
+- Provider configuration code generation, design-time services and catalog-based reverse
+  engineering for tables, columns, keys, unique constraints, ordinary indexes, identity/serial,
+  defaults and computed columns.
+
+### Supported query function overloads
+
+The advertised translation list is intentionally bounded; anything outside it (including
+unlisted rounding overloads and culture-sensitive comparisons) must fall through to EF's
+translation error rather than client-side evaluation:
+
+- Strings: `Length`, `Contains(string)`, `StartsWith(string)`, `EndsWith(string)`, `ToUpper()`,
+  `ToLower()`, `Trim()`, `TrimStart()`, `TrimEnd()`, `Substring(int)` / `Substring(int, int)`,
+  `Replace(string, string)`, `IndexOf(string)`, `string.IsNullOrEmpty(string)`, and EF's
+  `EF.Functions.Like` baseline.
+- Math: `Math.Abs`, `Ceiling`, `Floor`, `Truncate`, `Pow`, `Sqrt`, and single-argument
+  `Math.Round(decimal)` / `decimal.Round(decimal)` with .NET midpoint-to-even handling. Other
+  `Round` overloads (floating-point or scale/midpoint overloads) are not advertised.
+- Temporal components (`Year`, `Month`, `Day`, `Hour`, `Minute`, `Second`) for mapped
+  `DateTime`/`DateTimeOffset`/`DateOnly`/`TimeOnly`, and `AddYears`/`AddMonths` for
+  `DateTime`/`DateTimeOffset`/`DateOnly`, `AddDays` for `DateTime`/`DateTimeOffset`/`DateOnly`,
+  `AddHours`/`AddMinutes` for `DateTime`/`DateTimeOffset`/`TimeOnly`, and `AddSeconds` for
+  `DateTime`/`DateTimeOffset`.
+
+Mode-specific SQL shapes are generated for these translations, but live semantic acceptance
+remains gated by the evidence ledger in the repository; SQL shape checks alone are not live
+proof.
+
+## Migrations and tooling
+
+Install `Microsoft.EntityFrameworkCore.Design` in the application for `dotnet ef`. Design-time
+services are discovered from this provider assembly. Scaffolding requires the scaffold
+connection string to contain an explicit `Compatibility Mode=PostgreSql|Oracle|MySql|SqlServer`
+and generated configuration calls `UseKingbase(connectionString, KingbaseCompatibilityMode.X)`.
+Embedded migrations and `GenerateCreateScript` use the same schema guard and generator; add
+`EnableKingbaseSchemaManagement(schema)` to the application context before applying DDL.
+
+This package is the EF Core 10 line (`net10.0`, version `10.0.0`). EF Core 8 and 9 are separate
+version branches and are not assets of this package. The repository's progress ledger distinguishes
+implemented/offline-checked work from live, package and tooling acceptance.

@@ -1,0 +1,82 @@
+# Kingbase EF Core Provider
+
+This repository develops the EF Core provider for KingbaseES V9 using the public API of the
+managed `KingbaseConnector` ADO.NET driver. The first delivery target is EF Core 10 (`net10.0`)
+on branch `efcore/10.0`, with all four concrete compatibility modes delivered together in one
+provider tree and package:
+
+`PostgreSql`, `Oracle`, `MySql`, `SqlServer`.
+
+The design, feature contract and evidence ledger are the project's source of truth:
+
+- [Design](docs/design.md)
+- [Feature matrix](docs/feature-matrix.md)
+- [Development progress and evidence](docs/development-progress.md)
+- [Provider package README](src/Kingbase.EntityFrameworkCore/README.md)
+
+## Current state
+
+The provider tree, type profiles, query/update/migration SQL generation, schema guard, design-time
+services and offline test suites are implemented on `efcore/10.0`. Offline checks are recorded in
+the progress ledger. **No KingbaseES live-server run has been performed yet**, so live semantics,
+live migrations/tooling, real-server SQL shape confirmation and P0 feature acceptance remain
+unticked; see the progress notes for the exact remaining gates. A mode is never claimed complete
+from another mode's evidence.
+
+`master` is the documentation baseline and contains no provider code. EF Core 9 and 8 branches
+are separate future version branches; they are not assets of the 10.0 package.
+
+## Build and test (offline)
+
+Prerequisite: the pinned .NET 10 SDK (`global.json`, currently `10.0.403`).
+
+```powershell
+dotnet restore Kingbase.EntityFrameworkCore.slnx
+dotnet build Kingbase.EntityFrameworkCore.slnx -c Release
+dotnet test Kingbase.EntityFrameworkCore.slnx -c Release --no-build
+dotnet pack src/Kingbase.EntityFrameworkCore/Kingbase.EntityFrameworkCore.csproj -c Release -o artifacts/release
+```
+
+The default solution contains the provider, unit tests and functional tests. Test layers keep
+offline SQL/contract checks separate from live evidence:
+
+- `tests/Kingbase.EntityFrameworkCore.PackageConsumer` is a standalone local-nupkg-only consumer
+  (no provider `ProjectReference`); restore it from the local feed after packing:
+  `dotnet run --project tests/Kingbase.EntityFrameworkCore.PackageConsumer/Kingbase.EntityFrameworkCore.PackageConsumer.csproj -c Release`.
+- `tests/Kingbase.EntityFrameworkCore.ToolingConsumer` is a standalone `dotnet ef` consumer using
+  the packed package. It requires live configuration for database update/scaffold; migrations
+  add/script can be exercised offline with `KINGBASE_TOOLING_ALLOW_OFFLINE=1`.
+- `tests/Kingbase.EntityFrameworkCore.LiveTests` is opt-in. Without
+  `KINGBASE_RUN_LIVE_TESTS=1`, tests skip and no secrets are loaded.
+
+## Live configuration
+
+Use User Secrets for `Kingbase.EntityFrameworkCore.LiveTests` (never commit credentials):
+
+```text
+ConnectionStrings:KingbasePostgreSql = Host=...;Port=...;Database=...;Username=...;Password=...;Compatibility Mode=PostgreSql
+ConnectionStrings:KingbaseOracle     = ...;Compatibility Mode=Oracle
+ConnectionStrings:KingbaseMySql      = ...;Compatibility Mode=MySql
+ConnectionStrings:KingbaseSqlServer  = ...;Compatibility Mode=SqlServer
+Kingbase:Schema                      = <pre-provisioned authorized schema>
+```
+
+Per-mode schema override is `Kingbase:Schema:<Mode>`. The provider and tests never create or
+drop databases, schemas or users. Live tests use uniquely named test-owned tables in the
+authorized schema and clean up only those tables. Tooling uses the corresponding
+`ConnectionStrings:Kingbase<Mode>` keys (User Secrets ID `Kingbase.EntityFrameworkCore.ToolingConsumer`)
+or `KINGBASE_TOOLING_CONNECTION_STRING`, with `KINGBASE_TOOLING_MODE` selecting the explicit mode.
+
+## P0 scope summary
+
+In scope: the four-mode configuration/connection safety, mode-specific SQL/type/literal/parameter
+baseline, relational model/query/update pipeline, local transactions/savepoints, schema-scoped
+DDL/`EnsureCreated`/create scripts, migrations/history/lock, and reverse engineering/tooling.
+
+Out of scope in P0 unless formally promoted in the feature matrix: driver-layer work, creating
+or dropping databases/schemas/users, automatic retries or ambient transactions, native arrays/
+JSON/ranges/spatial/full-text/COPY/LOB streaming, multi-command batching, TPT/TPC, entity
+splitting, keyless/query-only mappings, sequences, compiled models/lazy proxies, implicit
+`xmin`/rowversion, stored-procedure writes, `HasDbFunction` and custom diagnostics sources.
+
+Do not push, tag, publish packages or enable hosted CI/publishing without explicit authorization.

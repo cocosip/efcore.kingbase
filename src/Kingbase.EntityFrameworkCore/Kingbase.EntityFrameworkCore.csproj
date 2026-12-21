@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Kingbase.EntityFrameworkCore</AssemblyName>
+    <RootNamespace>Kingbase.EntityFrameworkCore</RootNamespace>
+    <PackageId>$(KingbaseProviderPackageId)</PackageId>
+    <IsPackable>true</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <Description>Entity Framework Core provider for KingbaseES V9 across PostgreSQL, Oracle, MySQL and SQL Server compatibility modes using KingbaseConnector.</Description>
+    <PackageTags>EntityFrameworkCore;EFCore;Kingbase;KingbaseES;PostgreSQL;Oracle;MySQL;SqlServer;Database</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="KingbaseConnector" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" IncludeAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kingbase.EntityFrameworkCore.UnitTests" />
+    <InternalsVisibleTo Include="Kingbase.EntityFrameworkCore.FunctionalTests" />
+    <None Update="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

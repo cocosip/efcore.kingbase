@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Initial execution baseline; documentation prepared, implementation not started |
+| Status | EF Core 10 implementation in progress; user scope amendment requires all four compatibility modes together in the same provider tree |
 | Baseline date | 2026-12-21 |
 | Current branch | `master` (documentation baseline only) |
 | Based on | [Design](design.md) and [Feature matrix](feature-matrix.md) |
@@ -68,9 +68,9 @@ Rules:
 | --- | --- | --- | --- |
 | [ ] | M0 - Design and scope approval | Approved P0 baseline and resolved prerequisites | `GOV-01` checked, all `PRE-*` blockers either resolved or explicitly accepted with a scope decision |
 | [ ] | M1 - EF 10 scaffold and vertical slice | On `efcore/10.0`: buildable provider and minimal end-to-end PostgreSQL-mode CRUD | `SETUP-01` and `SETUP-02` EF 10 cells checked; Release build and one offline SQL-assertion plus live model -> options -> connection -> insert/query path recorded in the evidence ledger |
-| [ ] | M2 - EF 10 P0 implementation and offline verification | Every EF 10 P0 work item implemented with its required offline evidence, without false live claims | For each of the 38 EF 10 feature rows, implementation and required offline test evidence are recorded in Notes/evidence; any remaining live-required acceptance item is explicitly listed; no EF 10 work item is unstarted. Feature cells stay `[ ]` until their full acceptance criteria including live evidence are met. |
-| [ ] | M3 - EF 10 live, tooling, package and CI acceptance | EF 10 accepted on the declared PostgreSQL-mode profile | All 38 EF 10 feature cells checked with evidence; `BR-G1` through `BR-G7` EF 10 cells checked: baseline, feature coverage, live profile, package consumer, tooling, hosted CI and docs |
-| [ ] | M4 - EF 9 and EF 8 independent delivery | Each older EF branch is a self-contained provider with its own acceptance evidence | All 38 P0 feature cells checked for EF 9 and EF 8; EF 9 and EF 8 cells of `SETUP-01` through `SETUP-03` and `BR-G1` through `BR-G7` checked for each branch |
+| [ ] | M2 - EF 10 P0 implementation and offline verification | Every EF 10 P0 work item implemented across all four modes with its required offline evidence, without false live claims | For each of the 41 EF 10 feature rows, implementation and required offline test evidence are recorded in Notes/evidence; any remaining live-required acceptance item is explicitly listed; no EF 10 work item is unstarted. Feature cells stay `[ ]` until their full acceptance criteria including live evidence are met. |
+| [ ] | M3 - EF 10 live, tooling, package and CI acceptance | EF 10 accepted on the declared profiles for all four compatibility modes | All 41 EF 10 feature cells checked with evidence; `BR-G1` through `BR-G7` EF 10 cells checked: baseline, feature coverage, live profile per mode, package consumer, tooling, hosted CI and docs |
+| [ ] | M4 - EF 9 and EF 8 independent delivery | Each older EF branch is a self-contained provider with its own acceptance evidence | All 41 P0 feature cells checked for EF 9 and EF 8; EF 9 and EF 8 cells of `SETUP-01` through `SETUP-03` and `BR-G1` through `BR-G7` checked for each branch |
 | [ ] | M5 - Release readiness | Stable package ready for authorized publication | For the branch being released: `BR-G8` checked; version/tag/package audit recorded; explicit user authorization recorded; applicable prerequisite rows resolved |
 
 Milestones M1-M5 are executed on version branches, not on the docs-only `master` baseline.
@@ -96,7 +96,7 @@ the documentation rows are the only checked items in this initial baseline.
 | Done | ID | Work item | Feature IDs | Design | Depends on | Completion evidence |
 | --- | --- | --- | --- | --- | --- | --- |
 | [x] | DOC-01 | Write the provider design, architecture, boundaries and decisions | All | All | - | `docs/design.md` exists in English and links the feature matrix and this checklist (`EV-001`) |
-| [x] | DOC-02 | Write the stable feature inventory with tiers, modes and acceptance criteria | All | All | - | `docs/feature-matrix.md` exists in English; 57 IDs and 38 P0 rows are present after the walkthrough expansion (`EV-001`) |
+| [x] | DOC-02 | Write the stable feature inventory with tiers, modes and acceptance criteria | All | All | - | `docs/feature-matrix.md` exists in English; 57 IDs and 41 P0 rows are present after the walkthrough expansion and user mode-scope amendment (`EV-001`, `EV-003`) |
 | [x] | DOC-03 | Write this living progress checklist | All | All | - | This file exists with work-item/gate checkboxes and evidence-ledger rules (`EV-001`) |
 | [ ] | GOV-01 | Review/approve design, P0 scope, mode order, package ID, primary deployment decision | All | All | DOC-01..03 | Review outcome recorded in the design decision register and this row ticked with an evidence row |
 | [ ] | BASE-01 | Add repository hygiene and central build files: `.gitignore` (including `artifacts/`, `bin/`, `obj/`), `.gitattributes`, `Directory.Build.props`, `Directory.Packages.props`, `global.json` pinning the .NET 10 build SDK | All | §4.4 | GOV-01 | Default branch target builds with expected standards; `.slnx` builds use the pinned .NET 10 SDK; build/package artifacts are ignored; `git check-ignore` and clean-tree checks recorded |
@@ -118,64 +118,75 @@ obtaining that branch's own tests/evidence.
 
 | Work item | Feature | Deliverable | Depends on | EF 10 | EF 9 | EF 8 | Notes / evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| W-CFG-01 | CFG-01 | Provider-owned mode enum, `UseKingbase` string/connection overloads (generic and non-generic), `EnableKingbaseSchemaManagement`, input validation | BASE-02 | [ ] | [ ] | [ ] | - |
-| W-CFG-02 | CFG-02 | Provider identity, relational service registration and `Database.IsKingbase()` | W-CFG-01 | [ ] | [ ] | [ ] | - |
-| W-CFG-03 | CFG-03 | Service-provider/model/compiled-query cache identity including mode and schema-scope rules | W-CFG-01, W-CFG-02 | [ ] | [ ] | [ ] | - |
-| W-CON-01 | CON-01 | Provider-owned connection creation, mode normalization, conflict rejection and configuration preservation | W-CFG-01 | [ ] | [ ] | [ ] | - |
-| W-CON-02 | CON-02 | Supplied connection validation, no-rewrite rule, ownership/disposal and driver-checked server mismatch | W-CON-01 | [ ] | [ ] | [ ] | - |
-| W-CON-03 | CON-03 | Connection lifecycle, failed-open/cancel cleanup, no network I/O during model/script generation, no driver-layer duplication | W-CON-01, W-CON-02 | [ ] | [ ] | [ ] | - |
-| W-SQL-01 | SQL-01 | Identifier quoting, schema qualification, parameter names and schema-scoped DDL identifier rules | W-CFG-01 | [ ] | [ ] | [ ] | - |
-| W-SQL-02 | SQL-02 | Parameter binding, typed NULLs, invariant literal/escaping generation and no secret/value logging through provider | W-SQL-01 | [ ] | [ ] | [ ] | - |
-| W-DIA-01 | DIA-01 | Standard EF diagnostics/logging/interceptors, query-tag emission and no provider-added sensitive data | W-SQL-02, W-CON-03, W-QRY-01 | [ ] | [ ] | [ ] | - |
+| W-CFG-01 | CFG-01 | Provider-owned mode enum, `UseKingbase` string/connection overloads (generic and non-generic), `EnableKingbaseSchemaManagement`, input validation | BASE-02 | [ ] | [ ] | [ ] | Offline: all four modes, public overloads, enum/schema validation and no-network checks pass; live pending (EV-004). |
+| W-CFG-02 | CFG-02 | Provider identity, relational service registration and `Database.IsKingbase()` | W-CFG-01 | [ ] | [ ] | [ ] | Offline: provider service graph, IsKingbase true/false and real context model/query/DDL flows pass (EV-004). |
+| W-CFG-03 | CFG-03 | Service-provider/model/compiled-query cache identity including mode and schema-scope rules | W-CFG-01, W-CFG-02 | [ ] | [ ] | [ ] | Offline: extension identity/hash and model-cache-key mode/schema separation tested; compiled-query live pending (EV-004). |
+| W-CON-01 | CON-01 | Provider-owned connection creation, mode normalization, conflict rejection and configuration preservation | W-CFG-01 | [ ] | [ ] | [ ] | Offline: normalization of omitted/Auto, conflict rejection and setting preservation tested; live connect pending (EV-004). |
+| W-CON-02 | CON-02 | Supplied connection validation, no-rewrite rule, ownership/disposal and driver-checked server mismatch | W-CON-01 | [ ] | [ ] | [ ] | Offline: supplied connection no-rewrite/validation/ownership tests; driver server-mismatch live pending (EV-004). |
+| W-CON-03 | CON-03 | Connection lifecycle, failed-open/cancel cleanup, no network I/O during model/script generation, no driver-layer duplication | W-CON-01, W-CON-02 | [ ] | [ ] | [ ] | Offline: options/model/script generation no-connection tests; live lifecycle, failure and cancellation pending (EV-004). |
+| W-SQL-01 | SQL-01 | Identifier quoting, schema qualification, parameter names and schema-scoped DDL identifier rules | W-CFG-01 | [ ] | [ ] | [ ] | Offline: identifier quoting/schema qualification tests across modes; live quoted-identifier model pending (EV-004). |
+| W-SQL-02 | SQL-02 | Parameter binding, typed NULLs, invariant literal/escaping generation and no secret/value logging through provider | W-SQL-01 | [ ] | [ ] | [ ] | Offline: literal escaping, typed NULL and driver parameter type tests across modes; live round-trip/log redaction pending (EV-004). |
+| W-DIA-01 | DIA-01 | Standard EF diagnostics/logging/interceptors, query-tag emission and no provider-added sensitive data | W-SQL-02, W-CON-03, W-QRY-01 | [ ] | [ ] | [ ] | Pending: provider uses EF diagnostics pipeline; dedicated logging/interceptor/query-tag tests and live evidence are still missing. |
 
 ### 5.2 Type mappings and model
 
 | Work item | Feature | Deliverable | Depends on | EF 10 | EF 9 | EF 8 | Notes / evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| W-MAP-01 | MAP-01 | Boolean/integer mappings and exact range enforcement (including `ulong` as `numeric(20,0)`) | W-SQL-01 | [ ] | [ ] | [ ] | - |
-| W-MAP-02 | MAP-02 | Decimal/floating mappings, precision/scale bounds and no silent rounding | W-SQL-01 | [ ] | [ ] | [ ] | - |
-| W-MAP-03 | MAP-03 | Text/binary/Guid mappings and length/fixed-length/Unicode-as-encoding facet rules | W-SQL-01 | [ ] | [ ] | [ ] | - |
-| W-MAP-04 | MAP-04 | Temporal mappings, Kind/offset rules, precision bounds and interval/date/time round-trips | W-SQL-01 | [ ] | [ ] | [ ] | - |
-| W-MAP-05 | MAP-05 | Nullable/typed NULL behavior, value converters, enum conversions and explicit store-type validation | W-MAP-01..04, W-SQL-02 | [ ] | [ ] | [ ] | - |
-| W-MOD-01 | MOD-01 | Conventions and validation for tables/columns/PK/composite keys/FKs with the P0 actions/unique/check/indexes | W-CFG-02, W-MAP-05 | [ ] | [ ] | [ ] | - |
-| W-MOD-02 | MOD-02 | Relationships, owned types, many-to-many skip navigations and TPH mapping | W-MOD-01 | [ ] | [ ] | [ ] | - |
-| W-MOD-03 | MOD-03 | Defaults, identity, computed columns, comments and explicit concurrency metadata | W-MOD-01 | [ ] | [ ] | [ ] | - |
+| W-MAP-01 | MAP-01 | Boolean/integer mappings and exact range enforcement (including `ulong` as `numeric(20,0)`) | W-SQL-01 | [ ] | [ ] | [ ] | Offline: boolean/integer/ulong mappings, parameters, literals and range/precision tests; live min/max round-trip pending (EV-004). |
+| W-MAP-02 | MAP-02 | Decimal/floating mappings, precision/scale bounds and no silent rounding | W-SQL-01 | [ ] | [ ] | [ ] | Offline: decimal/floating profile, facet and invalid-precision tests; live NaN/Infinity/boundary evidence pending (EV-004). |
+| W-MAP-03 | MAP-03 | Text/binary/Guid mappings and length/fixed-length/Unicode-as-encoding facet rules | W-SQL-01 | [ ] | [ ] | [ ] | Offline: text/binary/Guid mappings, escaping and store-type tests; live overflow/fixed-length round-trip pending (EV-004). |
+| W-MAP-04 | MAP-04 | Temporal mappings, Kind/offset rules, precision bounds and interval/date/time round-trips | W-SQL-01 | [ ] | [ ] | [ ] | Offline: temporal mappings/precision/Kind validation tests; live leap/offset/negative-interval/precision-0-6 evidence pending (EV-004). |
+| W-MAP-05 | MAP-05 | Nullable/typed NULL behavior, value converters, enum conversions and explicit store-type validation | W-MAP-01..04, W-SQL-02 | [ ] | [ ] | [ ] | Offline: typed NULLs, explicit store-type rejection and converter composition baseline tested; enum-specific and live converter tests pending (EV-004). |
+| W-MOD-01 | MOD-01 | Conventions and validation for tables/columns/PK/composite keys/FKs with the P0 actions/unique/check/indexes | W-CFG-02, W-MAP-05 | [ ] | [ ] | [ ] | Offline: model validation and DDL constraint coverage tests; live FK/unique/check/index enforcement pending (EV-004). |
+| W-MOD-02 | MOD-02 | Relationships, owned types, many-to-many skip navigations and TPH mapping | W-MOD-01 | [ ] | [ ] | [ ] | Partial: base relational graph/TPH conventions are available; dedicated owned/many-to-many/TPH SQL and live graph tests are still missing. |
+| W-MOD-03 | MOD-03 | Defaults, identity, computed columns, comments and explicit concurrency metadata | W-MOD-01 | [ ] | [ ] | [ ] | Offline: DDL identity/default/computed/comments/alter tests; live default/computed/comment/concurrency readback pending (EV-004). |
 
 ### 5.3 Queries
 
 | Work item | Feature | Deliverable | Depends on | EF 10 | EF 9 | EF 8 | Notes / evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| W-QRY-01 | QRY-01 | Primitive query SQL pipeline: projection/filter/logic/arithmetic/conversions/null semantics and global filters | W-MAP-05, W-SQL-02, W-CON-03 | [ ] | [ ] | [ ] | - |
-| W-QRY-02 | QRY-02 | Joins, correlated subqueries, Any/All, grouping/aggregates and set operations | W-QRY-01 | [ ] | [ ] | [ ] | - |
-| W-QRY-03 | QRY-03 | Ordering, Distinct, Skip/Take, offset-only paging and empty pages | W-QRY-01 | [ ] | [ ] | [ ] | - |
-| W-QRY-04 | QRY-04 | Bounded string/math/temporal function translations with semantic verification and explicit final supported overload list | W-QRY-01, W-MAP-04 | [ ] | [ ] | [ ] | - |
-| W-QRY-05 | QRY-05 | Include/ThenInclude, tracking modes, identity resolution/fixup and split queries | W-QRY-01, W-QRY-02 | [ ] | [ ] | [ ] | - |
-| W-QRY-06 | QRY-06 | Raw SQL query/execute APIs, parameterization, composition rules and materialization | W-QRY-01, W-SQL-02 | [ ] | [ ] | [ ] | - |
-| W-QRY-07 | QRY-07 | Primitive collection Contains without native array requirements; reject forced array modes clearly | W-QRY-01, W-MAP-01, W-MAP-03, W-MAP-04 | [ ] | [ ] | [ ] | - |
+| W-QRY-01 | QRY-01 | Primitive query SQL pipeline: projection/filter/logic/arithmetic/conversions/null semantics and global filters | W-MAP-05, W-SQL-02, W-CON-03 | [ ] | [ ] | [ ] | Offline: primitive projection/filter/null/arithmetic SQL shapes tested; live query matrix and global-filter coverage pending (EV-004). |
+| W-QRY-02 | QRY-02 | Joins, correlated subqueries, Any/All, grouping/aggregates and set operations | W-QRY-01 | [ ] | [ ] | [ ] | Pending: joins/subqueries/grouping/aggregates/set-operation SQL and live result-semantic tests are still missing. |
+| W-QRY-03 | QRY-03 | Ordering, Distinct, Skip/Take, offset-only paging and empty pages | W-QRY-01 | [ ] | [ ] | [ ] | Offline: ordering/Skip/Take pagination shapes across modes tested; live distinct/offset-only/empty-page semantics pending (EV-004). |
+| W-QRY-04 | QRY-04 | Bounded string/math/temporal function translations with semantic verification and explicit final supported overload list | W-QRY-01, W-MAP-04 | [ ] | [ ] | [ ] | Offline: bounded string/math/temporal SQL shape tests and final overload list in README; live NULL/empty/boundary/rounding semantics pending (EV-004). |
+| W-QRY-05 | QRY-05 | Include/ThenInclude, tracking modes, identity resolution/fixup and split queries | W-QRY-01, W-QRY-02 | [ ] | [ ] | [ ] | Pending: live Include/ThenInclude/tracking/AsSplitQuery tests have not been added yet. |
+| W-QRY-06 | QRY-06 | Raw SQL query/execute APIs, parameterization, composition rules and materialization | W-QRY-01, W-SQL-02 | [ ] | [ ] | [ ] | Pending: raw SQL query/execute API parameterization, composition and materialization tests have not been added yet. |
+| W-QRY-07 | QRY-07 | Primitive collection Contains without native array requirements; reject forced array modes clearly | W-QRY-01, W-MAP-01, W-MAP-03, W-MAP-04 | [ ] | [ ] | [ ] | Offline: MultipleParameters scalar IN expansion and EF.Parameter rejection tested; live collection element-type matrix pending (EV-004). |
 
 ### 5.4 Writes and transactions
 
 | Work item | Feature | Deliverable | Depends on | EF 10 | EF 9 | EF 8 | Notes / evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| W-UPD-01 | UPD-01 | Inserts, identity/default/computed generated-value readback and chosen readback path | W-MAP-05, W-SQL-02, W-MOD-03, W-CON-03 | [ ] | [ ] | [ ] | - |
-| W-UPD-02 | UPD-02 | Updates/deletes, original-value predicates, concurrency-token handling and affected-row errors | W-SQL-01, W-MAP-05, W-MOD-03 | [ ] | [ ] | [ ] | - |
-| W-UPD-03 | UPD-03 | SaveChanges graph ordering, transaction failure rollback, DbUpdateException inner errors and single-command batch enforcement | W-UPD-01, W-UPD-02, W-TXN-01 | [ ] | [ ] | [ ] | - |
-| W-UPD-04 | UPD-04 | ExecuteUpdate/ExecuteDelete using the branch-specific setter API and single set-based DML | W-SQL-01, W-SQL-02, W-QRY-01 | [ ] | [ ] | [ ] | - |
-| W-TXN-01 | TXN-01 | Local explicit/implicit transactions, commit/rollback/disposal and `UseTransaction` validation | W-CON-03 | [ ] | [ ] | [ ] | - |
-| W-TXN-02 | TXN-02 | Savepoints, partial rollback, isolation-level pass-through and unsupported-level error behavior | W-TXN-01 | [ ] | [ ] | [ ] | - |
-| W-TXN-03 | TXN-03 | Failure/cancellation/unknown-outcome safety, no automatic retry or replay, DDL/migration no-retry | W-CON-03, W-TXN-01, W-UPD-03 | [ ] | [ ] | [ ] | - |
+| W-UPD-01 | UPD-01 | Inserts, identity/default/computed generated-value readback and chosen readback path | W-MAP-05, W-SQL-02, W-MOD-03, W-CON-03 | [ ] | [ ] | [ ] | Offline: INSERT ... RETURNING shape and generated-key annotation tests; live identity/default/computed readback pending (EV-004). |
+| W-UPD-02 | UPD-02 | Updates/deletes, original-value predicates, concurrency-token handling and affected-row errors | W-SQL-01, W-MAP-05, W-MOD-03 | [ ] | [ ] | [ ] | Offline: UPDATE/DELETE RETURNING and original-key predicates tested; live concurrency-token/stale-row behavior pending (EV-004). |
+| W-UPD-03 | UPD-03 | SaveChanges graph ordering, transaction failure rollback, DbUpdateException inner errors and single-command batch enforcement | W-UPD-01, W-UPD-02, W-TXN-01 | [ ] | [ ] | [ ] | Partial: single-command batch factory and MaxBatchSize rejection tested; graph ordering, rollback and exception-entry live tests pending. |
+| W-UPD-04 | UPD-04 | ExecuteUpdate/ExecuteDelete using the branch-specific setter API and single set-based DML | W-SQL-01, W-SQL-02, W-QRY-01 | [ ] | [ ] | [ ] | Partial: EF base set-based pipeline and live ExecuteUpdate/ExecuteDelete tests are present (skipped); dedicated offline SQL-shape tests pending. |
+| W-TXN-01 | TXN-01 | Local explicit/implicit transactions, commit/rollback/disposal and `UseTransaction` validation | W-CON-03 | [ ] | [ ] | [ ] | Partial: base EF transaction pipeline; live tests written (skipped) for explicit transactions; UseTransaction ownership validation pending. |
+| W-TXN-02 | TXN-02 | Savepoints, partial rollback, isolation-level pass-through and unsupported-level error behavior | W-TXN-01 | [ ] | [ ] | [ ] | Partial: live savepoint/partial-rollback test written (skipped); isolation-level pass-through/error tests pending. |
+| W-TXN-03 | TXN-03 | Failure/cancellation/unknown-outcome safety, no automatic retry or replay, DDL/migration no-retry | W-CON-03, W-TXN-01, W-UPD-03 | [ ] | [ ] | [ ] | Pending: EF default non-retrying strategy is in use; dedicated cancellation/unknown-outcome/cleanup-failure tests are still missing. |
 
 ### 5.5 Schema, migrations and design-time
 
 | Work item | Feature | Deliverable | Depends on | EF 10 | EF 9 | EF 8 | Notes / evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| W-SCH-01 | SCH-01 | Schema-management opt-in, current-schema probe, scope validation and no database/schema/user DDL | W-CFG-01, W-SQL-01, W-CON-03 | [ ] | [ ] | [ ] | - |
-| W-SCH-02 | SCH-02 | EnsureCreated/CreateTables/GenerateCreateScript/read-only checks and EnsureDeleted rejection | W-SCH-01, W-SCH-03 | [ ] | [ ] | [ ] | - |
-| W-SCH-03 | SCH-03 | DDL/create-script generation for P0 tables, columns, comments, defaults, identity, computed columns, keys, constraints, indexes and seed data | W-SCH-01, W-MAP-05, W-MOD-01, W-MOD-02, W-MOD-03 | [ ] | [ ] | [ ] | - |
-| W-MIG-01 | MIG-01 | Migrations SQL for the design §7.3 operation set, verbatim raw-SQL pass-through, idempotent scripts, down migrations and unsupported-operation errors before execution | W-SCH-03, W-MOD-03 | [ ] | [ ] | [ ] | - |
-| W-MIG-02 | MIG-02 | History repository, migrator flow, EF 9/10 migration lock, EF 8 serialized-migration contract and pending-model protection | W-MIG-01, W-SCH-01, W-TXN-01 | [ ] | [ ] | [ ] | - |
-| W-DES-01 | DES-01 | Public metadata/catalog reverse engineering model for tables, columns, keys, indexes, identity/default/computed facts | W-CFG-01, W-CON-03, W-MAP-05 | [ ] | [ ] | [ ] | - |
-| W-DES-02 | DES-02 | Design-time services, provider configuration code generator and complete scaffold/CLI flow with explicit mode | W-DES-01, W-CFG-01, W-MIG-01 | [ ] | [ ] | [ ] | - |
+| W-SCH-01 | SCH-01 | Schema-management opt-in, current-schema probe, scope validation and no database/schema/user DDL | W-CFG-01, W-SQL-01, W-CON-03 | [ ] | [ ] | [ ] | Offline: opt-in, scope/out-of-scope, EnsureDeleted and no database/schema/user DDL tests; live mismatch probe tests written but skipped (EV-004). |
+| W-SCH-02 | SCH-02 | EnsureCreated/CreateTables/GenerateCreateScript/read-only checks and EnsureDeleted rejection | W-SCH-01, W-SCH-03 | [ ] | [ ] | [ ] | Offline: deterministic GenerateCreateScript, opt-in and EnsureDeleted rejection tested; live EnsureCreated/HasData/missing-schema tests written but skipped (EV-004). |
+| W-SCH-03 | SCH-03 | DDL/create-script generation for P0 tables, columns, comments, defaults, identity, computed columns, keys, constraints, indexes and seed data | W-SCH-01, W-MAP-05, W-MOD-01, W-MOD-02, W-MOD-03 | [ ] | [ ] | [ ] | Offline: DDL script tests for identity/computed/defaults/comments and create/alter/index shapes; live rich constraints/HasData/model comparison pending (EV-004). |
+| W-MIG-01 | MIG-01 | Migrations SQL for the design §7.3 operation set, verbatim raw-SQL pass-through, idempotent scripts, down migrations and unsupported-operation errors before execution | W-SCH-03, W-MOD-03 | [ ] | [ ] | [ ] | Offline: operation SQL tests, raw SQL verbatim, unsupported-op rejection and idempotent history guards tested; live up/down/idempotent migration execution pending (EV-004, EV-006). |
+| W-MIG-02 | MIG-02 | History repository, migrator flow, EF 9/10 migration lock, EF 8 serialized-migration contract and pending-model protection | W-MIG-01, W-SCH-01, W-TXN-01 | [ ] | [ ] | [ ] | Offline: history scope/create/insert and idempotent wrapper shapes; live lock concurrency, history-after-success and pending-model tests pending (EV-004, EV-006). |
+| W-DES-01 | DES-01 | Public metadata/catalog reverse engineering model for tables, columns, keys, indexes, identity/default/computed facts | W-CFG-01, W-CON-03, W-MAP-05 | [ ] | [ ] | [ ] | Partial: design-time services and catalog-based model factory implemented; live catalog/scaffold evidence for included metadata and unsupported-type reporting pending. |
+| W-DES-02 | DES-02 | Design-time services, provider configuration code generator and complete scaffold/CLI flow with explicit mode | W-DES-01, W-CFG-01, W-MIG-01 | [ ] | [ ] | [ ] | Offline: design-time services/code generator tested; packed ToolingConsumer migrations add/script compile and idempotent script verified; live update/scaffold pending (EV-006). |
+
+### 5.6 Compatibility-mode profiles (promoted to P0 by user scope amendment)
+
+These rows are delivered in the same provider tree/package and EF version branch as every other
+P0 row. They do not reopen per-mode provider branches or packages.
+
+| Work item | Feature | Deliverable | Depends on | EF 10 | EF 9 | EF 8 | Notes / evidence |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| W-MODE-01 | MODE-01 | Oracle compatibility-mode profile: enum, SQL/types/DDL/literals/paging/query/functions, generated values, transactions, migrations, scaffold, live evidence | W-SQL-01, W-MAP-01..05, W-MOD-01..03, W-QRY-01..07, W-UPD-01..04, W-MIG-01..02, W-DES-01..02 | [ ] | [ ] | [ ] | Offline: Oracle-specific type, literal, parameter, DML, query and DDL tests pass; live Oracle-mode profile evidence pending (EV-004). |
+| W-MODE-02 | MODE-02 | MySQL compatibility-mode profile with the same independent mode gate and live evidence | same as W-MODE-01 | [ ] | [ ] | [ ] | Offline: MySQL-specific quoting, literal, parameter, DML, query and DDL tests pass; live MySQL-mode profile evidence pending (EV-004). |
+| W-MODE-03 | MODE-03 | SQL Server compatibility-mode profile with the same independent mode gate and live evidence | same as W-MODE-01 | [ ] | [ ] | [ ] | Offline: SQL Server-specific quoting, literal, parameter, DML, query and DDL tests pass; live SQL Server-mode profile evidence pending (EV-004). |
 
 ## 6. Version Branch Setup and Release Gates
 
@@ -193,11 +204,11 @@ expected for P0 gates; EF 8 differs only where the row states its version-specif
 
 | Done | Gate | Completion condition | EF 10 | EF 9 | EF 8 | Notes / evidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| [ ] | BR-G1 | Offline baseline: Release build has 0 warnings/0 errors; default solution tests, selected relational specification tests and package-format checks pass; no live server required | [ ] | [ ] | [ ] | - |
-| [ ] | BR-G2 | Feature coverage: every P0 feature cell (38 rows in section 5) is checked for this branch; the evidence ledger covers each feature's full acceptance criteria | [ ] | [ ] | [ ] | - |
-| [ ] | BR-G3 | Consolidated live profile gate: the declared KingbaseES V9 PostgreSQL-mode profile, environment fingerprint, full live conformance suite and test-owned cleanup are recorded for this branch | [ ] | [ ] | [ ] | - |
-| [ ] | BR-G4 | Package acceptance: exact candidate nupkg passes content/TFM/dependency/README verification and isolated `PackageConsumer` restore/run using only the local feed plus public NuGet packages | [ ] | [ ] | [ ] | - |
-| [ ] | BR-G5 | Tooling acceptance: isolated `ToolingConsumer` runs scaffold, migrations add, script and database update successfully against the packed provider package | [ ] | [ ] | [ ] | - |
+| [ ] | BR-G1 | Offline baseline: Release build has 0 warnings/0 errors; default solution tests, selected relational specification tests and package-format checks pass; no live server required | [ ] | [ ] | [ ] | Partial offline on EF 10: Release build 0 warnings/errors, unit+functional tests pass, package format checked (EV-004, EV-005); relational specification tests not yet added. |
+| [ ] | BR-G2 | Feature coverage: every P0 feature cell (41 rows in section 5) is checked for this branch; the evidence ledger covers each feature's full acceptance criteria | [ ] | [ ] | [ ] | - |
+| [ ] | BR-G3 | Consolidated live profile gate: each declared KingbaseES V9 compatibility-mode profile (`PostgreSql`, `Oracle`, `MySql`, `SqlServer`) has its own environment fingerprint, full live conformance evidence and test-owned cleanup recorded for this branch | [ ] | [ ] | [ ] | - |
+| [ ] | BR-G4 | Package acceptance: exact candidate nupkg passes content/TFM/dependency/README verification and isolated `PackageConsumer` restore/run using only the local feed plus public NuGet packages | [ ] | [ ] | [ ] | Partial offline on EF 10: local nupkg contents/TFM/dependencies/README inspected and isolated PackageConsumer passed (EV-005); no live/NuGet publication evidence. |
+| [ ] | BR-G5 | Tooling acceptance: isolated `ToolingConsumer` runs scaffold, migrations add, script and database update successfully against the packed provider package | [ ] | [ ] | [ ] | Partial offline on EF 10: packed-package `migrations add`, generated migration compile, script and idempotent script verified (EV-006); live `database update` and scaffold pending. |
 | [ ] | BR-G6 | Hosted CI: a Windows + Ubuntu branch push/PR run passes with this branch's own tree, the pinned .NET 10 build SDK and the branch target test runtime; or the unavailable-platform exception is explicitly recorded without calling it a pass | [ ] | [ ] | [ ] | - |
 | [ ] | BR-G7 | Documentation: branch README/package guide, feature notes, migration limits (EF 8 lock absence, EF 9/10 lock behavior), supported modes/TFMs and progress evidence are consistent and complete | [ ] | [ ] | [ ] | - |
 | [ ] | BR-G8 | Release decision: version/tag/branch checks pass; independent review has no unresolved Critical/Important finding; explicit user authorization for tag/push/publication is recorded | [ ] | [ ] | [ ] | - |
@@ -251,9 +262,6 @@ then add its work item and acceptance criteria to this document.
 | ADV-05 | Stored-procedure write mappings | P2 | Explicit reprioritization and driver/server capability audit |
 | ADV-06 | Bulk COPY integration and LOB streaming paths | P2 | Explicit reprioritization and EF ownership/error contract |
 | ADV-07 | `HasDbFunction`/UDF mappings and provider-specific `EF.Functions` | P2 | Explicit reprioritization; CLR/parameter/result mapping and schema-qualified function contract |
-| MODE-01 | Oracle compatibility-mode profile | P1 | Mode gate design §9.1 on a declared Oracle-mode V9 profile |
-| MODE-02 | MySQL compatibility-mode profile | P2 | Mode gate design §9.1 on a declared MySQL-mode V9 profile |
-| MODE-03 | SQL Server compatibility-mode profile | P2 | Mode gate design §9.1 on a declared SQL Server-mode V9 profile |
 
 ## 8. Evidence Ledger
 
@@ -265,6 +273,12 @@ TRX files and nupkgs belong in ignored `artifacts/`; the artifact path is reposi
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | EV-001 | 2026-12-21 | `master` | DOC-01, DOC-02, DOC-03 | Documentation baseline (uncommitted working tree) | Documentation authoring and walkthrough only; no build, package or live database run | Added English design, feature matrix and living checklist, then revised them after the completeness walkthrough: package/namespace identity fixed; DIA-01, MOD-05, MIG-04 and ADV-07 added; FK actions, migration operations/raw SQL, schema-absence behavior, EF 10 -> 9 -> 8 ordering and the independent .NET 10 build SDK for `.slnx` (net8/net9 target runtimes) clarified. Inventory is now 57 IDs / 38 P0. | `docs/design.md`, `docs/feature-matrix.md`, `docs/development-progress.md` |
 | EV-002 | 2026-12-21 | `master` | DEP-01, PRE-02 availability check | `KingbaseConnector` 0.2.0; provider ID check | Public NuGet flat-container endpoints checked; no credentials | `KingbaseConnector` index returned only `0.2.0`; `sharp.kingbase.entityframeworkcore` returned 404, meaning not present, not reserved | NuGet: `kingbaseconnector/index.json`; `sharp.kingbase.entityframeworkcore/index.json` |
+| EV-003 | 2026-12-21 | `efcore/10.0` (working tree) | Scope amendment: MODE-01, MODE-02, MODE-03 promoted to P0; DOC-01/02/03 updated | Documentation working tree (pre-commit) | Documentation scope amendment; no build or live run | User scope amendment applied: all four concrete modes delivered together in the same provider tree/package; no per-mode branches/packages or PostgreSQL fallback; counts 41 P0 / 11 P1 / 5 P2; AGENTS, design, feature matrix and progress updated. | `AGENTS.md`, `docs/design.md`, `docs/feature-matrix.md`, `docs/development-progress.md` |
+| EV-004 | 2026-12-21 | `efcore/10.0` (working tree) | Offline implementation checks for CFG, CON, SQL, MAP, MOD, QRY, UPD, TXN, SCH, MIG, DES, MODE work items | Provider 10.0.0 working tree; EF Core 10.0.0; KingbaseConnector 0.2.0; .NET SDK 10.0.403 | Offline Windows build/test; no Kingbase server or credentials used | `dotnet build Kingbase.EntityFrameworkCore.slnx -c Release` succeeded with 0 warnings/0 errors; `dotnet test ... -c Release --no-build` passed 39 unit + 55 functional tests, including mode-specific SQL/type/literal/parameter/DDL/update/query/design-time checks and unsupported-shape rejection. Live gates remain pending. | `artifacts/build-full.log`, `artifacts/test-full.log`; tests under `tests/Kingbase.EntityFrameworkCore.UnitTests` and `tests/Kingbase.EntityFrameworkCore.FunctionalTests` |
+| EV-005 | 2026-12-21 | `efcore/10.0` (working tree) | BR-G1/BR-G4 package evidence | `Sharp.Kingbase.EntityFrameworkCore.10.0.0.nupkg`; .NET 10.0.403 | Offline local-feed package content inspection and isolated package consumer; no live server | Package contains runtime `net10.0` assembly + XML docs + README, with only `KingbaseConnector` `[0.2.0,0.3.0)` and EF Core/Relational `[10.0.0,11.0.0)` dependencies (Design is compile/design-time only); `PackageConsumer` restored from the local nupkg and passed all four explicit modes. No credentials/NuGet publication. | `artifacts/release/Sharp.Kingbase.EntityFrameworkCore.10.0.0.nupkg`, `artifacts/package-consumer.log`; `tests/Kingbase.EntityFrameworkCore.PackageConsumer` |
+| EV-006 | 2026-12-21 | `efcore/10.0` (working tree) | BR-G5/BR-G7 offline tooling evidence; W-DES-02 partial | Packed provider 10.0.0; EF Design 10.0.0; dotnet-ef 10.0.15; .NET 10.0.403 | Offline packed-package tooling; dummy explicit connection string, no live server | `dotnet ef migrations add Initial` generated a migration and snapshot referencing public `KingbaseValueGenerationStrategy`; the generated code compiled 0 warnings/0 errors; `migrations script` and `migrations script --idempotent` generated schema-scoped `CREATE TABLE`, identity/default SQL and PG-style `DO $EF$` history guards. Live `database update` and `scaffold` are still pending. | `artifacts/tooling-migrations-add.log`, `artifacts/build-tooling-generated.log`, `artifacts/tooling-script.log`, `artifacts/tooling-script-idempotent.log`; `tests/Kingbase.EntityFrameworkCore.ToolingConsumer/Migrations` |
+| EV-007 | 2026-12-21 | `efcore/10.0` (working tree) | Live-test opt-in gate check; no live acceptance | Provider 10.0.0 working tree; .NET 10.0.403 | Offline compile/run with `KINGBASE_RUN_LIVE_TESTS` unset; no User Secrets loaded | LiveTests compiled; all 3 test methods skipped by opt-in attributes without loading secrets. No live server/credential was available; all live feature cells remain unchecked. | `artifacts/test-live-skip.log`; `tests/Kingbase.EntityFrameworkCore.LiveTests` |
+| EV-008 | 2026-12-21 | `efcore/10.0` (working tree, pre-commit) | Final offline re-verification; W-* offline notes; BR-G1/BR-G4/BR-G5 partial | Provider 10.0.0 working tree; EF Core 10.0.0; KingbaseConnector 0.2.0; dotnet-ef 10.0.15; .NET SDK 10.0.403 | Offline Windows environment; no live Kingbase server, credentials or publication | Final Release solution build 0 warnings/0 errors; default tests 43 unit + 55 functional passed (98, 0 skipped); repacked package restored/ran isolated PackageConsumer for all four modes; ToolingConsumer rebuilt from the packed package and Release `migrations script --idempotent --no-build` generated scoped SQL; LiveTests compiled and skipped without loading secrets. Live, scaffold, hosted-CI and publication gates remain pending. | `artifacts/build-final.log`, `artifacts/test-final.log`, `artifacts/pack-final.log`, `artifacts/package-consumer-final.log`, `artifacts/build-tooling-final.log`, `artifacts/tooling-script-final.log`, `artifacts/tooling-script-final.sql`, `artifacts/test-live-final.log` |
 
 ## 9. Definition of Done and Update Checklist
 

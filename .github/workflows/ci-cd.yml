@@ -1,0 +1,57 @@
+name: ci
+
+on:
+  push:
+    branches:
+      - master
+      - "efcore/**"
+  pull_request:
+    branches:
+      - master
+      - "efcore/**"
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore, build and test offline suites
+        run: |
+          dotnet restore Kingbase.EntityFrameworkCore.slnx
+          dotnet build Kingbase.EntityFrameworkCore.slnx -c Release --no-restore
+          dotnet test Kingbase.EntityFrameworkCore.slnx -c Release --no-build
+
+      - name: Pack provider package
+        run: dotnet pack src/Kingbase.EntityFrameworkCore/Kingbase.EntityFrameworkCore.csproj -c Release --no-build -o artifacts/release
+
+      - name: Run isolated local-package consumer
+        run: dotnet run --project tests/Kingbase.EntityFrameworkCore.PackageConsumer/Kingbase.EntityFrameworkCore.PackageConsumer.csproj -c Release
+
+      - name: Run offline tooling migration flow
+        env:
+          KINGBASE_TOOLING_ALLOW_OFFLINE: "1"
+          KINGBASE_TOOLING_MODE: PostgreSql
+        run: |
+          dotnet tool install --global dotnet-ef --version 10.0.15
+          dotnet build tests/Kingbase.EntityFrameworkCore.ToolingConsumer/Kingbase.EntityFrameworkCore.ToolingConsumer.csproj -c Release
+          dotnet ef migrations script --project tests/Kingbase.EntityFrameworkCore.ToolingConsumer/Kingbase.EntityFrameworkCore.ToolingConsumer.csproj --startup-project tests/Kingbase.EntityFrameworkCore.ToolingConsumer/Kingbase.EntityFrameworkCore.ToolingConsumer.csproj --configuration Release --no-build --idempotent -o artifacts/tooling-script.sql
+
+      - name: Upload offline artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: kingbase-efcore-offline
+          path: |
+            artifacts/release/*.nupkg
+            artifacts/tooling-script.sql
+
+  # Live, package/tooling-with-server and publishing jobs are intentionally not configured here.
+  # P0 acceptance requires separately authorized credentials and hosted-CI evidence; see
+  # docs/development-progress.md. Do not add package publication without explicit authorization.

@@ -1,0 +1,160 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using KingbaseConnector;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+
+namespace Kingbase.EntityFrameworkCore.LiveTests;
+
+public sealed class LiveEntity
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string? Code { get; set; }
+    public bool Active { get; set; }
+    public decimal Amount { get; set; }
+    public decimal? ComputedTotal { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTimeOffset? UpdatedAt { get; set; }
+    public Guid Uid { get; set; }
+    public byte[] Payload { get; set; } = [];
+    public ulong Count { get; set; }
+    public DateOnly Day { get; set; }
+    public TimeOnly Time { get; set; }
+    public TimeSpan Duration { get; set; }
+    public int Version { get; set; }
+}
+
+public sealed class LiveContext : DbContext
+{
+    private readonly string _tableName;
+    private readonly string _schema;
+    private readonly KingbaseCompatibilityMode _mode;
+
+    public LiveContext(
+        DbContextOptions<LiveContext> options,
+        string tableName,
+        string schema,
+        KingbaseCompatibilityMode mode)
+        : base(options)
+    {
+        _tableName = tableName;
+        _schema = schema;
+        _mode = mode;
+    }
+
+    public DbSet<LiveEntity> Entities => Set<LiveEntity>();
+    public string TableName => _tableName;
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<LiveEntity>(entity =>
+        {
+            entity.ToTable(_tableName);
+            entity.HasKey(value => value.Id);
+            entity.Property(value => value.Id).ValueGeneratedOnAdd();
+            entity.Property(value => value.Name).HasMaxLength(100).IsRequired();
+            entity.Property(value => value.Code).HasMaxLength(10).IsFixedLength();
+            entity.Property(value => value.Active).HasDefaultValue(true);
+            entity.Property(value => value.Amount).HasPrecision(18, 2);
+            entity.Property(value => value.ComputedTotal).HasComputedColumnSql("Amount * 2", stored: true);
+            entity.Property(value => value.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
+            entity.Property(value => value.Uid).ValueGeneratedNever();
+            entity.Property(value => value.Version).ValueGeneratedNever().IsConcurrencyToken();
+        });
+    }
+
+    public async Task CreateAsync()
+    {
+        if (!await Database.EnsureCreatedAsync())
+        {
+            throw new InvalidOperationException("EnsureCreated did not create the unique live-test table.");
+        }
+    }
+
+    public async Task CleanupAsync()
+    {
+        var table = _mode switch
+        {
+            KingbaseCompatibilityMode.PostgreSql or KingbaseCompatibilityMode.Oracle =>
+                $"\"{_schema.Replace("\"", "\"\"")}\".\"{_tableName.Replace("\"", "\"\"")}\"",
+            KingbaseCompatibilityMode.MySql =>
+                $"`{_schema.Replace("`", "``")}`.`{_tableName.Replace("`", "``")}`",
+            KingbaseCompatibilityMode.SqlServer =>
+                $"[{_schema.Replace("]", "]]")}].[{_tableName.Replace("]", "]]")}]",
+            _ => throw new ArgumentOutOfRangeException()
+        };
+        try
+        {
+#pragma warning disable EF1003 // The table identifier is generated and provider-quoted; no user input is concatenated.
+            await Database.ExecuteSqlRawAsync("DROP TABLE " + table);
+#pragma warning restore EF1003
+        }
+        catch
+        {
+            // Cleanup is best-effort after an assertion; the unique table belongs only to this run.
+        }
+    }
+}
+
+public static class LiveTestSupport
+{
+    public static string ModeName(KingbaseCompatibilityMode mode)
+        => mode switch
+        {
+            KingbaseCompatibilityMode.PostgreSql => "PostgreSql",
+            KingbaseCompatibilityMode.Oracle => "Oracle",
+            KingbaseCompatibilityMode.MySql => "MySql",
+            KingbaseCompatibilityMode.SqlServer => "SqlServer",
+            _ => throw new ArgumentOutOfRangeException(nameof(mode))
+        };
+
+    public static LiveSettings GetSettings(KingbaseCompatibilityMode mode)
+    {
+        if (Environment.GetEnvironmentVariable("KINGBASE_RUN_LIVE_TESTS") != "1")
+        {
+            throw new InvalidOperationException("Live tests are not enabled.");
+        }
+
+        var configuration = new ConfigurationBuilder()
+            .AddUserSecrets<LiveEntity>(optional: false)
+            .Build();
+        var modeName = ModeName(mode);
+        var connectionString = configuration[$"ConnectionStrings:Kingbase{modeName}"]
+            ?? throw new InvalidOperationException($"Missing User Secrets key ConnectionStrings:Kingbase{modeName}.");
+        var builder = new KingbaseConnectionStringBuilder(connectionString);
+        if (builder.CompatibilityMode == KingbaseConnector.KingbaseCompatibilityMode.Auto)
+        {
+            throw new InvalidOperationException($"ConnectionStrings:Kingbase{modeName} must contain an explicit matching Compatibility Mode.");
+        }
+
+        var schema = configuration[$"Kingbase:Schema:{modeName}"]
+            ?? configuration["Kingbase:Schema"]
+            ?? throw new InvalidOperationException("Missing User Secrets key Kingbase:Schema (or Kingbase:Schema:<Mode>).");
+        return new LiveSettings(connectionString, schema);
+    }
+
+    public static (LiveContext Context, string TableName) CreateContext(KingbaseCompatibilityMode mode)
+    {
+        var settings = GetSettings(mode);
+        var tableName = "L_" + Guid.NewGuid().ToString("N")[..16];
+        return (CreateContext(mode, tableName, settings), tableName);
+    }
+
+    public static LiveContext CreateContext(
+        KingbaseCompatibilityMode mode,
+        string tableName,
+        LiveSettings settings)
+    {
+        var options = new DbContextOptionsBuilder<LiveContext>()
+            .UseKingbase(settings.ConnectionString, mode)
+            .EnableKingbaseSchemaManagement(settings.Schema)
+            .Options;
+        return new LiveContext(options, tableName, settings.Schema, mode);
+    }
+}
+
+public sealed record LiveSettings(string ConnectionString, string Schema);

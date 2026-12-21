@@ -23,7 +23,12 @@ Keep implementation progress, offline evidence and live-server evidence distinct
 - Version branches are `efcore/10.0`, `efcore/9.0` and `efcore/8.0`. Each is a self-contained
   tree with its own provider, tests, docs, version and evidence.
 - Delivery order is EF Core 10 -> EF Core 9 -> EF Core 8 unless a reviewed decision changes it.
-- The first stable target is P0 for KingbaseES V9 in PostgreSQL compatibility mode.
+- The first stable target is P0 for KingbaseES V9 in all four concrete compatibility modes:
+  `PostgreSql`, `Oracle`, `MySql` and `SqlServer`.
+- **All compatibility modes are delivered together in the same provider tree and package.**
+  Do not split modes into separate projects, branches or packages, do not implement one mode
+  as a post-P0 extension, and never use PostgreSQL SQL/type/DDL/query behavior as a fallback
+  for another mode. Mode-specific behavior is selected explicitly from the configured mode.
 - P1 and P2 features are not active work until the feature matrix, design and progress tracker
   are updated to promote them. Never advertise a P1/P2 item as P0-supported.
 
@@ -42,8 +47,10 @@ Keep implementation progress, offline evidence and live-server evidence distinct
 | EF Core 8 | `net8.0`, `LangVersion` `12.0`, EF `[8.0.0,9.0.0)`, version `8.0.0` |
 
 - The provider enum is `Kingbase.EntityFrameworkCore.KingbaseCompatibilityMode`, not the driver
-  enum. P0 exposes only `PostgreSql`. `Auto` is never accepted in EF configuration or cache
-  identity. Unknown/undefined enum values fail before use.
+  enum. P0 exposes `PostgreSql`, `Oracle`, `MySql` and `SqlServer`. `Auto` is never accepted in
+  EF configuration or cache identity; the driver's `Auto` policy may be normalized only for a
+  provider-created connection to the selected explicit mode. Unknown/undefined enum values fail
+  before use.
 - Required public surface: generic and non-generic `UseKingbase` for connection string and
   supplied `DbConnection`, generic and non-generic `EnableKingbaseSchemaManagement(string)`,
   and `Database.IsKingbase()`. Names and namespaces above are fixed.
@@ -55,9 +62,12 @@ Keep implementation progress, offline evidence and live-server evidence distinct
 
 ## 3. Scope and hard exclusions (P0)
 
-Target: KingbaseES V9 in PostgreSQL compatibility mode through ordinary direct connections.
+Target: KingbaseES V9 through ordinary direct connections in `PostgreSql`, `Oracle`, `MySql` and
+`SqlServer` compatibility modes. All four modes are in the same P0 delivery and share one
+provider, package, version line and test harness; mode-specific SQL, types, DDL, literals,
+functions, pagination and generated-value behavior live behind explicit mode profiles.
 
-In scope: the 38 P0 features covering configuration, connections and mode safety, diagnostics,
+In scope: the P0 features (including the three mode rows) covering configuration, connections and mode safety, diagnostics,
 SQL/identifiers/parameters/literals, the type-mapping baseline, relational model/DML/query
 baseline, local transactions/savepoints, schema creation/DDL, migrations, and reverse
 engineering/tooling. The exact text and acceptance criteria are in the feature matrix.
@@ -77,7 +87,11 @@ Out of scope unless formally promoted:
 - TPT/TPC, entity splitting, keyless mappings, sequences, compiled models, lazy proxies,
   implicit `xmin`/rowversion, stored-procedure writes, `HasDbFunction`, custom diagnostics
   sources, and other P1/P2 items.
-- Oracle/MySQL/SQL Server compatibility modes. Never fall back to PostgreSQL SQL for them.
+- Runtime mode auto-discovery as an EF model/SQL/cache identity. `Auto` is a driver connection
+  policy only, normalized before use; every EF model/service/cache is tied to one explicit mode.
+- Treating a PostgreSQL-only type name, SQL function, DML shape, DDL fragment, pagination form or
+  generated-value path as portable to Oracle/MySQL/SQL Server mode without that mode's profile
+  and acceptance evidence.
 
 Runtime server-mode discovery is not allowed. Only executing database operations may open a
 connection; options/model/migration-C#/script generation must not open an implicit connection.
@@ -91,7 +105,7 @@ connection; options/model/migration-C#/script generation must not open an implic
   savepoints, batches and metadata. Do not redeclare driver types.
 - Connection rules:
   - Provider-created connection: parse with the public `KingbaseConnectionStringBuilder`,
-    normalize omitted/`Auto` mode to the explicit provider mode, accept matching explicit mode,
+    normalize omitted/`Auto` mode to the selected explicit provider mode, accept matching explicit mode,
     reject conflicts before creating/opening anything, preserve every other setting. Create via
     public driver API and dispose when EF's lease ends.
   - Caller-supplied `DbConnection`: must be `KingbaseConnection` with explicit matching mode.
@@ -150,7 +164,13 @@ connection; options/model/migration-C#/script generation must not open an implic
   fail with EF's standard translation exception. Never emit `= NULL`. Primitives in
   LINQ/DML/raw parameterized APIs are parameters, not interpolated SQL.
 
-## 6. Type-mapping baseline (PostgreSQL mode, P0)
+## 6. Type-mapping baseline (P0)
+
+The table below is the PostgreSQL-mode baseline. It is not a portable type table. Oracle,
+MySQL and SQL Server modes each require their own mode profile for every CLR type, facet,
+literal, parameter type and DDL declaration, verified on the declared KingbaseES V9 profile.
+Shared code is allowed only when the SQL, ownership and error contract are identical across
+the modes being shared.
 
 | CLR | Store type | Required rules |
 | --- | --- | --- |
@@ -249,8 +269,10 @@ Test layers and boundaries (design §10):
   literals/parameters, SQL and DDL shape, update/migration command shape, deterministic scripts,
   service graph and controlled materialization. SQL assertions/mocks are never live proof.
 - **Live:** only with `KINGBASE_RUN_LIVE_TESTS=1`; connection strings come from User Secrets ID
-  `Kingbase.EntityFrameworkCore.LiveTests`, key `ConnectionStrings:KingbasePostgreSql`, including
-  `Compatibility Mode=PostgreSql`. Without opt-in, tests skip and load no secrets. Tests operate
+  `Kingbase.EntityFrameworkCore.LiveTests`, key `ConnectionStrings:Kingbase<Mode>` (for example
+  `ConnectionStrings:KingbasePostgreSql`, `ConnectionStrings:KingbaseOracle`), including the
+  matching explicit `Compatibility Mode=<Mode>`. Each mode needs its own live profile/evidence.
+  Without opt-in, tests skip and load no secrets. Tests operate
   only on uniquely named, test-owned objects in a pre-provisioned authorized schema and clean up
   only those objects. Never create/drop database/schema/user as test convenience.
 - Record environment fingerprint safely: branch/revision, provider/EF/driver versions, client
