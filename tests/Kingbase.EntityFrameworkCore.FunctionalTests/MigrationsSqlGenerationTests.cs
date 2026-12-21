@@ -279,4 +279,44 @@ public sealed class MigrationsSqlGenerationTests
         Assert.Contains("DROP CONSTRAINT", sql, StringComparison.Ordinal);
         Assert.Contains("ADD DEFAULT 0 FOR [Amount]", sql, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(KingbaseCompatibilityMode.PostgreSql, "\"app\".\"Entities\"")]
+    [InlineData(KingbaseCompatibilityMode.Oracle, "\"app\".\"Entities\"")]
+    [InlineData(KingbaseCompatibilityMode.MySql, "`app`.`Entities`")]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, "[app].[Entities]")]
+    public void Data_operations_resolve_model_columns_and_emit_scoped_table_names(
+        KingbaseCompatibilityMode mode,
+        string expectedTable)
+    {
+        using var context = Create(mode);
+
+        var insert = Generate(context, new InsertDataOperation
+        {
+            Table = "Entities",
+            Columns = ["Id", "Name", "Active"],
+            Values = new object?[,] { { 1, "seed", true } }
+        });
+        var update = Generate(context, new UpdateDataOperation
+        {
+            Table = "Entities",
+            KeyColumns = ["Id"],
+            KeyValues = new object?[,] { { 1 } },
+            Columns = ["Name", "Amount"],
+            Values = new object?[,] { { "updated", 1.25m } }
+        });
+        var delete = Generate(context, new DeleteDataOperation
+        {
+            Table = "Entities",
+            KeyColumns = ["Id"],
+            KeyValues = new object?[,] { { 1 } }
+        });
+
+        Assert.Contains("INSERT INTO " + expectedTable, insert, StringComparison.Ordinal);
+        Assert.Contains("seed", insert, StringComparison.Ordinal);
+        Assert.Contains("UPDATE " + expectedTable, update, StringComparison.Ordinal);
+        Assert.Contains("WHERE", update, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("DELETE FROM " + expectedTable, delete, StringComparison.Ordinal);
+        Assert.Contains("WHERE", delete, StringComparison.OrdinalIgnoreCase);
+    }
 }

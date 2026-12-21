@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.EntityFrameworkCore.Update;
 
 namespace Kingbase.EntityFrameworkCore.Migrations;
 
@@ -13,6 +14,7 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
 {
     private readonly KingbaseSchemaGuard _guard;
     private readonly KingbaseCompatibilityMode _mode;
+    private readonly Dictionary<MigrationOperation, string?> _originalSchemas = [];
 
     public KingbaseMigrationsSqlGenerator(
         MigrationsSqlGeneratorDependencies dependencies,
@@ -30,6 +32,7 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         MigrationsSqlGenerationOptions options = MigrationsSqlGenerationOptions.Default)
     {
         var scope = _guard.RequireSchemaForDdl();
+        _originalSchemas.Clear();
         foreach (var operation in operations)
         {
             PrepareOperation(operation, scope);
@@ -122,12 +125,15 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
                 value.Schema = Scope(value.Schema, scope);
                 return;
             case InsertDataOperation value:
+                _originalSchemas[value] = value.Schema;
                 value.Schema = Scope(value.Schema, scope);
                 return;
             case UpdateDataOperation value:
+                _originalSchemas[value] = value.Schema;
                 value.Schema = Scope(value.Schema, scope);
                 return;
             case DeleteDataOperation value:
+                _originalSchemas[value] = value.Schema;
                 value.Schema = Scope(value.Schema, scope);
                 return;
             default:
@@ -141,6 +147,219 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
             ? scope
             : throw new InvalidOperationException(
                 $"The DDL operation targets schema '{schema}', but provider-managed DDL is scoped to '{scope}'.");
+
+    protected override IEnumerable<IReadOnlyModificationCommand> GenerateModificationCommands(
+        InsertDataOperation operation,
+        IModel? model)
+    {
+        var originalSchema = OriginalSchema(operation);
+        for (var row = 0; row < operation.Values.GetLength(0); row++)
+        {
+            var command = CreateCommand(operation.Table, operation.Schema);
+            command.EntityState = EntityState.Added;
+
+            for (var columnIndex = 0; columnIndex < operation.Columns.Length; columnIndex++)
+            {
+                var value = operation.Values[row, columnIndex];
+                var columnType = ColumnType(operation.ColumnTypes, columnIndex);
+                var columnMapping = ResolveColumn(
+                    model,
+                    operation.Table,
+                    originalSchema,
+                    operation.Columns[columnIndex],
+                    columnType);
+                var typeMapping = ResolveTypeMapping(columnMapping, value, columnType);
+
+                command.AddColumnModification(
+                    new ColumnModificationParameters(
+                        operation.Columns[columnIndex],
+                        originalValue: null,
+                        value,
+                        columnMapping?.Property,
+                        columnType,
+                        typeMapping,
+                        read: false,
+                        write: true,
+                        key: true,
+                        condition: false,
+                        Dependencies.LoggingOptions.IsSensitiveDataLoggingEnabled,
+                        columnMapping?.Column.IsNullable));
+            }
+
+            yield return command;
+        }
+    }
+
+    protected override IEnumerable<IReadOnlyModificationCommand> GenerateModificationCommands(
+        DeleteDataOperation operation,
+        IModel? model)
+    {
+        var originalSchema = OriginalSchema(operation);
+        for (var row = 0; row < operation.KeyValues.GetLength(0); row++)
+        {
+            var command = CreateCommand(operation.Table, operation.Schema);
+            command.EntityState = EntityState.Deleted;
+
+            for (var columnIndex = 0; columnIndex < operation.KeyColumns.Length; columnIndex++)
+            {
+                var value = operation.KeyValues[row, columnIndex];
+                var columnType = ColumnType(operation.KeyColumnTypes, columnIndex);
+                var columnMapping = ResolveColumn(
+                    model,
+                    operation.Table,
+                    originalSchema,
+                    operation.KeyColumns[columnIndex],
+                    columnType);
+                var typeMapping = ResolveTypeMapping(columnMapping, value, columnType);
+
+                command.AddColumnModification(
+                    new ColumnModificationParameters(
+                        operation.KeyColumns[columnIndex],
+                        originalValue: null,
+                        value,
+                        columnMapping?.Property,
+                        columnType,
+                        typeMapping,
+                        read: false,
+                        write: true,
+                        key: true,
+                        condition: true,
+                        Dependencies.LoggingOptions.IsSensitiveDataLoggingEnabled,
+                        columnMapping?.Column.IsNullable));
+            }
+
+            yield return command;
+        }
+    }
+
+    protected override IEnumerable<IReadOnlyModificationCommand> GenerateModificationCommands(
+        UpdateDataOperation operation,
+        IModel? model)
+    {
+        var originalSchema = OriginalSchema(operation);
+        for (var row = 0; row < operation.KeyValues.GetLength(0); row++)
+        {
+            var command = CreateCommand(operation.Table, operation.Schema);
+            command.EntityState = EntityState.Modified;
+
+            for (var keyIndex = 0; keyIndex < operation.KeyColumns.Length; keyIndex++)
+            {
+                var value = operation.KeyValues[row, keyIndex];
+                var columnType = ColumnType(operation.KeyColumnTypes, keyIndex);
+                var columnMapping = ResolveColumn(
+                    model,
+                    operation.Table,
+                    originalSchema,
+                    operation.KeyColumns[keyIndex],
+                    columnType);
+                var typeMapping = ResolveTypeMapping(columnMapping, value, columnType);
+
+                command.AddColumnModification(
+                    new ColumnModificationParameters(
+                        operation.KeyColumns[keyIndex],
+                        originalValue: null,
+                        value,
+                        columnMapping?.Property,
+                        columnType,
+                        typeMapping,
+                        read: false,
+                        write: false,
+                        key: true,
+                        condition: true,
+                        Dependencies.LoggingOptions.IsSensitiveDataLoggingEnabled,
+                        columnMapping?.Column.IsNullable));
+            }
+
+            for (var columnIndex = 0; columnIndex < operation.Columns.Length; columnIndex++)
+            {
+                var value = operation.Values[row, columnIndex];
+                var columnType = ColumnType(operation.ColumnTypes, columnIndex);
+                var columnMapping = ResolveColumn(
+                    model,
+                    operation.Table,
+                    originalSchema,
+                    operation.Columns[columnIndex],
+                    columnType);
+                var typeMapping = ResolveTypeMapping(columnMapping, value, columnType);
+
+                command.AddColumnModification(
+                    new ColumnModificationParameters(
+                        operation.Columns[columnIndex],
+                        originalValue: null,
+                        value,
+                        columnMapping?.Property,
+                        columnType,
+                        typeMapping,
+                        read: false,
+                        write: true,
+                        key: false,
+                        condition: false,
+                        Dependencies.LoggingOptions.IsSensitiveDataLoggingEnabled,
+                        columnMapping?.Column.IsNullable));
+            }
+
+            yield return command;
+        }
+    }
+
+    private INonTrackedModificationCommand CreateCommand(string table, string? schema)
+        => Dependencies.ModificationCommandFactory.CreateNonTrackedModificationCommand(
+            new NonTrackedModificationCommandParameters(
+                table,
+                schema,
+                Dependencies.LoggingOptions.IsSensitiveDataLoggingEnabled));
+
+    private RelationalTypeMapping? ResolveTypeMapping(
+        IColumnMapping? columnMapping,
+        object? value,
+        string? columnType)
+        => columnMapping?.TypeMapping
+            ?? (value is null
+                ? columnType is null ? null : Dependencies.TypeMappingSource.FindMapping(columnType)
+                : Dependencies.TypeMappingSource.FindMapping(value.GetType(), columnType));
+
+    private string? OriginalSchema(MigrationOperation operation)
+        => _originalSchemas.TryGetValue(operation, out var schema)
+            ? schema
+            : operation is TableOperation table ? table.Schema : null;
+
+    private static string? ColumnType(string[]? columnTypes, int index)
+        => columnTypes is null ? null : columnTypes[index];
+
+    private static IColumnMapping? ResolveColumn(
+        IModel? model,
+        string tableName,
+        string? schema,
+        string columnName,
+        string? columnType)
+    {
+        if (columnType is not null)
+        {
+            return null;
+        }
+
+        if (model is null)
+        {
+            throw new InvalidOperationException(
+                $"There is no model available to resolve column '{columnName}' in table '{tableName}'.");
+        }
+
+        var table = model.GetRelationalModel().FindTable(tableName, schema ?? model.GetDefaultSchema());
+        if (table is null)
+        {
+            throw new InvalidOperationException(
+                $"There is no entity type mapped to table '{tableName}' which is used in a data operation.");
+        }
+
+        var column = table.FindColumn(columnName);
+        if (column is null)
+        {
+            throw new InvalidOperationException(
+                $"There is no property mapped to column '{columnName}' in table '{tableName}' which is used in a data operation.");
+        }
+
+        return column.PropertyMappings.First();
+    }
 
     private void ValidateAlterColumn(AlterColumnOperation operation)
     {

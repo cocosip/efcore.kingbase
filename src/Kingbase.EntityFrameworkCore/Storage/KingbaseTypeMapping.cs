@@ -135,25 +135,33 @@ internal sealed class KingbaseTypeMapping : RelationalTypeMapping
 
     protected override string GenerateNonNullSqlLiteral(object value)
     {
-        ValidateProviderValue(value, normalizeInstant: false);
+        object? converted = value;
+        if (Converter is not null && !Converter.ProviderClrType.IsInstanceOfType(converted))
+        {
+            converted = Converter.ConvertToProvider(converted);
+        }
+
+        var providerValue = converted
+            ?? throw new InvalidOperationException("The value converter returned null for a non-null SQL literal.");
+        ValidateProviderValue(providerValue, normalizeInstant: false);
         return _spec.Base switch
         {
-            "boolean" => (bool)value ? "TRUE" : "FALSE",
-            "smallint" or "integer" or "bigint" => Convert.ToString(value, CultureInfo.InvariantCulture)!,
-            "numeric" => Convert.ToDecimal(value, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture),
-            "real" => GenerateFloatingLiteral(value, "real"),
-            "double precision" => GenerateFloatingLiteral(value, "double precision"),
-            "text" or "character varying" or "character" => GenerateStringLiteral((string)value),
+            "boolean" => (bool)providerValue ? "TRUE" : "FALSE",
+            "smallint" or "integer" or "bigint" => Convert.ToString(providerValue, CultureInfo.InvariantCulture)!,
+            "numeric" => Convert.ToDecimal(providerValue, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture),
+            "real" => GenerateFloatingLiteral(providerValue, "real"),
+            "double precision" => GenerateFloatingLiteral(providerValue, "double precision"),
+            "text" or "character varying" or "character" => GenerateStringLiteral((string)providerValue),
             "bytea" => _mode == KingbaseCompatibilityMode.Oracle
-                ? $"hextoraw('{Convert.ToHexString((byte[])value)}')"
-                : $"decode('{Convert.ToHexString((byte[])value)}','hex')",
-            "uuid" => $"'{((Guid)value).ToString("D", CultureInfo.InvariantCulture)}'",
-            "date" => $"DATE '{((DateOnly)value).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}'",
-            "time without time zone" => $"TIME '{((TimeOnly)value).ToString("HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}'",
-            "timestamp without time zone" => $"TIMESTAMP '{((DateTime)value).ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}'",
-            "timestamp with time zone" => $"TIMESTAMPTZ '{((DateTimeOffset)value).ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}+00'",
-            "interval" => $"INTERVAL '{((TimeSpan)value).Ticks / 10} microseconds'",
-            _ => base.GenerateNonNullSqlLiteral(value)
+                ? $"hextoraw('{Convert.ToHexString((byte[])providerValue)}')"
+                : $"decode('{Convert.ToHexString((byte[])providerValue)}','hex')",
+            "uuid" => $"'{((Guid)providerValue).ToString("D", CultureInfo.InvariantCulture)}'",
+            "date" => $"DATE '{((DateOnly)providerValue).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}'",
+            "time without time zone" => $"TIME '{((TimeOnly)providerValue).ToString("HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}'",
+            "timestamp without time zone" => $"TIMESTAMP '{((DateTime)providerValue).ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}'",
+            "timestamp with time zone" => $"TIMESTAMPTZ '{((DateTimeOffset)providerValue).ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}+00'",
+            "interval" => $"INTERVAL '{((TimeSpan)providerValue).Ticks / 10} microseconds'",
+            _ => base.GenerateNonNullSqlLiteral(providerValue)
         };
     }
 
