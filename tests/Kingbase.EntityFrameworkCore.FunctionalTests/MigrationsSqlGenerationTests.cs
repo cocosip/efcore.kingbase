@@ -132,6 +132,36 @@ public sealed class MigrationsSqlGenerationTests
         Assert.Contains("Amount", sql, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void SqlServer_alter_column_comment_updates_or_adds_extended_property()
+    {
+        using var context = Create(KingbaseCompatibilityMode.SqlServer);
+        var sql = Generate(context, new AlterColumnOperation
+        {
+            Table = "Item",
+            Name = "Name",
+            ClrType = typeof(string),
+            ColumnType = "nvarchar(80)",
+            IsNullable = true,
+            Comment = "新注释",
+            OldColumn = new AddColumnOperation
+            {
+                Name = "Name",
+                ClrType = typeof(string),
+                ColumnType = "nvarchar(50)",
+                IsNullable = true,
+                Comment = "旧注释"
+            }
+        });
+
+        Assert.Contains("ALTER TABLE [app].[Item] ALTER COLUMN [Name] nvarchar(80) NULL", sql, StringComparison.Ordinal);
+        Assert.Contains("EXEC sys.sp_updateextendedproperty", sql, StringComparison.Ordinal);
+        Assert.Contains("EXEC sys.sp_addextendedproperty", sql, StringComparison.Ordinal);
+        Assert.Contains("@value = N'新注释'", sql, StringComparison.Ordinal);
+        Assert.Contains("@level2name = N'Name'", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("COMMENT ON", sql, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Theory]
     [InlineData(KingbaseCompatibilityMode.PostgreSql, "ALTER TABLE \"app\".\"Item\" RENAME TO \"Renamed\"")]
     [InlineData(KingbaseCompatibilityMode.MySql, "ALTER TABLE `app`.`Item` RENAME TO `Renamed`")]
