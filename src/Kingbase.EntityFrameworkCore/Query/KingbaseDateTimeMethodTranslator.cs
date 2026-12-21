@@ -149,12 +149,14 @@ internal sealed class KingbaseDateTimeMethodTranslator : IMethodCallTranslator
     {
         if (methodName == nameof(DateTime.AddYears))
         {
-            return TimeStampAdd("YEAR", amount, instance, type);
+            var result = TimeStampAdd("YEAR", amount, instance, type);
+            return type == typeof(DateOnly) ? CastDateOnly(result) : result;
         }
 
         if (methodName == nameof(DateTime.AddMonths))
         {
-            return TimeStampAdd("MONTH", amount, instance, type);
+            var result = TimeStampAdd("MONTH", amount, instance, type);
+            return type == typeof(DateOnly) ? CastDateOnly(result) : result;
         }
 
         if (type == typeof(DateOnly))
