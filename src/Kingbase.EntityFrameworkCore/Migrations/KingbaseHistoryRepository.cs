@@ -164,7 +164,10 @@ internal sealed class KingbaseHistoryRepository : HistoryRepository
         => Dependencies.RawSqlCommandBuilder.Build(sql);
 
     private string StringLiteral(string value)
-        => _typeMappingSource.FindMapping(typeof(string))!.GenerateSqlLiteral(value);
+    {
+        var literal = _typeMappingSource.FindMapping(typeof(string))!.GenerateSqlLiteral(value);
+        return _mode == KingbaseCompatibilityMode.SqlServer ? "N" + literal : literal;
+    }
 
     private string BeginIdempotentScript(string migrationId, bool exists)
     {
