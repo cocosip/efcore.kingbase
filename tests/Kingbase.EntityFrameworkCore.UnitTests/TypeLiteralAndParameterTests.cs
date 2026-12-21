@@ -80,7 +80,10 @@ public sealed class TypeLiteralAndParameterTests
         }
         else
         {
-            Assert.StartsWith("'", literal, StringComparison.Ordinal);
+            Assert.StartsWith(
+                mode == KingbaseCompatibilityMode.SqlServer ? "N'" : "'",
+                literal,
+                StringComparison.Ordinal);
         }
     }
 

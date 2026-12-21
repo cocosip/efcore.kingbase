@@ -908,8 +908,7 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         EndStatement(builder);
     }
 
-    private string NStringLiteral(string value)
-        => _mode == KingbaseCompatibilityMode.SqlServer ? "N" + StringLiteral(value) : StringLiteral(value);
+    private string NStringLiteral(string value) => StringLiteral(value);
 
     private void AppendSqlServerDefaultChange(
         AlterColumnOperation operation,
