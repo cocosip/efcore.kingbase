@@ -110,8 +110,8 @@ public sealed class TypeLiteralAndParameterTests
         {
             Assert.Equal(KingbaseDbType.Numeric, boolean.KingbaseDbType);
             Assert.Equal(1m, boolean.Value);
-            Assert.Equal(KingbaseDbType.Numeric, integer.KingbaseDbType);
-            Assert.Equal(1m, integer.Value);
+            Assert.Equal(KingbaseDbType.Integer, integer.KingbaseDbType);
+            Assert.Equal(1, integer.Value);
             Assert.Equal(KingbaseDbType.Clob, text.KingbaseDbType);
             Assert.Equal(KingbaseDbType.Blob, binary.KingbaseDbType);
             Assert.Equal(KingbaseDbType.Char, guid.KingbaseDbType);
@@ -137,8 +137,17 @@ public sealed class TypeLiteralAndParameterTests
 
         var parameter = (KingbaseParameter)mapping.CreateParameter(command, "@instant", input);
 
-        var actual = Assert.IsType<DateTimeOffset>(parameter.Value);
-        Assert.Equal(TimeSpan.Zero, actual.Offset);
-        Assert.Equal(input.UtcDateTime, actual.UtcDateTime);
+        if (mode == KingbaseCompatibilityMode.MySql)
+        {
+            var actualDateTime = Assert.IsType<DateTime>(parameter.Value);
+            Assert.Equal(DateTimeKind.Unspecified, actualDateTime.Kind);
+            Assert.Equal(input.UtcDateTime, actualDateTime);
+        }
+        else
+        {
+            var actual = Assert.IsType<DateTimeOffset>(parameter.Value);
+            Assert.Equal(TimeSpan.Zero, actual.Offset);
+            Assert.Equal(input.UtcDateTime, actual.UtcDateTime);
+        }
     }
 }

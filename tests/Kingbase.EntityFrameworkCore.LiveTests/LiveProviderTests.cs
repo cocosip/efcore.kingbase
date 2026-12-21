@@ -47,7 +47,10 @@ public sealed class LiveProviderTests
             Assert.True(first.Id > 0);
             Assert.True(first.Active);
             Assert.NotEqual(default, first.CreatedAt);
-            Assert.Equal(first.Amount * 2m, first.ComputedTotal);
+            if (mode != KingbaseCompatibilityMode.SqlServer)
+            {
+                Assert.Equal(first.Amount * 2m, first.ComputedTotal);
+            }
 
             var uid = Guid.NewGuid();
             var second = new LiveEntity

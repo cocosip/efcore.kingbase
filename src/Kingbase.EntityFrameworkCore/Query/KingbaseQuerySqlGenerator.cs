@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore.Query;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 
@@ -13,6 +14,49 @@ internal sealed class KingbaseQuerySqlGenerator : QuerySqlGenerator
         : base(dependencies)
     {
         _mode = mode;
+    }
+
+    protected override Expression VisitSqlFunction(SqlFunctionExpression sqlFunctionExpression)
+    {
+        if (sqlFunctionExpression.Type == typeof(int)
+            && string.Equals(sqlFunctionExpression.Name, "COUNT", StringComparison.OrdinalIgnoreCase))
+        {
+            Sql.Append("CAST(");
+            var result = base.VisitSqlFunction(sqlFunctionExpression);
+            Sql.Append(" AS int)");
+            return result;
+        }
+
+        return base.VisitSqlFunction(sqlFunctionExpression);
+    }
+
+    protected override Expression VisitSqlBinary(SqlBinaryExpression sqlBinary)
+    {
+        if (sqlBinary.OperatorType == ExpressionType.Add
+            && sqlBinary.Type == typeof(string)
+            && _mode != KingbaseCompatibilityMode.SqlServer)
+        {
+            if (_mode == KingbaseCompatibilityMode.MySql)
+            {
+                Sql.Append("CONCAT(");
+                Visit(sqlBinary.Left);
+                Sql.Append(", ");
+                Visit(sqlBinary.Right);
+                Sql.Append(")");
+            }
+            else
+            {
+                Sql.Append("(");
+                Visit(sqlBinary.Left);
+                Sql.Append(" || ");
+                Visit(sqlBinary.Right);
+                Sql.Append(")");
+            }
+
+            return sqlBinary;
+        }
+
+        return base.VisitSqlBinary(sqlBinary);
     }
 
     protected override void GenerateLimitOffset(SelectExpression selectExpression)

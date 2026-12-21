@@ -48,10 +48,12 @@ internal sealed class KingbaseHistoryRepository : HistoryRepository
             var schemaExpression = TableSchema is { } schema
                 ? StringLiteral(schema)
                 : "(" + KingbaseSchemaGuard.CurrentSchemaSql(_mode) + ")";
-            return "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = "
+            return "SELECT COUNT(*) FROM pg_catalog.pg_class c "
+                + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = "
                 + schemaExpression
-                + " AND table_name = "
-                + StringLiteral(TableName);
+                + " AND c.relname = "
+                + StringLiteral(TableName)
+                + " AND c.relkind IN ('r', 'p')";
         }
     }
 

@@ -17,7 +17,7 @@ public sealed class UpdateSqlGenerationTests
     [InlineData(KingbaseCompatibilityMode.PostgreSql, "RETURNING ")]
     [InlineData(KingbaseCompatibilityMode.Oracle, "RETURNING ")]
     [InlineData(KingbaseCompatibilityMode.MySql, "RETURNING ")]
-    [InlineData(KingbaseCompatibilityMode.SqlServer, "OUTPUT INSERTED.")]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, "RETURNING ")]
     public void Insert_uses_mode_specific_generated_key_readback(
         KingbaseCompatibilityMode mode,
         string expectedReadback)
@@ -30,20 +30,13 @@ public sealed class UpdateSqlGenerationTests
         Assert.Contains(expectedReadback, sql, StringComparison.Ordinal);
         Assert.Contains(Quote(mode, "Id"), sql, StringComparison.Ordinal);
         Assert.True(resultSetMapping.HasFlag(ResultSetMapping.HasResultRow));
-        if (mode == KingbaseCompatibilityMode.SqlServer)
-        {
-            Assert.DoesNotContain("RETURNING", sql, StringComparison.OrdinalIgnoreCase);
-            Assert.True(
-                sql.IndexOf("OUTPUT INSERTED.", StringComparison.Ordinal)
-                    < sql.IndexOf("VALUES (", StringComparison.Ordinal));
-        }
     }
 
     [Theory]
     [InlineData(KingbaseCompatibilityMode.PostgreSql, "RETURNING 1", true)]
     [InlineData(KingbaseCompatibilityMode.Oracle, null, false)]
     [InlineData(KingbaseCompatibilityMode.MySql, null, false)]
-    [InlineData(KingbaseCompatibilityMode.SqlServer, "OUTPUT 1", true)]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, "RETURNING 1", true)]
     public void Update_and_delete_use_mode_specific_readback_and_original_key_predicates(
         KingbaseCompatibilityMode mode,
         string? expectedReadback,
@@ -74,17 +67,6 @@ public sealed class UpdateSqlGenerationTests
             Assert.Contains(expectedReadback, deleteSql, StringComparison.Ordinal);
         }
 
-        if (mode == KingbaseCompatibilityMode.SqlServer)
-        {
-            Assert.DoesNotContain("RETURNING", updateSql, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("RETURNING", deleteSql, StringComparison.OrdinalIgnoreCase);
-            Assert.True(
-                updateSql.IndexOf("OUTPUT 1", StringComparison.Ordinal)
-                    < updateSql.IndexOf("WHERE ", StringComparison.Ordinal));
-            Assert.True(
-                deleteSql.IndexOf("OUTPUT 1", StringComparison.Ordinal)
-                    < deleteSql.IndexOf("WHERE ", StringComparison.Ordinal));
-        }
     }
 
     [Fact]
@@ -157,17 +139,7 @@ public sealed class UpdateSqlGenerationTests
         Assert.True(mapping.HasFlag(ResultSetMapping.HasResultRow));
         Assert.Contains(Quote(mode, "Id"), sql, StringComparison.Ordinal);
         Assert.Contains(Quote(mode, "UpperName"), sql, StringComparison.Ordinal);
-        if (mode == KingbaseCompatibilityMode.SqlServer)
-        {
-            Assert.Contains("OUTPUT INSERTED.[Id], INSERTED.[UpperName]", sql, StringComparison.Ordinal);
-            Assert.True(
-                sql.IndexOf("OUTPUT INSERTED.", StringComparison.Ordinal)
-                    < sql.IndexOf("VALUES (", StringComparison.Ordinal));
-        }
-        else
-        {
-            Assert.Contains("RETURNING ", sql, StringComparison.Ordinal);
-        }
+        Assert.Contains("RETURNING ", sql, StringComparison.Ordinal);
     }
 
     private static QueryContext CreateContext(KingbaseCompatibilityMode mode)

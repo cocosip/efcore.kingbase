@@ -76,7 +76,9 @@ internal sealed class KingbaseTypeMapping : RelationalTypeMapping
                 ? KingbaseConnector.KingbaseDbType.Blob
                 : KingbaseConnector.KingbaseDbType.Bytea,
             "uuid" => KingbaseConnector.KingbaseDbType.Uuid,
-            "date" => KingbaseConnector.KingbaseDbType.Date,
+            "date" => _mode == KingbaseCompatibilityMode.SqlServer
+                ? KingbaseConnector.KingbaseDbType.SqlServerDate
+                : KingbaseConnector.KingbaseDbType.Date,
             "time without time zone" => KingbaseConnector.KingbaseDbType.Time,
             "timestamp without time zone" => KingbaseConnector.KingbaseDbType.Timestamp,
             "timestamp with time zone" => KingbaseConnector.KingbaseDbType.TimestampTz,
@@ -165,7 +167,9 @@ internal sealed class KingbaseTypeMapping : RelationalTypeMapping
                 _ => throw new NotSupportedException($"Unsupported compatibility mode '{_mode}'.")
             },
             "uuid" => $"'{((Guid)providerValue).ToString("D", CultureInfo.InvariantCulture)}'",
-            "date" => $"DATE '{((DateOnly)providerValue).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}'",
+            "date" => _mode == KingbaseCompatibilityMode.Oracle
+                ? $"DATE '{((DateTime)providerValue).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}'"
+                : $"DATE '{((DateOnly)providerValue).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}'",
             "time without time zone" => $"TIME '{((TimeOnly)providerValue).ToString("HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}'",
             "timestamp without time zone" => $"TIMESTAMP '{((DateTime)providerValue).ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}'",
             "timestamp with time zone" => $"TIMESTAMPTZ '{((DateTimeOffset)providerValue).ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}+00'",
@@ -267,7 +271,14 @@ internal sealed class KingbaseTypeMapping : RelationalTypeMapping
 
                 break;
             case "date":
-                if (value is not DateOnly)
+                if (_mode == KingbaseCompatibilityMode.Oracle)
+                {
+                    if (value is not DateTime)
+                    {
+                        throw new ArgumentException("The Oracle date mapping requires a DateTime provider value.", nameof(value));
+                    }
+                }
+                else if (value is not DateOnly)
                 {
                     throw new ArgumentException("The date mapping requires a DateOnly value.", nameof(value));
                 }

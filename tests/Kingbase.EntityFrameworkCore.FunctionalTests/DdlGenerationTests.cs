@@ -62,7 +62,7 @@ public sealed class DdlGenerationTests
         using var context = new QueryContext(Options(KingbaseCompatibilityMode.Oracle));
         var script = context.Database.GenerateCreateScript();
 
-        Assert.Contains("\"Id\" number(10,0)", script, StringComparison.Ordinal);
+        Assert.Contains("\"Id\" integer", script, StringComparison.Ordinal);
         Assert.Contains("\"Active\" number(1)", script, StringComparison.Ordinal);
         Assert.Contains("\"Name\" varchar2(100)", script, StringComparison.Ordinal);
         Assert.Contains("\"Payload\" blob", script, StringComparison.Ordinal);

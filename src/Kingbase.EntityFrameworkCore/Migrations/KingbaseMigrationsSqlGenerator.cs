@@ -420,6 +420,24 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         }
 
         var columnType = operation.ColumnType ?? GetColumnType(schema, table, name, operation, model);
+        if (_mode == KingbaseCompatibilityMode.Oracle && IsIdentity(operation))
+        {
+            var identityClrType = Nullable.GetUnderlyingType(operation.ClrType) ?? operation.ClrType;
+            columnType = identityClrType switch
+            {
+                var type when type == typeof(sbyte) || type == typeof(byte) || type == typeof(short) => "smallint",
+                var type when type == typeof(ushort) || type == typeof(int) => "integer",
+                var type when type == typeof(uint) || type == typeof(long) => "bigint",
+                _ => columnType switch
+                {
+                    "number(5,0)" => "smallint",
+                    "number(10,0)" => "integer",
+                    "number(19,0)" => "bigint",
+                    _ => columnType
+                }
+            };
+        }
+
         builder
             .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(name))
             .Append(" ")
@@ -462,15 +480,8 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
     {
         if (_mode == KingbaseCompatibilityMode.SqlServer)
         {
-            builder
-                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(name))
-                .Append(" AS (").Append(operation.ComputedColumnSql!).Append(") PERSISTED");
-            if (!operation.IsNullable)
-            {
-                builder.Append(" NOT NULL");
-            }
-
-            return;
+            throw new NotSupportedException(
+                "Computed columns are not supported in KingbaseES V9R1C10 SqlServer compatibility mode: the server rejects both T-SQL AS/PERSISTED and GENERATED ALWAYS syntax.");
         }
 
         var columnType = operation.ColumnType ?? GetColumnType(schema, table, name, operation, model);
@@ -479,14 +490,7 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
             .Append(" ")
             .Append(columnType);
 
-        if (_mode == KingbaseCompatibilityMode.Oracle)
-        {
-            builder.Append(" GENERATED ALWAYS AS (").Append(operation.ComputedColumnSql!).Append(") VIRTUAL");
-        }
-        else
-        {
-            builder.Append(" GENERATED ALWAYS AS (").Append(operation.ComputedColumnSql!).Append(") STORED");
-        }
+        builder.Append(" GENERATED ALWAYS AS (").Append(operation.ComputedColumnSql!).Append(") STORED");
 
         if (operation.IsNullable)
         {

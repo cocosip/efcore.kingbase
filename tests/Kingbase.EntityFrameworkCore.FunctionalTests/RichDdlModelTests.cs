@@ -38,12 +38,14 @@ public sealed class NoActionChild
     public int ParentId { get; set; }
 }
 
-public sealed class RichDdlContext : DbContext
+public class RichDdlContext : DbContext
 {
     public RichDdlContext(DbContextOptions<RichDdlContext> options)
         : base(options)
     {
     }
+
+    protected virtual bool IncludeComputed => true;
 
     public DbSet<ParentRecord> Parents => Set<ParentRecord>();
     public DbSet<CascadeChild> CascadeChildren => Set<CascadeChild>();
@@ -65,7 +67,10 @@ public sealed class RichDdlContext : DbContext
             entity.Property(parent => parent.Code).HasMaxLength(20).IsRequired().HasComment("Business code");
             entity.Property(parent => parent.Name).HasMaxLength(100).HasDefaultValue("unknown").IsRequired();
             entity.Property(parent => parent.Status).HasMaxLength(10).HasDefaultValueSql("'active'").IsRequired();
-            entity.Property(parent => parent.ComputedValue).HasComputedColumnSql("1 + 1", stored: true);
+            if (IncludeComputed)
+            {
+                entity.Property(parent => parent.ComputedValue).HasComputedColumnSql("1 + 1", stored: true);
+            }
             entity.HasAlternateKey(parent => new { parent.TenantId, parent.Code });
             entity.HasIndex(parent => new { parent.TenantId, parent.Code })
                 .IsUnique()
@@ -103,6 +108,16 @@ public sealed class RichDdlContext : DbContext
     }
 }
 
+public sealed class SqlServerRichDdlContext : RichDdlContext
+{
+    public SqlServerRichDdlContext(DbContextOptions<RichDdlContext> options)
+        : base(options)
+    {
+    }
+
+    protected override bool IncludeComputed => false;
+}
+
 public sealed class RichDdlModelTests
 {
     private const string ConnectionString =
@@ -125,7 +140,9 @@ public sealed class RichDdlModelTests
             .UseKingbase(ConnectionString, mode)
             .EnableKingbaseSchemaManagement("app")
             .Options;
-        using var context = new RichDdlContext(options);
+        using RichDdlContext context = mode == KingbaseCompatibilityMode.SqlServer
+            ? new SqlServerRichDdlContext(options)
+            : new RichDdlContext(options);
 
         var script = context.Database.GenerateCreateScript();
 
@@ -150,6 +167,23 @@ public sealed class RichDdlModelTests
         Assert.Contains("Business code", script, StringComparison.Ordinal);
         Assert.Contains("unknown", script, StringComparison.Ordinal);
         Assert.Contains("active", script, StringComparison.Ordinal);
-        Assert.Contains("1 + 1", script, StringComparison.Ordinal);
+        if (mode != KingbaseCompatibilityMode.SqlServer)
+        {
+            Assert.Contains("1 + 1", script, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void SqlServer_computed_columns_fail_before_ddl_generation()
+    {
+        var options = new DbContextOptionsBuilder<RichDdlContext>()
+            .UseKingbase(ConnectionString, KingbaseCompatibilityMode.SqlServer)
+            .EnableKingbaseSchemaManagement("app")
+            .Options;
+        using var context = new RichDdlContext(options);
+
+        var exception = Assert.Throws<NotSupportedException>(() => context.Database.GenerateCreateScript());
+
+        Assert.Contains("Computed columns are not supported", exception.Message, StringComparison.Ordinal);
     }
 }
