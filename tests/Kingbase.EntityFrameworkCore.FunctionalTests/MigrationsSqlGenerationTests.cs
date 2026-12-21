@@ -166,6 +166,48 @@ public sealed class MigrationsSqlGenerationTests
     }
 
     [Theory]
+    [InlineData(KingbaseCompatibilityMode.PostgreSql, "COMMENT ON COLUMN \"app\".\"Item\".\"Name\" IS NULL;")]
+    [InlineData(KingbaseCompatibilityMode.Oracle, "COMMENT ON COLUMN \"app\".\"Item\".\"Name\" IS '';")]
+    [InlineData(KingbaseCompatibilityMode.MySql, "MODIFY COLUMN")]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, "EXEC sys.sp_dropextendedproperty @name = N'MS_Description'")]
+    public void Alter_column_removing_comment_clears_or_drops_metadata(
+        KingbaseCompatibilityMode mode,
+        string expectedFragment)
+    {
+        using var context = Create(mode);
+        var sql = Generate(context, new AlterColumnOperation
+        {
+            Table = "Item",
+            Name = "Name",
+            ClrType = typeof(string),
+            ColumnType = mode == KingbaseCompatibilityMode.Oracle ? "varchar2(50)" : "varchar(50)",
+            IsNullable = true,
+            Comment = null,
+            OldColumn = new AddColumnOperation
+            {
+                Name = "Name",
+                ClrType = typeof(string),
+                ColumnType = mode == KingbaseCompatibilityMode.Oracle ? "varchar2(50)" : "varchar(50)",
+                IsNullable = true,
+                Comment = "旧注释"
+            }
+        });
+
+        Assert.Contains(expectedFragment, sql, StringComparison.Ordinal);
+        if (mode == KingbaseCompatibilityMode.MySql)
+        {
+            Assert.DoesNotContain("COMMENT", sql, StringComparison.OrdinalIgnoreCase);
+        }
+
+        if (mode == KingbaseCompatibilityMode.SqlServer)
+        {
+            Assert.Contains("@level2name = N'Name'", sql, StringComparison.Ordinal);
+            Assert.DoesNotContain("sp_addextendedproperty", sql, StringComparison.Ordinal);
+            Assert.DoesNotContain("sp_updateextendedproperty", sql, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
     [InlineData(KingbaseCompatibilityMode.PostgreSql, "ALTER TABLE \"app\".\"Item\" RENAME TO \"Renamed\"")]
     [InlineData(KingbaseCompatibilityMode.MySql, "ALTER TABLE `app`.`Item` RENAME TO `Renamed`")]
     [InlineData(KingbaseCompatibilityMode.Oracle, "ALTER TABLE \"app\".\"Item\" RENAME TO \"Renamed\"")]
