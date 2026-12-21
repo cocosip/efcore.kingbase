@@ -84,4 +84,18 @@ public sealed class FunctionTranslationTests
 
         Assert.Contains("could not be translated", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public void SqlServer_IsNullOrEmpty_uses_sentinel_length_to_preserve_whitespace()
+    {
+        using var context = new QueryContext(new DbContextOptionsBuilder<QueryContext>()
+            .UseKingbase(ConnectionString, KingbaseCompatibilityMode.SqlServer)
+            .Options);
+
+        var sql = context.Entities.Where(entity => string.IsNullOrEmpty(entity.Name)).ToQueryString();
+
+        Assert.Contains("LEN(", sql, StringComparison.Ordinal);
+        Assert.Contains("+ '.'", sql, StringComparison.Ordinal);
+        Assert.Contains("- 1", sql, StringComparison.Ordinal);
+    }
 }
