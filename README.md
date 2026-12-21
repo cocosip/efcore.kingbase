@@ -23,9 +23,10 @@ live migrations/tooling, real-server SQL shape confirmation and P0 feature accep
 unticked; see the progress notes for the exact remaining gates. A mode is never claimed complete
 from another mode's evidence.
 
-`master` is the integrated delivery branch and receives merges from `efcore/10.0` after checks.
-EF Core 9 and 8 branches are separate future version branches; they are not assets of the 10.0
-package.
+While EF Core 10 is the only active version, `master` and `efcore/10.0` are kept synchronized
+with the same tree. EF Core 11 work will start on a separate branch; `efcore/10.0` will then
+remain the maintenance and release branch for 10.0. Future version branches are not assets of
+the 10.0 package.
 
 ## Build and test (offline)
 
