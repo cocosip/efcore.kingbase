@@ -452,17 +452,26 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         IModel? model,
         MigrationCommandListBuilder builder)
     {
+        if (_mode == KingbaseCompatibilityMode.SqlServer)
+        {
+            builder
+                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(name))
+                .Append(" AS (").Append(operation.ComputedColumnSql!).Append(") PERSISTED");
+            if (!operation.IsNullable)
+            {
+                builder.Append(" NOT NULL");
+            }
+
+            return;
+        }
+
         var columnType = operation.ColumnType ?? GetColumnType(schema, table, name, operation, model);
         builder
             .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(name))
             .Append(" ")
             .Append(columnType);
 
-        if (_mode == KingbaseCompatibilityMode.SqlServer)
-        {
-            builder.Append(" AS (").Append(operation.ComputedColumnSql!).Append(") PERSISTED");
-        }
-        else if (_mode == KingbaseCompatibilityMode.Oracle)
+        if (_mode == KingbaseCompatibilityMode.Oracle)
         {
             builder.Append(" GENERATED ALWAYS AS (").Append(operation.ComputedColumnSql!).Append(") VIRTUAL");
         }
