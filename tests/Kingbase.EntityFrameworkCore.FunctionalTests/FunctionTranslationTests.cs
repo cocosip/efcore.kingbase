@@ -95,7 +95,7 @@ public sealed class FunctionTranslationTests
         var sql = context.Entities.Where(entity => string.IsNullOrEmpty(entity.Name)).ToQueryString();
 
         Assert.Contains("LEN(", sql, StringComparison.Ordinal);
-        Assert.Contains("+ '.'", sql, StringComparison.Ordinal);
+        Assert.Contains("+ N'.'", sql, StringComparison.Ordinal);
         Assert.Contains("- 1", sql, StringComparison.Ordinal);
     }
 }

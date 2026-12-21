@@ -230,6 +230,8 @@ internal sealed class KingbaseTypeMapping : RelationalTypeMapping
                 "E'" + escapedQuotes.Replace("\\", "\\\\", StringComparison.Ordinal) + "'",
             KingbaseCompatibilityMode.MySql =>
                 "'" + escapedQuotes.Replace("\\", "\\\\", StringComparison.Ordinal) + "'",
+            KingbaseCompatibilityMode.SqlServer =>
+                "N'" + escapedQuotes + "'",
             _ => "'" + escapedQuotes + "'"
         };
     }
