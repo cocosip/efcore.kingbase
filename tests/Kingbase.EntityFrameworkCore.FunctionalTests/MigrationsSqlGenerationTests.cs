@@ -280,6 +280,18 @@ public sealed class MigrationsSqlGenerationTests
         Assert.Equal("COMMIT;", helper.CommitTransactionStatement);
     }
 
+    [Fact]
+    public void SqlServer_history_guards_use_unicode_string_literals()
+    {
+        using var context = Create(KingbaseCompatibilityMode.SqlServer, schema: "应用");
+        var history = context.GetService<IHistoryRepository>();
+
+        var begin = history.GetBeginIfNotExistsScript("迁移");
+
+        Assert.Contains("N'迁移'", begin, StringComparison.Ordinal);
+        Assert.Contains("[应用].[__EFMigrationsHistory]", begin, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(KingbaseCompatibilityMode.PostgreSql, "DO $EF$", "\"app\".\"__EFMigrationsHistory\"")]
     [InlineData(KingbaseCompatibilityMode.Oracle, "DECLARE", "\"app\".\"__EFMigrationsHistory\"")]
