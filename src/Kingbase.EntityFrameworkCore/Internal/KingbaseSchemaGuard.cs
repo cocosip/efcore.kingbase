@@ -80,10 +80,10 @@ internal sealed class KingbaseSchemaGuard
     internal static string CurrentSchemaSql(KingbaseCompatibilityMode mode)
         => mode switch
         {
-            KingbaseCompatibilityMode.PostgreSql => "SELECT current_schema()",
-            KingbaseCompatibilityMode.Oracle => "SELECT SYS_CONTEXT('USERENV','CURRENT_SCHEMA') FROM DUAL",
-            KingbaseCompatibilityMode.MySql => "SELECT DATABASE()",
-            KingbaseCompatibilityMode.SqlServer => "SELECT SCHEMA_NAME()",
+            KingbaseCompatibilityMode.PostgreSql
+                or KingbaseCompatibilityMode.Oracle
+                or KingbaseCompatibilityMode.MySql
+                or KingbaseCompatibilityMode.SqlServer => "SELECT current_schema()",
             _ => throw new NotSupportedException($"Unsupported compatibility mode '{mode}'.")
         };
 }

@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using KingbaseConnector;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 
 namespace Kingbase.EntityFrameworkCore.LiveTests;
@@ -48,6 +49,8 @@ public sealed class LiveContext : DbContext
 
     public DbSet<LiveEntity> Entities => Set<LiveEntity>();
     public string TableName => _tableName;
+    public string Schema => _schema;
+    public KingbaseCompatibilityMode Mode => _mode;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -58,9 +61,15 @@ public sealed class LiveContext : DbContext
             entity.Property(value => value.Id).ValueGeneratedOnAdd();
             entity.Property(value => value.Name).HasMaxLength(100).IsRequired();
             entity.Property(value => value.Code).HasMaxLength(10).IsFixedLength();
-            entity.Property(value => value.Active).HasDefaultValue(true);
+            entity.Property(value => value.Active).HasDefaultValue(true).HasSentinel(false);
             entity.Property(value => value.Amount).HasPrecision(18, 2);
-            entity.Property(value => value.ComputedTotal).HasComputedColumnSql("Amount * 2", stored: true);
+            if (_mode != KingbaseCompatibilityMode.SqlServer)
+            {
+                var computedSql = _mode == KingbaseCompatibilityMode.MySql
+                    ? "`Amount` * 2"
+                    : "\"Amount\" * 2";
+                entity.Property(value => value.ComputedTotal).HasComputedColumnSql(computedSql, stored: true);
+            }
             entity.Property(value => value.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
             entity.Property(value => value.Uid).ValueGeneratedNever();
             entity.Property(value => value.Version).ValueGeneratedNever().IsConcurrencyToken();
@@ -98,6 +107,14 @@ public sealed class LiveContext : DbContext
             // Cleanup is best-effort after an assertion; the unique table belongs only to this run.
         }
     }
+}
+
+public sealed class LiveModelCacheKeyFactory : IModelCacheKeyFactory
+{
+    public object Create(DbContext context, bool designTime)
+        => context is LiveContext live
+            ? (context.GetType(), live.TableName, live.Schema, live.Mode, designTime)
+            : (context.GetType(), designTime);
 }
 
 public static class LiveTestSupport
@@ -152,6 +169,7 @@ public static class LiveTestSupport
         var options = new DbContextOptionsBuilder<LiveContext>()
             .UseKingbase(settings.ConnectionString, mode)
             .EnableKingbaseSchemaManagement(settings.Schema)
+            .ReplaceService<IModelCacheKeyFactory, LiveModelCacheKeyFactory>()
             .Options;
         return new LiveContext(options, tableName, settings.Schema, mode);
     }

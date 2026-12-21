@@ -1,4 +1,5 @@
 using System.Text;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Update;
 
 namespace Kingbase.EntityFrameworkCore.Update;
@@ -91,6 +92,59 @@ internal sealed class KingbaseUpdateSqlGenerator : UpdateSqlGenerator
 
         return base.AppendDeleteReturningOperation(commandStringBuilder, command, commandPosition, out requiresTransaction);
     }
+
+    protected override void AppendReturningClause(
+        StringBuilder commandStringBuilder,
+        IReadOnlyList<IColumnModification> operations,
+        string? additionalValues = null)
+    {
+        if (_mode != KingbaseCompatibilityMode.Oracle || operations.All(operation => !IsOracleIdentityReadback(operation)))
+        {
+            base.AppendReturningClause(commandStringBuilder, operations, additionalValues);
+            return;
+        }
+
+        if (operations.Count == 0 && additionalValues is null)
+        {
+            return;
+        }
+
+        commandStringBuilder.AppendLine().Append("RETURNING ");
+        for (var index = 0; index < operations.Count; index++)
+        {
+            if (index > 0)
+            {
+                commandStringBuilder.Append(", ");
+            }
+
+            var operation = operations[index];
+            if (IsOracleIdentityReadback(operation))
+            {
+                commandStringBuilder.Append("CAST(");
+                SqlGenerationHelper.DelimitIdentifier(commandStringBuilder, operation.ColumnName);
+                commandStringBuilder.Append(" AS number)");
+            }
+            else
+            {
+                SqlGenerationHelper.DelimitIdentifier(commandStringBuilder, operation.ColumnName);
+            }
+        }
+
+        if (additionalValues is not null)
+        {
+            if (operations.Count > 0)
+            {
+                commandStringBuilder.Append(", ");
+            }
+
+            commandStringBuilder.Append(additionalValues);
+        }
+    }
+
+    private static bool IsOracleIdentityReadback(IColumnModification operation)
+        => operation.IsKey
+            && operation.Property?.ValueGenerated == ValueGenerated.OnAdd
+            && operation.TypeMapping?.Converter?.ProviderClrType == typeof(decimal);
 
     protected override void AppendInsertCommand(
         StringBuilder commandStringBuilder,

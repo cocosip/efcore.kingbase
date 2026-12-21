@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore.Query;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 
@@ -13,6 +14,20 @@ internal sealed class KingbaseQuerySqlGenerator : QuerySqlGenerator
         : base(dependencies)
     {
         _mode = mode;
+    }
+
+    protected override Expression VisitSqlFunction(SqlFunctionExpression sqlFunctionExpression)
+    {
+        if (sqlFunctionExpression.Type == typeof(int)
+            && string.Equals(sqlFunctionExpression.Name, "COUNT", StringComparison.OrdinalIgnoreCase))
+        {
+            Sql.Append("CAST(");
+            var result = base.VisitSqlFunction(sqlFunctionExpression);
+            Sql.Append(" AS int)");
+            return result;
+        }
+
+        return base.VisitSqlFunction(sqlFunctionExpression);
     }
 
     protected override void GenerateLimitOffset(SelectExpression selectExpression)

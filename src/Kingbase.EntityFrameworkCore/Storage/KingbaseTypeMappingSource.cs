@@ -613,6 +613,12 @@ internal sealed class KingbaseTypeMappingSource : RelationalTypeMappingSource
         var spec = explicitSpec ?? new KingbaseStoreType("numeric", "numeric");
         var precision = spec.Precision ?? info.Precision;
         var scale = spec.Precision is not null ? spec.Scale : info.Scale;
+        if (precision is null && scale is null
+            && _mode is KingbaseCompatibilityMode.MySql or KingbaseCompatibilityMode.SqlServer)
+        {
+            precision = 38;
+            scale = 18;
+        }
 
         if (spec.Precision is not null && info.Precision is not null && spec.Precision != info.Precision)
         {
