@@ -372,7 +372,8 @@ one converts to the other.
 
 ### 4.5 Branch, CI/CD and release model
 
-- `master` holds the initial documentation baseline. It is not a package release branch.
+- `master` is the integrated delivery branch and receives merges from the `efcore/<major>.0`
+  branches after their checks pass. It is not itself a package publication branch.
 - Each `efcore/<major>.0` branch is self-contained and owns its provider, tests, docs, workflow
   and version. There is no cross-branch `ProjectReference`, linked provider source or shared
   compiled artifact that references EF internals.
@@ -396,8 +397,8 @@ one converts to the other.
 - [Feature matrix](feature-matrix.md) owns stable capability IDs, tiers, mode scope and
   acceptance criteria. It is not a status report.
 - [Development progress](development-progress.md) owns work items, dependencies, status and
-  evidence. On `master` it is the initial plan; after branches are cut, each branch maintains
-  its own copy and only its own status. Never copy another branch's pass record as acceptance.
+  evidence. Each version branch maintains its own in-progress copy; `master` records the
+  integrated status of merged branches. Never copy another branch's pass record as acceptance.
 - A contract change updates the design or feature matrix first, then the progress mapping.
   Per-feature temporary reports and daily logs are not added; raw evidence goes to ignored
   `artifacts/`.
