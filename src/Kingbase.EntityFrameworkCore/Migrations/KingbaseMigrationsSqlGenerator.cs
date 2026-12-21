@@ -542,9 +542,9 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         if (_mode == KingbaseCompatibilityMode.SqlServer)
         {
             builder.Append("EXEC sp_rename ")
-                .Append(StringLiteral(TableObjectName(operation.Schema, operation.Table, operation.Name)))
+                .Append(NStringLiteral(TableObjectName(operation.Schema, operation.Table, operation.Name)))
                 .Append(", ")
-                .Append(StringLiteral(operation.NewName))
+                .Append(NStringLiteral(operation.NewName))
                 .Append(", N'COLUMN'");
         }
         else
@@ -569,9 +569,9 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         if (_mode == KingbaseCompatibilityMode.SqlServer)
         {
             builder.Append("EXEC sp_rename ")
-                .Append(StringLiteral(TableObjectName(operation.Schema, operation.Name)))
+                .Append(NStringLiteral(TableObjectName(operation.Schema, operation.Name)))
                 .Append(", ")
-                .Append(StringLiteral(operation.NewName!));
+                .Append(NStringLiteral(operation.NewName!));
         }
         else
         {
@@ -602,9 +602,9 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         else if (_mode == KingbaseCompatibilityMode.SqlServer)
         {
             builder.Append("EXEC sp_rename ")
-                .Append(StringLiteral(TableObjectName(operation.Schema, operation.Table!, operation.Name)))
+                .Append(NStringLiteral(TableObjectName(operation.Schema, operation.Table!, operation.Name)))
                 .Append(", ")
-                .Append(StringLiteral(operation.NewName!))
+                .Append(NStringLiteral(operation.NewName!))
                 .Append(", N'INDEX'");
         }
         else

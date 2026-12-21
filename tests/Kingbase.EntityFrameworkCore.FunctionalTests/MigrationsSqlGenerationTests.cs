@@ -292,6 +292,21 @@ public sealed class MigrationsSqlGenerationTests
         Assert.Contains("[应用].[__EFMigrationsHistory]", begin, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void SqlServer_rename_operations_use_unicode_literals_and_qualified_objects()
+    {
+        using var context = Create(KingbaseCompatibilityMode.SqlServer, schema: "应用");
+        var sql = Generate(context,
+            new RenameTableOperation { Schema = "应用", Name = "旧表", NewName = "新表" },
+            new RenameColumnOperation { Schema = "应用", Table = "新表", Name = "旧列", NewName = "新列" },
+            new RenameIndexOperation { Schema = "应用", Table = "新表", Name = "旧索引", NewName = "新索引" });
+
+        Assert.Contains("EXEC sp_rename N'应用.旧表', N'新表'", sql, StringComparison.Ordinal);
+        Assert.Contains("EXEC sp_rename N'应用.新表.旧列', N'新列', N'COLUMN'", sql, StringComparison.Ordinal);
+        Assert.Contains("EXEC sp_rename N'应用.新表.旧索引', N'新索引', N'INDEX'", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("EXEC sp_rename '", sql, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(KingbaseCompatibilityMode.PostgreSql, "DO $EF$", "\"app\".\"__EFMigrationsHistory\"")]
     [InlineData(KingbaseCompatibilityMode.Oracle, "DECLARE", "\"app\".\"__EFMigrationsHistory\"")]
