@@ -1,0 +1,282 @@
+# Kingbase EF Core Development Progress
+
+| Field | Value |
+| --- | --- |
+| Status | Initial execution baseline; documentation prepared, implementation not started |
+| Baseline date | 2026-12-21 |
+| Current branch | `master` (documentation baseline only) |
+| Based on | [Design](design.md) and [Feature matrix](feature-matrix.md) |
+| Purpose | Living work-item checklist, gate checklist and evidence index |
+
+This document is the single editable progress record. **Update existing rows in place. Do not
+create a new progress report, daily log or completion list for each development batch.**
+Checkboxes are the source of truth; there are no separate percentages or duplicated counters.
+
+## 1. How to Read and Update This Checklist
+
+| Mark | Meaning |
+| --- | --- |
+| `[ ]` | Not complete. This includes "in progress", "code written but tests pending" and "offline passed but live pending". |
+| `[x] EV-###` | Complete and accepted on that branch; the referenced evidence-ledger row exists and proves the full acceptance criteria. |
+| `N/A` | The row does not apply to that EF branch; the reason is stated in the row or design. |
+
+Rules:
+
+1. **Checkbox = accepted, not merely coded.** A feature work item may be ticked only after all
+   acceptance criteria for its feature ID in the [feature matrix](feature-matrix.md) are met for
+   that branch. Coding or an optimistic test alone stays `[ ]`.
+2. **One row forever.** Find the existing work item row, update its branch cell and Notes
+   column. Never append a second completion row for the same work item. Add an `EV-###` row to
+   the evidence ledger before or with a tick.
+3. **Evidence reference is mandatory.** Replace `[ ]` with `[x] EV-###`; explain partial work,
+   blockers or superseded evidence in Notes. When an accepted item is re-run after a relevant
+   change, append a new evidence row and update the reference in the same cell; do not erase
+   the old evidence row.
+4. **Blocked work is not ticked.** Keep `[ ]` and start Notes with `BLOCKED: cause; owner`.
+   Keep "in progress" work unticked and describe the next missing gate in Notes.
+5. **Gates roll up.** Tick a milestone or release gate only when its stated condition is fully
+   met. A branch feature cell covers implementation, offline tests and live tests required by
+   that feature's acceptance criteria on that branch; branch-level suites, package, tooling
+   and CI are separately gated below.
+6. **Do not duplicate status.** The feature matrix owns scope and acceptance text; this file
+   owns the checkboxes and evidence references. The design owns behavior decisions.
+7. **Branch ownership.** This `master` copy is the initial plan. When a version branch is cut,
+   copy this file onto that branch, keep only its own branch column for version-branch work
+   plus the shared baseline items/evidence, and remove other branches' work evidence. Maintain
+   that copy as the live record for that branch. Do not mark another branch's cells or copy
+   its live evidence as this branch's acceptance.
+8. **No credentials or machine-specific paths.** Evidence uses repository-relative artifact
+   paths and safe allowlisted configuration descriptions. Never record passwords, connection
+   strings or User Secrets values.
+
+### At a glance (edit these boxes in place)
+
+- [x] `DOC-01` Design baseline written: [design.md](design.md) (`EV-001`).
+- [x] `DOC-02` Feature inventory written: [feature-matrix.md](feature-matrix.md) (`EV-001`).
+- [x] `DOC-03` This living checklist written (`EV-001`).
+- [x] `DEP-01` `KingbaseConnector` 0.2.0 availability checked on NuGet (`EV-002`).
+- [ ] Design and P0 scope reviewed and approved (`GOV-01`).
+- [ ] Provider source or test projects exist (`BASE-02`).
+- [ ] CI workflow exists (`BASE-03`).
+- [ ] Any version branch exists.
+- [ ] Any feature is accepted.
+- [ ] Any package is published.
+
+## 2. Milestones
+
+| Done | Milestone | Target outcome | Exit condition |
+| --- | --- | --- | --- |
+| [ ] | M0 - Design and scope approval | Approved P0 baseline and resolved prerequisites | `GOV-01` checked, all `PRE-*` blockers either resolved or explicitly accepted with a scope decision |
+| [ ] | M1 - EF 10 scaffold and vertical slice | On `efcore/10.0`: buildable provider and minimal end-to-end PostgreSQL-mode CRUD | `SETUP-01` and `SETUP-02` EF 10 cells checked; Release build and one offline SQL-assertion plus live model -> options -> connection -> insert/query path recorded in the evidence ledger |
+| [ ] | M2 - EF 10 P0 implementation and offline verification | Every EF 10 P0 work item implemented with its required offline evidence, without false live claims | For each of the 38 EF 10 feature rows, implementation and required offline test evidence are recorded in Notes/evidence; any remaining live-required acceptance item is explicitly listed; no EF 10 work item is unstarted. Feature cells stay `[ ]` until their full acceptance criteria including live evidence are met. |
+| [ ] | M3 - EF 10 live, tooling, package and CI acceptance | EF 10 accepted on the declared PostgreSQL-mode profile | All 38 EF 10 feature cells checked with evidence; `BR-G1` through `BR-G7` EF 10 cells checked: baseline, feature coverage, live profile, package consumer, tooling, hosted CI and docs |
+| [ ] | M4 - EF 9 and EF 8 independent delivery | Each older EF branch is a self-contained provider with its own acceptance evidence | All 38 P0 feature cells checked for EF 9 and EF 8; EF 9 and EF 8 cells of `SETUP-01` through `SETUP-03` and `BR-G1` through `BR-G7` checked for each branch |
+| [ ] | M5 - Release readiness | Stable package ready for authorized publication | For the branch being released: `BR-G8` checked; version/tag/package audit recorded; explicit user authorization recorded; applicable prerequisite rows resolved |
+
+Milestones M1-M5 are executed on version branches, not on the docs-only `master` baseline.
+After the M1 EF 10 vertical slice, thin EF 9 and EF 8 spikes may run early to expose API
+differences; they do not close any branch cell or M4, which still requires each branch's full
+independent acceptance.
+
+## 3. Prerequisites and Open Decisions
+
+| Done | ID | Prerequisite / decision | Needed by | Resolution condition |
+| --- | --- | --- | --- | --- |
+| [ ] | PRE-01 | Design, P0 mode scope, feature inventory and branch delivery approach approved | M0, all implementation | `GOV-01` checked; any scope change is first reflected in the design and feature matrix |
+| [ ] | PRE-02 | Package ID/prefix and NuGet owner/Trusted Publishing policy confirmed | First package publication | Exact package ID and publishing owner/permissions recorded in the repository docs; no secrets committed |
+| [ ] | PRE-03 | Authorized KingbaseES V9 PostgreSQL-compatibility-mode environment and pre-provisioned test schema available per required branch/platform | Live acceptance and M3/M4 | Connection details kept in User Secrets/CI secrets; operator confirms permitted test objects and cleanup scope; environment fingerprint recorded in evidence |
+| [ ] | PRE-04 | Remote repository/branch/tag permissions and CI enablement confirmed | Branch creation, hosted CI, release | Remote and branch protection/workflow permissions confirmed; no push/tag/publish without explicit authorization |
+| [x] | DEP-01 | `KingbaseConnector` 0.2.0 is available from NuGet at the baseline | Dependency restore | NuGet flat-container index returned `0.2.0` (`EV-002`); provider package ID was not present (not a reservation) |
+
+## 4. Baseline and Cross-Branch Setup
+
+These items establish repository infrastructure. They stay `[ ]` until committed and verified;
+the documentation rows are the only checked items in this initial baseline.
+
+| Done | ID | Work item | Feature IDs | Design | Depends on | Completion evidence |
+| --- | --- | --- | --- | --- | --- | --- |
+| [x] | DOC-01 | Write the provider design, architecture, boundaries and decisions | All | All | - | `docs/design.md` exists in English and links the feature matrix and this checklist (`EV-001`) |
+| [x] | DOC-02 | Write the stable feature inventory with tiers, modes and acceptance criteria | All | All | - | `docs/feature-matrix.md` exists in English; 57 IDs and 38 P0 rows are present after the walkthrough expansion (`EV-001`) |
+| [x] | DOC-03 | Write this living progress checklist | All | All | - | This file exists with work-item/gate checkboxes and evidence-ledger rules (`EV-001`) |
+| [ ] | GOV-01 | Review/approve design, P0 scope, mode order, package ID, primary deployment decision | All | All | DOC-01..03 | Review outcome recorded in the design decision register and this row ticked with an evidence row |
+| [ ] | BASE-01 | Add repository hygiene and central build files: `.gitignore` (including `artifacts/`, `bin/`, `obj/`), `.gitattributes`, `Directory.Build.props`, `Directory.Packages.props`, `global.json` pinning the .NET 10 build SDK | All | §4.4 | GOV-01 | Default branch target builds with expected standards; `.slnx` builds use the pinned .NET 10 SDK; build/package artifacts are ignored; `git check-ignore` and clean-tree checks recorded |
+| [ ] | BASE-02 | Create EF 10 baseline provider/test solution scaffold: provider project, unit/functional/specification tests, `TestUtilities`, standalone consumer/tooling/live projects, `Kingbase.EntityFrameworkCore.slnx`, README skeleton | CFG-01, CFG-02 | §4.1, §4.4, §8.1 | BASE-01 | `dotnet build Kingbase.EntityFrameworkCore.slnx -c Release` succeeds with 0 warnings/0 errors on `net10.0`; standalone projects are outside the default solution; package metadata and EF/KingbaseConnector ranges match design |
+| [ ] | BASE-03 | Add `.github/workflows/ci-cd.yml` and package-verification script for Windows/Ubuntu offline checks, pack validation, stable tag matching and publisher separation | All P0 gates | §4.5, §10.4 | BASE-02 | Local equivalent commands pass; workflow syntax validated; branch/tag/version guards have negative tests; hosted run result recorded when remote is enabled |
+| [ ] | BASE-04 | Scaffold standalone `PackageConsumer` and `ToolingConsumer` projects with local-feed restore and no provider `ProjectReference`; scaffold standalone opt-in `LiveTests` with User Secrets key names | All P0 tests | §7.5, §10.1-§10.3 | BASE-02 | Each project builds independently; PackageConsumer verifies expected package ID/version/TFM/dependency ranges and runs a smoke flow from the packed nupkg; live tests are skipped without the opt-in switch and load no secrets otherwise |
+| [ ] | DOC-04 | Write package guide/README: install and version mapping, explicit mode and schema opt-in, driver settings ownership, EF Design requirement, schema/deletion limits, P0 supported/unsupported features, migration/portable-lock notes | All | §1.3, §4.4, §5, §8 | GOV-01, implementation details as they land | Docs match actual API/tests; no unsupported feature advertised; no credentials or machine paths; links valid |
+| [ ] | ENV-01 | Prepare live-test configuration outside the repository: authorized V9 PG-mode server/schema and `ConnectionStrings:KingbasePostgreSql` User Secret; record environment fingerprint separately from secrets | All P0 live tests | §10.2 | PRE-03 | Environment fingerprint and authorized test scope recorded; credentials absent from repo/logs; a connectivity/setup check succeeds |
+
+## 5. P0 Work Items by Feature ID
+
+Each row maps one-to-one to a P0 feature ID. The feature row in the
+[feature matrix](feature-matrix.md) defines the full acceptance criteria; the Deliverable column
+below is the short execution scope. Tick a branch cell `[x] EV-###` only when that branch's
+feature acceptance is complete. For EF 9/EF 8 the cell includes porting the behavior and
+obtaining that branch's own tests/evidence.
+
+### 5.1 Configuration, connections, diagnostics and SQL
+
+| Work item | Feature | Deliverable | Depends on | EF 10 | EF 9 | EF 8 | Notes / evidence |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| W-CFG-01 | CFG-01 | Provider-owned mode enum, `UseKingbase` string/connection overloads (generic and non-generic), `EnableKingbaseSchemaManagement`, input validation | BASE-02 | [ ] | [ ] | [ ] | - |
+| W-CFG-02 | CFG-02 | Provider identity, relational service registration and `Database.IsKingbase()` | W-CFG-01 | [ ] | [ ] | [ ] | - |
+| W-CFG-03 | CFG-03 | Service-provider/model/compiled-query cache identity including mode and schema-scope rules | W-CFG-01, W-CFG-02 | [ ] | [ ] | [ ] | - |
+| W-CON-01 | CON-01 | Provider-owned connection creation, mode normalization, conflict rejection and configuration preservation | W-CFG-01 | [ ] | [ ] | [ ] | - |
+| W-CON-02 | CON-02 | Supplied connection validation, no-rewrite rule, ownership/disposal and driver-checked server mismatch | W-CON-01 | [ ] | [ ] | [ ] | - |
+| W-CON-03 | CON-03 | Connection lifecycle, failed-open/cancel cleanup, no network I/O during model/script generation, no driver-layer duplication | W-CON-01, W-CON-02 | [ ] | [ ] | [ ] | - |
+| W-SQL-01 | SQL-01 | Identifier quoting, schema qualification, parameter names and schema-scoped DDL identifier rules | W-CFG-01 | [ ] | [ ] | [ ] | - |
+| W-SQL-02 | SQL-02 | Parameter binding, typed NULLs, invariant literal/escaping generation and no secret/value logging through provider | W-SQL-01 | [ ] | [ ] | [ ] | - |
+| W-DIA-01 | DIA-01 | Standard EF diagnostics/logging/interceptors, query-tag emission and no provider-added sensitive data | W-SQL-02, W-CON-03, W-QRY-01 | [ ] | [ ] | [ ] | - |
+
+### 5.2 Type mappings and model
+
+| Work item | Feature | Deliverable | Depends on | EF 10 | EF 9 | EF 8 | Notes / evidence |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| W-MAP-01 | MAP-01 | Boolean/integer mappings and exact range enforcement (including `ulong` as `numeric(20,0)`) | W-SQL-01 | [ ] | [ ] | [ ] | - |
+| W-MAP-02 | MAP-02 | Decimal/floating mappings, precision/scale bounds and no silent rounding | W-SQL-01 | [ ] | [ ] | [ ] | - |
+| W-MAP-03 | MAP-03 | Text/binary/Guid mappings and length/fixed-length/Unicode-as-encoding facet rules | W-SQL-01 | [ ] | [ ] | [ ] | - |
+| W-MAP-04 | MAP-04 | Temporal mappings, Kind/offset rules, precision bounds and interval/date/time round-trips | W-SQL-01 | [ ] | [ ] | [ ] | - |
+| W-MAP-05 | MAP-05 | Nullable/typed NULL behavior, value converters, enum conversions and explicit store-type validation | W-MAP-01..04, W-SQL-02 | [ ] | [ ] | [ ] | - |
+| W-MOD-01 | MOD-01 | Conventions and validation for tables/columns/PK/composite keys/FKs with the P0 actions/unique/check/indexes | W-CFG-02, W-MAP-05 | [ ] | [ ] | [ ] | - |
+| W-MOD-02 | MOD-02 | Relationships, owned types, many-to-many skip navigations and TPH mapping | W-MOD-01 | [ ] | [ ] | [ ] | - |
+| W-MOD-03 | MOD-03 | Defaults, identity, computed columns, comments and explicit concurrency metadata | W-MOD-01 | [ ] | [ ] | [ ] | - |
+
+### 5.3 Queries
+
+| Work item | Feature | Deliverable | Depends on | EF 10 | EF 9 | EF 8 | Notes / evidence |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| W-QRY-01 | QRY-01 | Primitive query SQL pipeline: projection/filter/logic/arithmetic/conversions/null semantics and global filters | W-MAP-05, W-SQL-02, W-CON-03 | [ ] | [ ] | [ ] | - |
+| W-QRY-02 | QRY-02 | Joins, correlated subqueries, Any/All, grouping/aggregates and set operations | W-QRY-01 | [ ] | [ ] | [ ] | - |
+| W-QRY-03 | QRY-03 | Ordering, Distinct, Skip/Take, offset-only paging and empty pages | W-QRY-01 | [ ] | [ ] | [ ] | - |
+| W-QRY-04 | QRY-04 | Bounded string/math/temporal function translations with semantic verification and explicit final supported overload list | W-QRY-01, W-MAP-04 | [ ] | [ ] | [ ] | - |
+| W-QRY-05 | QRY-05 | Include/ThenInclude, tracking modes, identity resolution/fixup and split queries | W-QRY-01, W-QRY-02 | [ ] | [ ] | [ ] | - |
+| W-QRY-06 | QRY-06 | Raw SQL query/execute APIs, parameterization, composition rules and materialization | W-QRY-01, W-SQL-02 | [ ] | [ ] | [ ] | - |
+| W-QRY-07 | QRY-07 | Primitive collection Contains without native array requirements; reject forced array modes clearly | W-QRY-01, W-MAP-01, W-MAP-03, W-MAP-04 | [ ] | [ ] | [ ] | - |
+
+### 5.4 Writes and transactions
+
+| Work item | Feature | Deliverable | Depends on | EF 10 | EF 9 | EF 8 | Notes / evidence |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| W-UPD-01 | UPD-01 | Inserts, identity/default/computed generated-value readback and chosen readback path | W-MAP-05, W-SQL-02, W-MOD-03, W-CON-03 | [ ] | [ ] | [ ] | - |
+| W-UPD-02 | UPD-02 | Updates/deletes, original-value predicates, concurrency-token handling and affected-row errors | W-SQL-01, W-MAP-05, W-MOD-03 | [ ] | [ ] | [ ] | - |
+| W-UPD-03 | UPD-03 | SaveChanges graph ordering, transaction failure rollback, DbUpdateException inner errors and single-command batch enforcement | W-UPD-01, W-UPD-02, W-TXN-01 | [ ] | [ ] | [ ] | - |
+| W-UPD-04 | UPD-04 | ExecuteUpdate/ExecuteDelete using the branch-specific setter API and single set-based DML | W-SQL-01, W-SQL-02, W-QRY-01 | [ ] | [ ] | [ ] | - |
+| W-TXN-01 | TXN-01 | Local explicit/implicit transactions, commit/rollback/disposal and `UseTransaction` validation | W-CON-03 | [ ] | [ ] | [ ] | - |
+| W-TXN-02 | TXN-02 | Savepoints, partial rollback, isolation-level pass-through and unsupported-level error behavior | W-TXN-01 | [ ] | [ ] | [ ] | - |
+| W-TXN-03 | TXN-03 | Failure/cancellation/unknown-outcome safety, no automatic retry or replay, DDL/migration no-retry | W-CON-03, W-TXN-01, W-UPD-03 | [ ] | [ ] | [ ] | - |
+
+### 5.5 Schema, migrations and design-time
+
+| Work item | Feature | Deliverable | Depends on | EF 10 | EF 9 | EF 8 | Notes / evidence |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| W-SCH-01 | SCH-01 | Schema-management opt-in, current-schema probe, scope validation and no database/schema/user DDL | W-CFG-01, W-SQL-01, W-CON-03 | [ ] | [ ] | [ ] | - |
+| W-SCH-02 | SCH-02 | EnsureCreated/CreateTables/GenerateCreateScript/read-only checks and EnsureDeleted rejection | W-SCH-01, W-SCH-03 | [ ] | [ ] | [ ] | - |
+| W-SCH-03 | SCH-03 | DDL/create-script generation for P0 tables, columns, comments, defaults, identity, computed columns, keys, constraints, indexes and seed data | W-SCH-01, W-MAP-05, W-MOD-01, W-MOD-02, W-MOD-03 | [ ] | [ ] | [ ] | - |
+| W-MIG-01 | MIG-01 | Migrations SQL for the design §7.3 operation set, verbatim raw-SQL pass-through, idempotent scripts, down migrations and unsupported-operation errors before execution | W-SCH-03, W-MOD-03 | [ ] | [ ] | [ ] | - |
+| W-MIG-02 | MIG-02 | History repository, migrator flow, EF 9/10 migration lock, EF 8 serialized-migration contract and pending-model protection | W-MIG-01, W-SCH-01, W-TXN-01 | [ ] | [ ] | [ ] | - |
+| W-DES-01 | DES-01 | Public metadata/catalog reverse engineering model for tables, columns, keys, indexes, identity/default/computed facts | W-CFG-01, W-CON-03, W-MAP-05 | [ ] | [ ] | [ ] | - |
+| W-DES-02 | DES-02 | Design-time services, provider configuration code generator and complete scaffold/CLI flow with explicit mode | W-DES-01, W-CFG-01, W-MIG-01 | [ ] | [ ] | [ ] | - |
+
+## 6. Version Branch Setup and Release Gates
+
+Create a version branch only after `GOV-01`. A branch must have its own complete tree and
+evidence. The branch setup items are prerequisites for the gates below.
+
+| Done | ID | Setup item | EF 10 | EF 9 | EF 8 | Notes / evidence |
+| --- | --- | --- | --- | --- | --- | --- |
+| [ ] | SETUP-01 | Branch `efcore/<major>.0` exists and is self-contained; no cross-branch project/source references | [ ] | [ ] | [ ] | - |
+| [ ] | SETUP-02 | Branch properties match §8.1: TFM `net10.0`/`net9.0`/`net8.0`, matching `LangVersion`, `Version` and bounded EF dependency range; `KingbaseConnector` `[0.2.0,0.3.0)`; solution/project scaffold includes provider, unit/functional/specification tests and standalone consumers/live projects | [ ] | [ ] | [ ] | - |
+| [ ] | SETUP-03 | Branch CI uses the pinned .NET 10 build SDK for `.slnx`, installs the .NET 8/9/10 toolchains and runs tests on the branch target runtime, with branch/tag triggers; remote run permissions are confirmed | [ ] | [ ] | [ ] | - |
+
+Gate columns: branch cells are `[ ]` until the gate is evidenced for that branch. `N/A` is not
+expected for P0 gates; EF 8 differs only where the row states its version-specific rule.
+
+| Done | Gate | Completion condition | EF 10 | EF 9 | EF 8 | Notes / evidence |
+| --- | --- | --- | --- | --- | --- | --- |
+| [ ] | BR-G1 | Offline baseline: Release build has 0 warnings/0 errors; default solution tests, selected relational specification tests and package-format checks pass; no live server required | [ ] | [ ] | [ ] | - |
+| [ ] | BR-G2 | Feature coverage: every P0 feature cell (38 rows in section 5) is checked for this branch; the evidence ledger covers each feature's full acceptance criteria | [ ] | [ ] | [ ] | - |
+| [ ] | BR-G3 | Consolidated live profile gate: the declared KingbaseES V9 PostgreSQL-mode profile, environment fingerprint, full live conformance suite and test-owned cleanup are recorded for this branch | [ ] | [ ] | [ ] | - |
+| [ ] | BR-G4 | Package acceptance: exact candidate nupkg passes content/TFM/dependency/README verification and isolated `PackageConsumer` restore/run using only the local feed plus public NuGet packages | [ ] | [ ] | [ ] | - |
+| [ ] | BR-G5 | Tooling acceptance: isolated `ToolingConsumer` runs scaffold, migrations add, script and database update successfully against the packed provider package | [ ] | [ ] | [ ] | - |
+| [ ] | BR-G6 | Hosted CI: a Windows + Ubuntu branch push/PR run passes with this branch's own tree, the pinned .NET 10 build SDK and the branch target test runtime; or the unavailable-platform exception is explicitly recorded without calling it a pass | [ ] | [ ] | [ ] | - |
+| [ ] | BR-G7 | Documentation: branch README/package guide, feature notes, migration limits (EF 8 lock absence, EF 9/10 lock behavior), supported modes/TFMs and progress evidence are consistent and complete | [ ] | [ ] | [ ] | - |
+| [ ] | BR-G8 | Release decision: version/tag/branch checks pass; independent review has no unresolved Critical/Important finding; explicit user authorization for tag/push/publication is recorded | [ ] | [ ] | [ ] | - |
+
+For EF 8, `BR-G2`/`BR-G3` must include the no-migration-lock limitation tests and documented
+single-runner contract. For EF 9 and EF 10, they must include lock and pending-model checks.
+For all branches, `BR-G8` remains unchecked until a release is actually authorized.
+
+### Branch-specific porting checks (per branch)
+
+These checkboxes are updated in each branch's own copy after that branch is created. They do not
+replace the feature or gate checkboxes.
+
+| Check | EF 8 | EF 9 | EF 10 | Notes / evidence |
+| --- | --- | --- | --- | --- |
+| Target TFM, `LangVersion`, package version and EF major range match the branch matrix | [ ] | [ ] | [ ] | - |
+| Build uses the pinned .NET 10 SDK (`.slnx`) and tests execute on this branch's target runtime; older-SDK-only builds are not accepted | [ ] | [ ] | [ ] | - |
+| Options/service registration compiles and resolves against this EF major's real signatures | [ ] | [ ] | [ ] | - |
+| Query SQL generator and translator providers compile and pass branch SQL tests for this EF major | [ ] | [ ] | [ ] | - |
+| Primitive collection parameter and `EF.Constant`/`EF.Parameter` availability/behavior verified for this branch/patch | [ ] | [ ] | [ ] | - |
+| `ExecuteUpdate`/`ExecuteDelete` setter API matches this EF major and passes offline/live tests | [ ] | [ ] | [ ] | - |
+| Migrations SQL generator and history API match this EF major; EF 8 lock limitation or EF 9/10 lock implemented and tested | [ ] | [ ] | [ ] | - |
+| Migrations raw-SQL pass-through, unsupported-operation guard and (P1) bundle boundary match this EF major | [ ] | [ ] | [ ] | - |
+| Diagnostics/logging/interceptor/query-tag behavior and redaction match this EF major | [ ] | [ ] | [ ] | - |
+| Seeding/pending-model behavior matches this EF major (EF 8 no callbacks; EF 9/10 callbacks remain P1 and pending checks stay enabled) | [ ] | [ ] | [ ] | - |
+| Specification Tests package and selected test classes match this EF major and are recorded | [ ] | [ ] | [ ] | - |
+| PackageConsumer and ToolingConsumer use this branch's TFM/package version and run against the packed candidate | [ ] | [ ] | [ ] | - |
+| Live profile evidence is fresh for this branch and client TFM; no evidence copied from another branch | [ ] | [ ] | [ ] | - |
+
+## 7. Post-P0 Backlog (Not Active)
+
+These are not in the active checklist and must not block or be counted in P0 progress. Promote an
+item by changing its tier/scope in the [feature matrix](feature-matrix.md) and design first,
+then add its work item and acceptance criteria to this document.
+
+| Feature ID | Capability | Tier | Promotion prerequisite |
+| --- | --- | --- | --- |
+| MOD-04 | TPT/TPC, entity splitting and advanced inheritance | P1 | P0 model/DDL/CRUD accepted; per-shape design/tests |
+| MOD-05 | Keyless entity types and query-only mappings (views/table-valued functions/SQL queries) | P1 | P0 model/query/CLI accepted; per-shape read-only model/query tests |
+| QRY-08 | EF 10 named query filters with selective disable/dynamic values | P1 | EF 10 baseline accepted; EF 10-only query design/tests |
+| QRY-09 | Precompiled queries and bounded NativeAOT/trimming profile | P1 | Official EF 9/10 support verified per branch; publish profile and consumer tests |
+| UPD-05 | Multi-row/multi-command batch optimization | P1 | P0 write correctness accepted; rollback/generated-value proof and benchmark |
+| TXN-04 | Opt-in transient retry execution strategy | P1 | Error taxonomy and allowlist verified live; no-retry invariants tests |
+| TXN-05 | Single-resource ambient `TransactionScope` support | P1 | Enlistment/ownership/cleanup design and live evidence |
+| MIG-03 | EF 9/10 runtime seeding callbacks | P1 | EF 9/10 P0 migrations accepted; lifecycle/failure semantics verified |
+| MIG-04 | Migration bundles and deployable migration artifacts | P1 | P0 migrations/tooling accepted; bundle generation/execution on the declared profile |
+| ADV-01 | Sequences and sequence-backed values | P1 | P0 keys accepted; sequence/HiLo design and concurrency evidence |
+| ADV-02 | Compiled models and lazy-loading proxies | P1 | P0 model accepted; per-branch generation/consumption evidence |
+| ADV-03 | Advanced reverse engineering for views, expression indexes and constraints | P1 | P0 DES accepted; metadata/view/expression-index contract |
+| ADV-04 | Native JSON, arrays, enums, ranges and composite/domain mappings | P1 | Per-family mapping/parameter/query/live evidence; QRY-07 integration |
+| ADV-05 | Stored-procedure write mappings | P2 | Explicit reprioritization and driver/server capability audit |
+| ADV-06 | Bulk COPY integration and LOB streaming paths | P2 | Explicit reprioritization and EF ownership/error contract |
+| ADV-07 | `HasDbFunction`/UDF mappings and provider-specific `EF.Functions` | P2 | Explicit reprioritization; CLR/parameter/result mapping and schema-qualified function contract |
+| MODE-01 | Oracle compatibility-mode profile | P1 | Mode gate design §9.1 on a declared Oracle-mode V9 profile |
+| MODE-02 | MySQL compatibility-mode profile | P2 | Mode gate design §9.1 on a declared MySQL-mode V9 profile |
+| MODE-03 | SQL Server compatibility-mode profile | P2 | Mode gate design §9.1 on a declared SQL Server-mode V9 profile |
+
+## 8. Evidence Ledger
+
+Append one row for each distinct acceptance/verification event. Evidence references in
+checkboxes point here. Do not put secrets or full connection strings in this table. Raw logs,
+TRX files and nupkgs belong in ignored `artifacts/`; the artifact path is repository-relative.
+
+| EV | Date | Branch | Work item / gate | Revision / package | Environment and scope | Result | Artifact / reference |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| EV-001 | 2026-12-21 | `master` | DOC-01, DOC-02, DOC-03 | Documentation baseline (uncommitted working tree) | Documentation authoring and walkthrough only; no build, package or live database run | Added English design, feature matrix and living checklist, then revised them after the completeness walkthrough: package/namespace identity fixed; DIA-01, MOD-05, MIG-04 and ADV-07 added; FK actions, migration operations/raw SQL, schema-absence behavior, EF 10 -> 9 -> 8 ordering and the independent .NET 10 build SDK for `.slnx` (net8/net9 target runtimes) clarified. Inventory is now 57 IDs / 38 P0. | `docs/design.md`, `docs/feature-matrix.md`, `docs/development-progress.md` |
+| EV-002 | 2026-12-21 | `master` | DEP-01, PRE-02 availability check | `KingbaseConnector` 0.2.0; provider ID check | Public NuGet flat-container endpoints checked; no credentials | `KingbaseConnector` index returned only `0.2.0`; `sharp.kingbase.entityframeworkcore` returned 404, meaning not present, not reserved | NuGet: `kingbaseconnector/index.json`; `sharp.kingbase.entityframeworkcore/index.json` |
+
+## 9. Definition of Done and Update Checklist
+
+Before changing any `[ ]` to `[x] EV-###`, confirm:
+
+1. The fixed work item/gate row matches the feature ID and branch, and the required code/docs
+   are on that branch.
+2. Every applicable acceptance criterion in the feature matrix (or gate condition here) is met,
+   including negative and live tests where required. Offline tests are not labelled live.
+3. A new evidence-ledger row exists with date, branch, revision/package, safe environment
+   description, result and artifact path; no secrets are present.
+4. Notes/evidence reference in the existing row is updated; no duplicate progress row or new
+   status file is created.
+5. Dependent gates/milestones are re-evaluated and ticked only if their own conditions are
+   also fully met. Never tick a feature, gate or milestone by copying another branch's result.
