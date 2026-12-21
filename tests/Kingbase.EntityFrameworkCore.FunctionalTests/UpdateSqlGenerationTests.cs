@@ -129,6 +129,47 @@ public sealed class UpdateSqlGenerationTests
         Assert.Equal(ResultSetMapping.NoResults, mapping);
     }
 
+    [Theory]
+    [InlineData(KingbaseCompatibilityMode.PostgreSql)]
+    [InlineData(KingbaseCompatibilityMode.Oracle)]
+    [InlineData(KingbaseCompatibilityMode.MySql)]
+    [InlineData(KingbaseCompatibilityMode.SqlServer)]
+    public void Insert_reads_generated_key_and_computed_column_for_every_mode(KingbaseCompatibilityMode mode)
+    {
+        using var context = new ComputedContext(new DbContextOptionsBuilder<ComputedContext>()
+            .UseKingbase(ConnectionString, mode)
+            .EnableKingbaseSchemaManagement("app")
+            .Options);
+        var entry = context.Add(new ComputedEntity { Name = "before" });
+        var updateEntry = ((IInfrastructure<InternalEntityEntry>)entry).Instance;
+        var table = context.Model.GetRelationalModel().FindTable("ComputedEntities", null)!;
+        var nextParameter = 0;
+        var command = new ModificationCommand(new ModificationCommandParameters(
+            table,
+            sensitiveLoggingEnabled: false,
+            generateParameterName: () => "@p" + nextParameter++));
+        command.AddEntry(updateEntry, mainEntry: true);
+
+        var builder = new StringBuilder();
+        var mapping = context.GetService<IUpdateSqlGenerator>().AppendInsertOperation(builder, command, 0);
+        var sql = builder.ToString();
+
+        Assert.True(mapping.HasFlag(ResultSetMapping.HasResultRow));
+        Assert.Contains(Quote(mode, "Id"), sql, StringComparison.Ordinal);
+        Assert.Contains(Quote(mode, "UpperName"), sql, StringComparison.Ordinal);
+        if (mode == KingbaseCompatibilityMode.SqlServer)
+        {
+            Assert.Contains("OUTPUT INSERTED.[Id], INSERTED.[UpperName]", sql, StringComparison.Ordinal);
+            Assert.True(
+                sql.IndexOf("OUTPUT INSERTED.", StringComparison.Ordinal)
+                    < sql.IndexOf("VALUES (", StringComparison.Ordinal));
+        }
+        else
+        {
+            Assert.Contains("RETURNING ", sql, StringComparison.Ordinal);
+        }
+    }
+
     private static QueryContext CreateContext(KingbaseCompatibilityMode mode)
         => new(new DbContextOptionsBuilder<QueryContext>()
             .UseKingbase(ConnectionString, mode)
@@ -207,5 +248,29 @@ public sealed class UpdateSqlGenerationTests
             modelBuilder.Entity<ExplicitKeyEntity>().HasKey(entity => entity.Id);
             modelBuilder.Entity<ExplicitKeyEntity>().Property(entity => entity.Id).ValueGeneratedNever();
         }
+    }
+
+    private sealed class ComputedEntity
+    {
+        public int Id { get; set; }
+
+        public string Name { get; set; } = string.Empty;
+
+        public string? UpperName { get; set; }
+    }
+
+    private sealed class ComputedContext : DbContext
+    {
+        public ComputedContext(DbContextOptions<ComputedContext> options)
+            : base(options)
+        {
+        }
+
+        public DbSet<ComputedEntity> ComputedEntities => Set<ComputedEntity>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<ComputedEntity>()
+                .Property(entity => entity.UpperName)
+                .HasComputedColumnSql("UPPER(Name)");
     }
 }
