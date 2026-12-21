@@ -40,26 +40,40 @@ public sealed class UpdateSqlGenerationTests
     }
 
     [Theory]
-    [InlineData(KingbaseCompatibilityMode.PostgreSql, "RETURNING 1")]
-    [InlineData(KingbaseCompatibilityMode.Oracle, "RETURNING 1")]
-    [InlineData(KingbaseCompatibilityMode.MySql, "RETURNING 1")]
-    [InlineData(KingbaseCompatibilityMode.SqlServer, "OUTPUT 1")]
+    [InlineData(KingbaseCompatibilityMode.PostgreSql, "RETURNING 1", true)]
+    [InlineData(KingbaseCompatibilityMode.Oracle, null, false)]
+    [InlineData(KingbaseCompatibilityMode.MySql, null, false)]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, "OUTPUT 1", true)]
     public void Update_and_delete_use_mode_specific_readback_and_original_key_predicates(
         KingbaseCompatibilityMode mode,
-        string expectedReadback)
+        string? expectedReadback,
+        bool expectsResultRow)
     {
         using var updateContext = CreateContext(mode);
         var (updateSql, updateMapping) = Generate(updateContext, EntityState.Modified);
         Assert.StartsWith("UPDATE ", updateSql, StringComparison.Ordinal);
         Assert.Contains("WHERE ", updateSql, StringComparison.Ordinal);
-        Assert.Contains(expectedReadback, updateSql, StringComparison.Ordinal);
-        Assert.True(updateMapping.HasFlag(ResultSetMapping.HasResultRow));
 
         using var deleteContext = CreateContext(mode);
         var (deleteSql, deleteMapping) = Generate(deleteContext, EntityState.Deleted);
         Assert.StartsWith("DELETE FROM ", deleteSql, StringComparison.Ordinal);
-        Assert.Contains(expectedReadback, deleteSql, StringComparison.Ordinal);
-        Assert.True(deleteMapping.HasFlag(ResultSetMapping.HasResultRow));
+        Assert.Equal(expectsResultRow, updateMapping.HasFlag(ResultSetMapping.HasResultRow));
+        Assert.Equal(expectsResultRow, deleteMapping.HasFlag(ResultSetMapping.HasResultRow));
+        if (expectedReadback is null)
+        {
+            Assert.Equal(ResultSetMapping.NoResults, updateMapping);
+            Assert.Equal(ResultSetMapping.NoResults, deleteMapping);
+            Assert.DoesNotContain("RETURNING", updateSql, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("RETURNING", deleteSql, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("OUTPUT", updateSql, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("OUTPUT", deleteSql, StringComparison.OrdinalIgnoreCase);
+        }
+        else
+        {
+            Assert.Contains(expectedReadback, updateSql, StringComparison.Ordinal);
+            Assert.Contains(expectedReadback, deleteSql, StringComparison.Ordinal);
+        }
+
         if (mode == KingbaseCompatibilityMode.SqlServer)
         {
             Assert.DoesNotContain("RETURNING", updateSql, StringComparison.OrdinalIgnoreCase);
