@@ -544,6 +544,108 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
     }
 
     protected override void Generate(
+        DropPrimaryKeyOperation operation,
+        IModel? model,
+        MigrationCommandListBuilder builder,
+        bool terminate = true)
+    {
+        if (_mode != KingbaseCompatibilityMode.MySql)
+        {
+            base.Generate(operation, model, builder, terminate);
+            return;
+        }
+
+        builder.Append("ALTER TABLE ")
+            .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Table, operation.Schema))
+            .Append(" DROP PRIMARY KEY");
+        if (terminate)
+        {
+            builder.AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
+            EndStatement(builder);
+        }
+    }
+
+    protected override void Generate(
+        DropForeignKeyOperation operation,
+        IModel? model,
+        MigrationCommandListBuilder builder,
+        bool terminate = true)
+    {
+        if (_mode != KingbaseCompatibilityMode.MySql)
+        {
+            base.Generate(operation, model, builder, terminate);
+            return;
+        }
+
+        builder.Append("ALTER TABLE ")
+            .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Table, operation.Schema))
+            .Append(" DROP FOREIGN KEY ")
+            .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name));
+        if (terminate)
+        {
+            builder.AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
+            EndStatement(builder);
+        }
+    }
+
+    protected override void Generate(
+        DropUniqueConstraintOperation operation,
+        IModel? model,
+        MigrationCommandListBuilder builder)
+    {
+        if (_mode != KingbaseCompatibilityMode.MySql)
+        {
+            base.Generate(operation, model, builder);
+            return;
+        }
+
+        builder.Append("ALTER TABLE ")
+            .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Table, operation.Schema))
+            .Append(" DROP INDEX ")
+            .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name))
+            .AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
+        EndStatement(builder);
+    }
+
+    protected override void Generate(
+        DropCheckConstraintOperation operation,
+        IModel? model,
+        MigrationCommandListBuilder builder)
+    {
+        if (_mode != KingbaseCompatibilityMode.MySql)
+        {
+            base.Generate(operation, model, builder);
+            return;
+        }
+
+        builder.Append("ALTER TABLE ")
+            .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Table, operation.Schema))
+            .Append(" DROP CHECK ")
+            .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name))
+            .AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
+        EndStatement(builder);
+    }
+
+    protected override void Generate(
+        DropColumnOperation operation,
+        IModel? model,
+        MigrationCommandListBuilder builder,
+        bool terminate = true)
+    {
+        if (_mode != KingbaseCompatibilityMode.SqlServer)
+        {
+            base.Generate(operation, model, builder, terminate);
+            return;
+        }
+
+        var table = Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Table, operation.Schema);
+        AppendSqlServerDefaultLookup(operation.Schema ?? string.Empty, operation.Table, operation.Name, builder);
+        AppendSqlServerDropDefaultConstraint(table.Replace("'", "''", StringComparison.Ordinal), builder);
+        EndStatement(builder);
+        base.Generate(operation, model, builder, terminate);
+    }
+
+    protected override void Generate(
         RenameColumnOperation operation,
         IModel? model,
         MigrationCommandListBuilder builder)
@@ -818,17 +920,8 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
     {
         var schema = operation.Schema ?? string.Empty;
         var escapedTable = table.Replace("'", "''", StringComparison.Ordinal);
-        builder.AppendLine("DECLARE @ef_default sysname;")
-            .Append("SELECT @ef_default = dc.name FROM sys.default_constraints AS dc ")
-            .Append("JOIN sys.columns AS c ON c.object_id = dc.parent_object_id AND c.column_id = dc.parent_column_id ")
-            .Append("JOIN sys.tables AS t ON t.object_id = c.object_id ")
-            .Append("JOIN sys.schemas AS s ON s.schema_id = t.schema_id ")
-            .Append("WHERE s.name = ").Append(NStringLiteral(schema))
-            .Append(" AND t.name = ").Append(NStringLiteral(operation.Table))
-            .Append(" AND c.name = ").Append(NStringLiteral(operation.Name)).AppendLine(";")
-            .Append("IF @ef_default IS NOT NULL EXEC(N'ALTER TABLE ").Append(escapedTable)
-            .Append(" DROP CONSTRAINT [' + REPLACE(@ef_default, N']', N']]') + N']');")
-            .AppendLine();
+        AppendSqlServerDefaultLookup(schema, operation.Table, operation.Name, builder);
+        AppendSqlServerDropDefaultConstraint(escapedTable, builder);
         if (operation.DefaultValue is not null || operation.DefaultValueSql is not null)
         {
             builder.Append("ALTER TABLE ").Append(table).Append(" ADD");
@@ -837,6 +930,31 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         }
 
         EndStatement(builder);
+    }
+
+    private void AppendSqlServerDefaultLookup(
+        string schema,
+        string table,
+        string column,
+        MigrationCommandListBuilder builder)
+    {
+        builder.AppendLine("DECLARE @ef_default sysname;")
+            .Append("SELECT @ef_default = dc.name FROM sys.default_constraints AS dc ")
+            .Append("JOIN sys.columns AS c ON c.object_id = dc.parent_object_id AND c.column_id = dc.parent_column_id ")
+            .Append("JOIN sys.tables AS t ON t.object_id = c.object_id ")
+            .Append("JOIN sys.schemas AS s ON s.schema_id = t.schema_id ")
+            .Append("WHERE s.name = ").Append(NStringLiteral(schema))
+            .Append(" AND t.name = ").Append(NStringLiteral(table))
+            .Append(" AND c.name = ").Append(NStringLiteral(column)).AppendLine(";");
+    }
+
+    private static void AppendSqlServerDropDefaultConstraint(
+        string escapedTable,
+        MigrationCommandListBuilder builder)
+    {
+        builder.Append("IF @ef_default IS NOT NULL EXEC(N'ALTER TABLE ").Append(escapedTable)
+            .Append(" DROP CONSTRAINT [' + REPLACE(@ef_default, N']', N']]') + N']');")
+            .AppendLine();
     }
 
     private string StringLiteral(string value)
