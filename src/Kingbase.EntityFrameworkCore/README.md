@@ -43,7 +43,8 @@ emitted verbatim and is not parsed for schema scope.
   explicit profiles for booleans/integers, exact decimals, floating values, text, binary, Guid
   and temporal CLR types. Oracle mode uses its own `NUMBER`, `VARCHAR2`/`CLOB`, `BLOB` and
   `CHAR(36)` Guid profile.
-- Relational CRUD/query pipeline, `INSERT`/`UPDATE`/`DELETE ... RETURNING`, explicit concurrency
+- Relational CRUD/query pipeline; PostgreSQL/Oracle/MySQL modes emit `INSERT`/`UPDATE`/`DELETE ... RETURNING`,
+  while SQL Server mode emits `OUTPUT INSERTED`/`OUTPUT 1` readback clauses, explicit concurrency
   tokens, local transactions/savepoints and set-based `ExecuteUpdate`/`ExecuteDelete` through
   EF's standard services.
 - `EnsureCreated`/`CreateTables`/`GenerateCreateScript`, schema-guarded DDL generation, a

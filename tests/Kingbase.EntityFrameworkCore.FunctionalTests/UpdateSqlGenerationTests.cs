@@ -14,41 +14,63 @@ public sealed class UpdateSqlGenerationTests
         "Host=does-not-exist.invalid;Port=1;Database=test;Username=test;SSL Mode=Disable;Pooling=false";
 
     [Theory]
-    [InlineData(KingbaseCompatibilityMode.PostgreSql)]
-    [InlineData(KingbaseCompatibilityMode.Oracle)]
-    [InlineData(KingbaseCompatibilityMode.MySql)]
-    [InlineData(KingbaseCompatibilityMode.SqlServer)]
-    public void Insert_uses_returning_for_generated_key_readback(KingbaseCompatibilityMode mode)
+    [InlineData(KingbaseCompatibilityMode.PostgreSql, "RETURNING ")]
+    [InlineData(KingbaseCompatibilityMode.Oracle, "RETURNING ")]
+    [InlineData(KingbaseCompatibilityMode.MySql, "RETURNING ")]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, "OUTPUT INSERTED.")]
+    public void Insert_uses_mode_specific_generated_key_readback(
+        KingbaseCompatibilityMode mode,
+        string expectedReadback)
     {
         using var context = CreateContext(mode);
         var (sql, resultSetMapping) = Generate(context, EntityState.Added);
 
         Assert.StartsWith("INSERT INTO ", sql, StringComparison.Ordinal);
         Assert.Contains("VALUES (", sql, StringComparison.Ordinal);
-        Assert.Contains("RETURNING ", sql, StringComparison.Ordinal);
+        Assert.Contains(expectedReadback, sql, StringComparison.Ordinal);
         Assert.Contains(Quote(mode, "Id"), sql, StringComparison.Ordinal);
         Assert.True(resultSetMapping.HasFlag(ResultSetMapping.HasResultRow));
+        if (mode == KingbaseCompatibilityMode.SqlServer)
+        {
+            Assert.DoesNotContain("RETURNING", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.True(
+                sql.IndexOf("OUTPUT INSERTED.", StringComparison.Ordinal)
+                    < sql.IndexOf("VALUES (", StringComparison.Ordinal));
+        }
     }
 
     [Theory]
-    [InlineData(KingbaseCompatibilityMode.PostgreSql)]
-    [InlineData(KingbaseCompatibilityMode.Oracle)]
-    [InlineData(KingbaseCompatibilityMode.MySql)]
-    [InlineData(KingbaseCompatibilityMode.SqlServer)]
-    public void Update_and_delete_use_returning_and_original_key_predicates(KingbaseCompatibilityMode mode)
+    [InlineData(KingbaseCompatibilityMode.PostgreSql, "RETURNING 1")]
+    [InlineData(KingbaseCompatibilityMode.Oracle, "RETURNING 1")]
+    [InlineData(KingbaseCompatibilityMode.MySql, "RETURNING 1")]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, "OUTPUT 1")]
+    public void Update_and_delete_use_mode_specific_readback_and_original_key_predicates(
+        KingbaseCompatibilityMode mode,
+        string expectedReadback)
     {
         using var updateContext = CreateContext(mode);
         var (updateSql, updateMapping) = Generate(updateContext, EntityState.Modified);
         Assert.StartsWith("UPDATE ", updateSql, StringComparison.Ordinal);
         Assert.Contains("WHERE ", updateSql, StringComparison.Ordinal);
-        Assert.Contains("RETURNING 1", updateSql, StringComparison.Ordinal);
+        Assert.Contains(expectedReadback, updateSql, StringComparison.Ordinal);
         Assert.True(updateMapping.HasFlag(ResultSetMapping.HasResultRow));
 
         using var deleteContext = CreateContext(mode);
         var (deleteSql, deleteMapping) = Generate(deleteContext, EntityState.Deleted);
         Assert.StartsWith("DELETE FROM ", deleteSql, StringComparison.Ordinal);
-        Assert.Contains("RETURNING 1", deleteSql, StringComparison.Ordinal);
+        Assert.Contains(expectedReadback, deleteSql, StringComparison.Ordinal);
         Assert.True(deleteMapping.HasFlag(ResultSetMapping.HasResultRow));
+        if (mode == KingbaseCompatibilityMode.SqlServer)
+        {
+            Assert.DoesNotContain("RETURNING", updateSql, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("RETURNING", deleteSql, StringComparison.OrdinalIgnoreCase);
+            Assert.True(
+                updateSql.IndexOf("OUTPUT 1", StringComparison.Ordinal)
+                    < updateSql.IndexOf("WHERE ", StringComparison.Ordinal));
+            Assert.True(
+                deleteSql.IndexOf("OUTPUT 1", StringComparison.Ordinal)
+                    < deleteSql.IndexOf("WHERE ", StringComparison.Ordinal));
+        }
     }
 
     [Fact]
