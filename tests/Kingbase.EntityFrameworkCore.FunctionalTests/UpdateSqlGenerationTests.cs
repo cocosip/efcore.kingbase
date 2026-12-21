@@ -98,6 +98,37 @@ public sealed class UpdateSqlGenerationTests
         Assert.Equal(KingbaseValueGenerationStrategy.IdentityByDefault, strategy);
     }
 
+    [Theory]
+    [InlineData(KingbaseCompatibilityMode.PostgreSql)]
+    [InlineData(KingbaseCompatibilityMode.Oracle)]
+    [InlineData(KingbaseCompatibilityMode.MySql)]
+    [InlineData(KingbaseCompatibilityMode.SqlServer)]
+    public void Insert_without_read_columns_omits_returning_or_output(KingbaseCompatibilityMode mode)
+    {
+        using var context = new ExplicitKeyContext(new DbContextOptionsBuilder<ExplicitKeyContext>()
+            .UseKingbase(ConnectionString, mode)
+            .EnableKingbaseSchemaManagement("app")
+            .Options);
+        var entityEntry = context.Add(new ExplicitKeyEntity { Id = 7, Name = "explicit" });
+        var updateEntry = ((IInfrastructure<InternalEntityEntry>)entityEntry).Instance;
+        var table = context.Model.GetRelationalModel().FindTable("ExplicitKeys", null)!;
+        var nextParameter = 0;
+        var command = new ModificationCommand(new ModificationCommandParameters(
+            table,
+            sensitiveLoggingEnabled: false,
+            generateParameterName: () => "@p" + nextParameter++));
+        command.AddEntry(updateEntry, mainEntry: true);
+
+        var builder = new StringBuilder();
+        var mapping = context.GetService<IUpdateSqlGenerator>().AppendInsertOperation(builder, command, 0);
+        var sql = builder.ToString();
+
+        Assert.StartsWith("INSERT INTO ", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("RETURNING", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("OUTPUT", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(ResultSetMapping.NoResults, mapping);
+    }
+
     private static QueryContext CreateContext(KingbaseCompatibilityMode mode)
         => new(new DbContextOptionsBuilder<QueryContext>()
             .UseKingbase(ConnectionString, mode)
@@ -154,4 +185,27 @@ public sealed class UpdateSqlGenerationTests
             KingbaseCompatibilityMode.SqlServer => "[" + identifier + "]",
             _ => throw new ArgumentOutOfRangeException(nameof(mode))
         };
+
+    private sealed class ExplicitKeyEntity
+    {
+        public int Id { get; set; }
+
+        public string Name { get; set; } = string.Empty;
+    }
+
+    private sealed class ExplicitKeyContext : DbContext
+    {
+        public ExplicitKeyContext(DbContextOptions<ExplicitKeyContext> options)
+            : base(options)
+        {
+        }
+
+        public DbSet<ExplicitKeyEntity> ExplicitKeys => Set<ExplicitKeyEntity>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<ExplicitKeyEntity>().HasKey(entity => entity.Id);
+            modelBuilder.Entity<ExplicitKeyEntity>().Property(entity => entity.Id).ValueGeneratedNever();
+        }
+    }
 }
