@@ -708,6 +708,11 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
                 .Append(StringLiteral(comment))
                 .AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
         }
+        else if (_mode == KingbaseCompatibilityMode.SqlServer)
+        {
+            AppendSqlServerComment(schema, table, column: null, comment, builder);
+            return;
+        }
         else
         {
             builder.Append("COMMENT ON TABLE ")
@@ -733,6 +738,12 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
             return;
         }
 
+        if (_mode == KingbaseCompatibilityMode.SqlServer)
+        {
+            AppendSqlServerComment(schema, table, name, comment, builder);
+            return;
+        }
+
         builder.Append("COMMENT ON COLUMN ")
             .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(table, schema))
             .Append(".")
@@ -742,6 +753,52 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
             .AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
         EndStatement(builder);
     }
+
+    private void AppendSqlServerComment(
+        string? schema,
+        string table,
+        string? column,
+        string comment,
+        MigrationCommandListBuilder builder)
+    {
+        var schemaName = schema ?? string.Empty;
+        var schemaLiteral = NStringLiteral(schemaName);
+        var tableLiteral = NStringLiteral(table);
+        var valueLiteral = NStringLiteral(comment);
+        var level0 = "@level0type = N'SCHEMA', @level0name = " + schemaLiteral;
+        var level1 = "@level1type = N'TABLE', @level1name = " + tableLiteral;
+        var levels = level0 + ", " + level1;
+        var levelKey = "N'SCHEMA', " + schemaLiteral + ", N'TABLE', " + tableLiteral;
+        if (column is not null)
+        {
+            var columnLiteral = NStringLiteral(column);
+            levels += ", @level2type = N'COLUMN', @level2name = " + columnLiteral;
+            levelKey += ", N'COLUMN', " + columnLiteral;
+        }
+
+        builder.AppendLine(
+                "IF EXISTS (SELECT 1 FROM sys.fn_listextendedproperty(N'MS_Description', "
+                + levelKey
+                + "))")
+            .AppendLine(
+                "    EXEC sys.sp_updateextendedproperty @name = N'MS_Description', @value = "
+                + valueLiteral
+                + ", "
+                + levels
+                + ";")
+            .AppendLine("ELSE")
+            .Append(
+                "    EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = "
+                + valueLiteral
+                + ", "
+                + levels
+                + ";")
+            .AppendLine();
+        EndStatement(builder);
+    }
+
+    private string NStringLiteral(string value)
+        => _mode == KingbaseCompatibilityMode.SqlServer ? "N" + StringLiteral(value) : StringLiteral(value);
 
     private void AppendSqlServerDefaultChange(
         AlterColumnOperation operation,
