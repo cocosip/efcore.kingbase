@@ -140,7 +140,7 @@ public sealed class TypeLiteralAndParameterTests
         if (mode == KingbaseCompatibilityMode.MySql)
         {
             var actualDateTime = Assert.IsType<DateTime>(parameter.Value);
-            Assert.Equal(DateTimeKind.Utc, actualDateTime.Kind);
+            Assert.Equal(DateTimeKind.Unspecified, actualDateTime.Kind);
             Assert.Equal(input.UtcDateTime, actualDateTime);
         }
         else
