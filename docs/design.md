@@ -339,11 +339,12 @@ one converts to the other.
 - EF Core 10 branch: TFM `net10.0`, `LangVersion` `latest`. EF Core 9 branch: `net9.0`, `13.0`.
   EF Core 8 branch: `net8.0`, `12.0`. All set `Nullable=enable`, `ImplicitUsings=disable`,
   `TreatWarningsAsErrors=true`, `Deterministic=true` and a branch-local `Version`.
-- The build SDK is pinned independently of the target TFM. All branches use the `.slnx`
-  solution format and pin the .NET 10 SDK through `global.json`; the newer SDK can target
+- The build SDK is independent of the target TFM. All branches use the `.slnx` solution format;
+  `global.json` does not pin a .NET 10 version and uses `rollForward: latestMajor`. Any installed
+  .NET 10 SDK can build; the newer SDK can target
   `net8.0`, `net9.0` and `net10.0`, while `.NET 8` SDK tooling cannot read `.slnx`. EF 8 and
   EF 9 branches keep their matching TFM, EF package range and test runtime (`net8.0`/`net9.0`);
-  CI installs the .NET 8, 9 and 10 SDK/runtime toolchains and builds with the pinned SDK. Do not
+  CI installs the .NET 8, 9 and 10 SDK/runtime toolchains and builds with an installed .NET 10 SDK. Do not
   assume "`net8.0` TFM" means "build with the .NET 8 SDK".
 - Central Package Management is enabled. The provider package uses bounded dependencies:
   - EF 8: `Microsoft.EntityFrameworkCore` and `.Relational` `[8.0.0,9.0.0)`, TFM `net8.0`.
@@ -372,9 +373,11 @@ one converts to the other.
 
 ### 4.5 Branch, CI/CD and release model
 
-- While EF Core 10 is the only active version, `master` and `efcore/10.0` are kept synchronized
-  with the same integrated tree. When EF Core 11 development begins, create a separate version
-  branch for it; `efcore/10.0` then remains the maintenance and release branch for EF Core 10.
+- Develop EF Core 10 work on `efcore/10.0`; do not merge into `master` frequently. Merge
+  `efcore/10.0` into `master` when EF Core 10 features are nearly complete and EF Core 9/8 work
+  is about to start (or when the user explicitly directs a merge). When EF Core 11 development
+  begins, create a separate version branch for it; `efcore/10.0` then remains the maintenance
+  and release branch for EF Core 10.
 - Each `efcore/<major>.0` branch is self-contained and owns its provider, tests, docs, workflow
   and version. There is no cross-branch `ProjectReference`, linked provider source or shared
   compiled artifact that references EF internals.
@@ -383,7 +386,7 @@ one converts to the other.
   EF 8.
 - `.github/workflows/ci-cd.yml` runs on pushes and pull requests to `efcore/**` and on version
   tags. The branch run targets Windows and Ubuntu, installs the .NET 8/9/10 toolchains, builds
-  with the pinned .NET 10 SDK so `.slnx` is supported, runs the default solution tests on the
+  with an installed .NET 10 SDK so `.slnx` is supported, runs the default solution tests on the
   branch's target runtime and verifies the packed package's contents.
 - A stable release tag has the form `v<major>.<minor>.<patch>`, matches the branch's `Version`,
   and points to a commit on the corresponding `efcore/<major>.0` branch. The tag run executes
@@ -398,9 +401,10 @@ one converts to the other.
 - [Feature matrix](feature-matrix.md) owns stable capability IDs, tiers, mode scope and
   acceptance criteria. It is not a status report.
 - [Development progress](development-progress.md) owns work items, dependencies, status and
-  evidence. While EF Core 10 is the only active version, `master` and `efcore/10.0` maintain the
-  same integrated status; after a new-major branch is split off, each branch maintains its own
-  status. Never copy another branch's pass record as acceptance.
+  evidence. Work is developed on `efcore/10.0`; `master` receives a merge only when EF Core 10
+  is nearly complete and EF Core 9/8 work is about to start, or when the user explicitly directs
+  it. After a new-major branch is split off, each branch maintains its own status. Never copy
+  another branch's pass record as acceptance.
 - A contract change updates the design or feature matrix first, then the progress mapping.
   Per-feature temporary reports and daily logs are not added; raw evidence goes to ignored
   `artifacts/`.
@@ -877,8 +881,8 @@ The first package version matches the EF major and starts at `.0.0`; fixes advan
 patch/minor within that major. Package assets contain only the branch's matching TFM. No
 provider package has a `netstandard` or multi-EF asset.
 
-The build SDK is not part of the package contract: all branches build with a pinned .NET 10
-SDK (`.slnx` support), while tests execute on the branch's target runtime (`net8.0` for EF 8,
+The build SDK is not part of the package contract: all branches build with an installed .NET 10
+SDK (`.slnx` support; `global.json` does not pin a version), while tests execute on the branch's target runtime (`net8.0` for EF 8,
 `net9.0` for EF 9, `net10.0` for EF 10). Installing only the oldest SDK on an older branch is
 not a supported build setup.
 
@@ -1025,7 +1029,7 @@ PostgreSQL behavior.
 ### 10.4 CI/CD verification
 
 - On `efcore/**` pushes and pull requests, run a Windows + Ubuntu matrix with the .NET 8/9/10
-  toolchains installed and the repository-pinned .NET 10 build SDK: restore, build the default
+  toolchains installed and an installed .NET 10 build SDK (not pinned by `global.json`): restore, build the default
   solution in Release with warnings as errors, run default offline tests on the branch target
   runtime, pack a validation version, inspect package contents/dependency ranges and run
   package-format checks.

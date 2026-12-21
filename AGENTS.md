@@ -19,10 +19,11 @@ Keep implementation progress, offline evidence and live-server evidence distinct
 
 ### Current baseline
 
-- While EF Core 10 is the only active version, `master` and `efcore/10.0` are kept synchronized
-  and contain the same provider, tests and docs. When development of the next major starts,
-  create a separate version branch for it; `efcore/10.0` then remains the maintenance and
-  release branch for EF Core 10.
+- Develop EF Core 10 work on `efcore/10.0` and do not merge into `master` every round. Keep
+  `master` as the stable snapshot; merge `efcore/10.0` into `master` when EF Core 10 features
+  are nearly complete and work is about to move to EF Core 9/8, unless the user directs otherwise.
+  When development of the next major starts, create a separate version branch for it;
+  `efcore/10.0` then remains the maintenance and release branch for EF Core 10.
 - Version branches are `efcore/10.0`, `efcore/9.0` and `efcore/8.0`. Each is a self-contained
   tree with its own provider, tests, docs, version and evidence.
 - Delivery order is EF Core 10 -> EF Core 9 -> EF Core 8 unless a reviewed decision changes it.
@@ -213,7 +214,8 @@ the modes being shared.
 
 ## 7. Engineering conventions
 
-- Build with the repository-pinned .NET 10 SDK (supports `.slnx`); test on the branch's target
+- Build with an installed .NET 10 SDK (supports `.slnx`); `global.json` intentionally does not pin
+  a .NET 10 SDK version and uses `rollForward: latestMajor`. Test on the branch's target
   runtime (`net10.0`, `net9.0`, `net8.0`). Do not require an older SDK to build.
 - Central Package Management is mandatory. Use bounded dependency ranges above and pin a single
   tested EF patch set per branch.
@@ -317,9 +319,9 @@ dotnet test Kingbase.EntityFrameworkCore.slnx -c Release --no-build
 dotnet pack src/Kingbase.EntityFrameworkCore/Kingbase.EntityFrameworkCore.csproj -c Release -o artifacts/release
 ```
 
-- Keep `master` and `efcore/10.0` synchronized until EF Core 11 development begins. After the
-  split, `efcore/10.0` is the maintenance/release branch for EF Core 10 and new-major work
-  happens on the new version branch.
+- Develop on `efcore/10.0` and merge into `master` only when EF Core 10 is nearly feature-complete
+  and EF Core 9/8 work is about to start (or when the user explicitly directs a merge). After a
+  new-major branch is split off, `efcore/10.0` is the maintenance/release branch for EF Core 10.
 - Before finalizing: inspect `git status`/diff, rerun the narrowest relevant check and the
   required build/tests, review any test skips and evidence, and report only verified results.
 - Never push, create tags, publish packages, alter remote settings or enable hosted CI without
