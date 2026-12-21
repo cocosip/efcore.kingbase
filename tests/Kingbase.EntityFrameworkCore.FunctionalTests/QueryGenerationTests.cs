@@ -82,6 +82,19 @@ public sealed class QueryGenerationTests
     }
 
     [Fact]
+    public void MySql_offset_only_paging_includes_the_required_limit_clause()
+    {
+        using var context = Create(KingbaseCompatibilityMode.MySql);
+        var sql = context.Entities.OrderBy(entity => entity.Id).Skip(5).ToQueryString();
+
+        Assert.Contains("LIMIT 18446744073709551615", sql, StringComparison.Ordinal);
+        Assert.Contains("OFFSET ", sql, StringComparison.Ordinal);
+        Assert.True(
+            sql.IndexOf("LIMIT 18446744073709551615", StringComparison.Ordinal)
+                < sql.IndexOf("OFFSET ", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Oracle_query_uses_double_quotes_instr_and_ansi_pagination()
     {
         using var context = Create(KingbaseCompatibilityMode.Oracle);
@@ -110,7 +123,11 @@ public sealed class QueryGenerationTests
         Assert.Contains("[Entities]", sql, StringComparison.Ordinal);
         Assert.Contains("CHARINDEX", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("OFFSET 0 ROWS FETCH NEXT", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("ORDER BY (SELECT 1)", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("LIMIT", sql, StringComparison.OrdinalIgnoreCase);
+
+        var orderedSql = context.Entities.OrderBy(entity => entity.Id).Take(4).ToQueryString();
+        Assert.DoesNotContain("ORDER BY (SELECT 1)", orderedSql, StringComparison.Ordinal);
     }
 
     [Fact]

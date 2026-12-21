@@ -19,6 +19,13 @@ internal sealed class KingbaseQuerySqlGenerator : QuerySqlGenerator
     {
         if (_mode is KingbaseCompatibilityMode.Oracle or KingbaseCompatibilityMode.SqlServer)
         {
+            if (_mode == KingbaseCompatibilityMode.SqlServer
+                && (selectExpression.Limit is not null || selectExpression.Offset is not null)
+                && selectExpression.Orderings.Count == 0)
+            {
+                Sql.AppendLine().Append("ORDER BY (SELECT 1)");
+            }
+
             GenerateAnsiLimitOffset(selectExpression);
             return;
         }
@@ -27,6 +34,10 @@ internal sealed class KingbaseQuerySqlGenerator : QuerySqlGenerator
         {
             Sql.AppendLine().Append("LIMIT ");
             Visit(selectExpression.Limit);
+        }
+        else if (_mode == KingbaseCompatibilityMode.MySql && selectExpression.Offset is not null)
+        {
+            Sql.AppendLine().Append("LIMIT 18446744073709551615");
         }
 
         if (selectExpression.Offset is not null)
