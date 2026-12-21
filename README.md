@@ -35,6 +35,8 @@ dotnet restore Kingbase.EntityFrameworkCore.slnx
 dotnet build Kingbase.EntityFrameworkCore.slnx -c Release
 dotnet test Kingbase.EntityFrameworkCore.slnx -c Release --no-build
 dotnet pack src/Kingbase.EntityFrameworkCore/Kingbase.EntityFrameworkCore.csproj -c Release -o artifacts/release
+python eng/verify_package.py artifacts/release/Sharp.Kingbase.EntityFrameworkCore.10.0.0.nupkg
+python -m unittest discover -s eng -p "test_*.py" -v
 ```
 
 The default solution contains the provider, unit tests, functional tests and selected EF Core
@@ -52,6 +54,11 @@ all four modes). Test layers keep offline SQL/contract checks separate from live
 
 The broader EF Core relational `ModelBuilderTest` suites are not included yet: their shared
 fixtures exercise P1 primitive/owned collection storage that P0 intentionally rejects.
+
+`.github/workflows/ci-cd.yml` defines Windows + Ubuntu offline jobs and a separate release-tag
+verification job. `eng/verify_package.py` checks exact package contents/TFM/dependencies/README;
+`eng/verify_release.py` validates stable tag, version, branch and commit ancestry. Script
+self-tests include negative cases. The workflow does not publish packages.
 
 ## Live configuration
 

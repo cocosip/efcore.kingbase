@@ -11,4 +11,5 @@ TestResults/
 *.nupkg
 *.snupkg
 *.log
-
+__pycache__/
+*.pyc
