@@ -354,6 +354,40 @@ public sealed class MigrationsSqlGenerationTests
         Assert.Contains("EnableKingbaseSchemaManagement", asyncException.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void MySql_drop_constraint_operations_use_mysql_syntax()
+    {
+        using var context = Create(KingbaseCompatibilityMode.MySql);
+        var sql = Generate(context,
+            new DropPrimaryKeyOperation { Table = "Item", Name = "PK_Item" },
+            new DropForeignKeyOperation { Table = "Item", Name = "FK_Item" },
+            new DropUniqueConstraintOperation { Table = "Item", Name = "AK_Item" },
+            new DropCheckConstraintOperation { Table = "Item", Name = "CK_Item" });
+
+        Assert.Contains("ALTER TABLE `app`.`Item` DROP PRIMARY KEY;", sql, StringComparison.Ordinal);
+        Assert.Contains("ALTER TABLE `app`.`Item` DROP FOREIGN KEY `FK_Item`;", sql, StringComparison.Ordinal);
+        Assert.Contains("ALTER TABLE `app`.`Item` DROP INDEX `AK_Item`;", sql, StringComparison.Ordinal);
+        Assert.Contains("ALTER TABLE `app`.`Item` DROP CHECK `CK_Item`;", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("DROP CONSTRAINT", sql, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void SqlServer_drop_column_drops_existing_default_constraint_first()
+    {
+        using var context = Create(KingbaseCompatibilityMode.SqlServer);
+        var sql = Generate(context, new DropColumnOperation { Table = "Item", Name = "Amount" });
+
+        Assert.Contains("FROM sys.default_constraints AS dc", sql, StringComparison.Ordinal);
+        Assert.Contains("WHERE s.name = N'app'", sql, StringComparison.Ordinal);
+        Assert.Contains("t.name = N'Item'", sql, StringComparison.Ordinal);
+        Assert.Contains("c.name = N'Amount'", sql, StringComparison.Ordinal);
+        Assert.Contains("DROP CONSTRAINT [' + REPLACE(@ef_default, N']', N']]') + N']');", sql, StringComparison.Ordinal);
+        Assert.Contains("ALTER TABLE [app].[Item] DROP COLUMN [Amount];", sql, StringComparison.Ordinal);
+        Assert.True(
+            sql.IndexOf("DROP CONSTRAINT", StringComparison.Ordinal)
+                < sql.IndexOf("DROP COLUMN", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData(KingbaseCompatibilityMode.PostgreSql, "DO $EF$", "\"app\".\"__EFMigrationsHistory\"")]
     [InlineData(KingbaseCompatibilityMode.Oracle, "DECLARE", "\"app\".\"__EFMigrationsHistory\"")]
