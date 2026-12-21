@@ -95,6 +95,9 @@ public sealed class MigrationsSqlGenerationTests
             Assert.Contains("@level1name = N'Item'", sql, StringComparison.Ordinal);
             Assert.Contains("@level2name = N'Name'", sql, StringComparison.Ordinal);
             Assert.DoesNotContain("COMMENT ON", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("[Total] AS (Id + 1) PERSISTED", sql, StringComparison.Ordinal);
+            Assert.DoesNotContain("[Total] integer", sql, StringComparison.Ordinal);
+            Assert.DoesNotContain("PERSISTED NULL", sql, StringComparison.Ordinal);
         }
     }
 
