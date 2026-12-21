@@ -37,8 +37,8 @@ public sealed class TypeMappingTests
         var source = context.GetService<IRelationalTypeMappingSource>();
 
         Assert.Equal("number(1)", source.FindMapping(typeof(bool))!.StoreType);
-        Assert.Equal("number(10,0)", source.FindMapping(typeof(int))!.StoreType);
-        Assert.Equal("number(19,0)", source.FindMapping(typeof(long))!.StoreType);
+        Assert.Equal("integer", source.FindMapping(typeof(int))!.StoreType);
+        Assert.Equal("bigint", source.FindMapping(typeof(long))!.StoreType);
         Assert.Equal("number(20,0)", source.FindMapping(typeof(ulong))!.StoreType);
         Assert.Equal("number", source.FindMapping(typeof(decimal))!.StoreType);
         Assert.Equal("clob", source.FindMapping(typeof(string))!.StoreType);

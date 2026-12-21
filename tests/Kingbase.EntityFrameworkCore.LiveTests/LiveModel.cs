@@ -171,6 +171,13 @@ public static class LiveTestSupport
             .EnableKingbaseSchemaManagement(settings.Schema)
             .ReplaceService<IModelCacheKeyFactory, LiveModelCacheKeyFactory>()
             .Options;
+        if (Environment.GetEnvironmentVariable("KINGBASE_LIVE_SQL_LOG") is { Length: > 0 } logPath)
+        {
+            options = (DbContextOptions<LiveContext>)new DbContextOptionsBuilder<LiveContext>(options)
+                .LogTo(message => System.IO.File.AppendAllText(logPath, $"[{mode}] {message}{Environment.NewLine}"))
+                .Options;
+        }
+
         return new LiveContext(options, tableName, settings.Schema, mode);
     }
 }

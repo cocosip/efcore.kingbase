@@ -30,6 +30,35 @@ internal sealed class KingbaseQuerySqlGenerator : QuerySqlGenerator
         return base.VisitSqlFunction(sqlFunctionExpression);
     }
 
+    protected override Expression VisitSqlBinary(SqlBinaryExpression sqlBinary)
+    {
+        if (sqlBinary.OperatorType == ExpressionType.Add
+            && sqlBinary.Type == typeof(string)
+            && _mode != KingbaseCompatibilityMode.SqlServer)
+        {
+            if (_mode == KingbaseCompatibilityMode.MySql)
+            {
+                Sql.Append("CONCAT(");
+                Visit(sqlBinary.Left);
+                Sql.Append(", ");
+                Visit(sqlBinary.Right);
+                Sql.Append(")");
+            }
+            else
+            {
+                Sql.Append("(");
+                Visit(sqlBinary.Left);
+                Sql.Append(" || ");
+                Visit(sqlBinary.Right);
+                Sql.Append(")");
+            }
+
+            return sqlBinary;
+        }
+
+        return base.VisitSqlBinary(sqlBinary);
+    }
+
     protected override void GenerateLimitOffset(SelectExpression selectExpression)
     {
         if (_mode is KingbaseCompatibilityMode.Oracle or KingbaseCompatibilityMode.SqlServer)

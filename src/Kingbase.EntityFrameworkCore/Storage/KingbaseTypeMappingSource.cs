@@ -246,37 +246,72 @@ internal sealed class KingbaseTypeMappingSource : RelationalTypeMappingSource
 
         if (clrType == typeof(sbyte))
         {
-            return CreateOracleInteger<sbyte>(info, explicitSpec, 5, value => value, value => checked((sbyte)value));
+            if (explicitSpec is { } spec && spec.Base is "numeric" or "decimal" or "number")
+            {
+                return CreateOracleInteger<sbyte>(info, explicitSpec, 5, value => value, value => checked((sbyte)value));
+            }
+
+            return CreateOracleNativeInteger<sbyte, short>(info, explicitSpec, "smallint", DbType.Int16, value => (short)value, value => checked((sbyte)value));
         }
 
         if (clrType == typeof(byte))
         {
-            return CreateOracleInteger<byte>(info, explicitSpec, 5, value => value, value => checked((byte)value));
+            if (explicitSpec is { } spec && spec.Base is "numeric" or "decimal" or "number")
+            {
+                return CreateOracleInteger<byte>(info, explicitSpec, 5, value => value, value => checked((byte)value));
+            }
+
+            return CreateOracleNativeInteger<byte, short>(info, explicitSpec, "smallint", DbType.Int16, value => (short)value, value => checked((byte)value));
         }
 
         if (clrType == typeof(short))
         {
-            return CreateOracleInteger<short>(info, explicitSpec, 5, value => value, value => checked((short)value));
+            if (explicitSpec is { } spec && spec.Base is "numeric" or "decimal" or "number")
+            {
+                return CreateOracleInteger<short>(info, explicitSpec, 5, value => value, value => checked((short)value));
+            }
+
+            return CreateOracleNativeInteger<short, short>(info, explicitSpec, "smallint", DbType.Int16, value => value, value => value);
         }
 
         if (clrType == typeof(ushort))
         {
-            return CreateOracleInteger<ushort>(info, explicitSpec, 10, value => value, value => checked((ushort)value));
+            if (explicitSpec is { } spec && spec.Base is "numeric" or "decimal" or "number")
+            {
+                return CreateOracleInteger<ushort>(info, explicitSpec, 10, value => value, value => checked((ushort)value));
+            }
+
+            return CreateOracleNativeInteger<ushort, int>(info, explicitSpec, "integer", DbType.Int32, value => value, value => checked((ushort)value));
         }
 
         if (clrType == typeof(int))
         {
-            return CreateOracleInteger<int>(info, explicitSpec, 10, value => value, value => checked((int)value));
+            if (explicitSpec is { } spec && spec.Base is "numeric" or "decimal" or "number")
+            {
+                return CreateOracleInteger<int>(info, explicitSpec, 10, value => value, value => checked((int)value));
+            }
+
+            return CreateOracleNativeInteger<int, int>(info, explicitSpec, "integer", DbType.Int32, value => value, value => value);
         }
 
         if (clrType == typeof(uint))
         {
-            return CreateOracleInteger<uint>(info, explicitSpec, 19, value => value, value => checked((uint)value));
+            if (explicitSpec is { } spec && spec.Base is "numeric" or "decimal" or "number")
+            {
+                return CreateOracleInteger<uint>(info, explicitSpec, 19, value => value, value => checked((uint)value));
+            }
+
+            return CreateOracleNativeInteger<uint, long>(info, explicitSpec, "bigint", DbType.Int64, value => value, value => checked((uint)value));
         }
 
         if (clrType == typeof(long))
         {
-            return CreateOracleInteger<long>(info, explicitSpec, 19, value => value, value => checked((long)value));
+            if (explicitSpec is { } spec && spec.Base is "numeric" or "decimal" or "number")
+            {
+                return CreateOracleInteger<long>(info, explicitSpec, 19, value => value, value => checked((long)value));
+            }
+
+            return CreateOracleNativeInteger<long, long>(info, explicitSpec, "bigint", DbType.Int64, value => value, value => value);
         }
 
         if (clrType == typeof(ulong))
@@ -388,6 +423,31 @@ internal sealed class KingbaseTypeMappingSource : RelationalTypeMappingSource
         var mapping = CreateMapping(typeof(decimal), spec, DbType.Decimal, precision: precision, scale: 0);
         return (RelationalTypeMapping)mapping.WithComposedConverter(
             new ValueConverter<TModel, decimal>(toProvider, fromProvider));
+    }
+
+    private RelationalTypeMapping CreateOracleNativeInteger<TModel, TProvider>(
+        in RelationalTypeMappingInfo info,
+        KingbaseStoreType? explicitSpec,
+        string storeType,
+        DbType dbType,
+        Expression<Func<TModel, TProvider>> toProvider,
+        Expression<Func<TProvider, TModel>> fromProvider)
+    {
+        RequireNoFacets(info, "Oracle integer");
+        if (explicitSpec is not null && explicitSpec.Value.Base != storeType)
+        {
+            throw new NotSupportedException($"The store type '{explicitSpec.Value.StoreType}' is not supported for an Oracle {storeType} mapping.");
+        }
+
+        var spec = new KingbaseStoreType(storeType, storeType);
+        var mapping = CreateMapping(typeof(TProvider), spec, dbType);
+        if (typeof(TModel) == typeof(TProvider))
+        {
+            return mapping;
+        }
+
+        return (RelationalTypeMapping)mapping.WithComposedConverter(
+            new ValueConverter<TModel, TProvider>(toProvider, fromProvider));
     }
 
     private RelationalTypeMapping CreateOracleDecimal(
@@ -795,6 +855,15 @@ internal sealed class KingbaseTypeMappingSource : RelationalTypeMappingSource
     {
         RequireStore(explicitSpec, "date", typeof(DateOnly));
         RequireNoFacets(info, "date");
+        if (_mode == KingbaseCompatibilityMode.Oracle)
+        {
+            var oracleMapping = CreateMapping(typeof(DateTime), new KingbaseStoreType("date", "date"), DbType.Date);
+            return (RelationalTypeMapping)oracleMapping.WithComposedConverter(
+                new ValueConverter<DateOnly, DateTime>(
+                    value => value.ToDateTime(TimeOnly.MinValue),
+                    value => DateOnly.FromDateTime(value)));
+        }
+
         return CreateMapping(typeof(DateOnly), new KingbaseStoreType("date", "date"), DbType.Date);
     }
 
@@ -852,7 +921,9 @@ internal sealed class KingbaseTypeMappingSource : RelationalTypeMappingSource
 
     private RelationalTypeMapping CreateDateTimeOffset(KingbaseStoreType? explicitSpec, in RelationalTypeMappingInfo info)
     {
-        if (explicitSpec is { } spec && spec.Base != "timestamp with time zone")
+        if (explicitSpec is { } spec
+            && spec.Base != "timestamp with time zone"
+            && !(_mode == KingbaseCompatibilityMode.MySql && spec.Base == "timestamp without time zone"))
         {
             throw new NotSupportedException($"The store type '{spec.StoreType}' is not supported for DateTimeOffset in P0.");
         }
@@ -869,6 +940,25 @@ internal sealed class KingbaseTypeMappingSource : RelationalTypeMappingSource
         }
 
         KingbaseStoreType.ValidateTemporalPrecision(precision, nameof(info));
+        if (_mode == KingbaseCompatibilityMode.MySql)
+        {
+            if (explicitSpec is { } mysqlSpec
+                && mysqlSpec.Base is not ("timestamp with time zone" or "timestamp without time zone"))
+            {
+                throw new NotSupportedException($"The store type '{mysqlSpec.StoreType}' is not supported for DateTimeOffset in MySQL mode.");
+            }
+
+            var mysqlStore = new KingbaseStoreType(
+                "timestamp without time zone",
+                precision is null ? "timestamp without time zone" : $"timestamp({precision}) without time zone",
+                Precision: precision);
+            var mysqlMapping = CreateMapping(typeof(DateTime), mysqlStore, DbType.DateTime2, precision: precision);
+            return (RelationalTypeMapping)mysqlMapping.WithComposedConverter(
+                new ValueConverter<DateTimeOffset, DateTime>(
+                    value => DateTime.SpecifyKind(value.UtcDateTime, DateTimeKind.Unspecified),
+                    value => new DateTimeOffset(DateTime.SpecifyKind(value, DateTimeKind.Utc))));
+        }
+
         var store = new KingbaseStoreType(
             "timestamp with time zone",
             precision is null ? "timestamp with time zone" : $"timestamp({precision}) with time zone",
