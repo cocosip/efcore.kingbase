@@ -337,6 +337,20 @@ public sealed class MigrationsSqlGenerationTests
         Assert.DoesNotContain("EXEC sp_rename '", sql, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task History_lock_requires_schema_opt_in_before_connecting()
+    {
+        using var context = Create(KingbaseCompatibilityMode.PostgreSql, schema: null);
+        var history = context.GetService<IHistoryRepository>();
+
+        var syncException = Assert.Throws<InvalidOperationException>(() => history.AcquireDatabaseLock());
+        var asyncException = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => history.AcquireDatabaseLockAsync());
+
+        Assert.Contains("EnableKingbaseSchemaManagement", syncException.Message, StringComparison.Ordinal);
+        Assert.Contains("EnableKingbaseSchemaManagement", asyncException.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(KingbaseCompatibilityMode.PostgreSql, "DO $EF$", "\"app\".\"__EFMigrationsHistory\"")]
     [InlineData(KingbaseCompatibilityMode.Oracle, "DECLARE", "\"app\".\"__EFMigrationsHistory\"")]
