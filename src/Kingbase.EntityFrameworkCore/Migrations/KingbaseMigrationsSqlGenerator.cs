@@ -744,7 +744,14 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
             ColumnDefinition(operation.Schema, operation.Table, operation.Name, operation, model, builder);
             builder.AppendLine(_mode == KingbaseCompatibilityMode.MySql ? ";" : ");");
             EndStatement(builder);
-            AppendColumnComment(operation.Schema, operation.Table, operation.Name, operation.Comment, _mode == KingbaseCompatibilityMode.MySql, builder);
+            AppendColumnComment(
+                operation.Schema,
+                operation.Table,
+                operation.Name,
+                operation.Comment,
+                _mode == KingbaseCompatibilityMode.MySql,
+                builder,
+                clearIfNull: operation.Comment is null && operation.OldColumn.Comment is not null);
             return;
         }
 
@@ -762,7 +769,14 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
             {
                 AppendSqlServerDefaultChange(operation, table, column, columnType, builder);
             }
-            AppendColumnComment(operation.Schema, operation.Table, operation.Name, operation.Comment, false, builder);
+            AppendColumnComment(
+                operation.Schema,
+                operation.Table,
+                operation.Name,
+                operation.Comment,
+                false,
+                builder,
+                clearIfNull: operation.Comment is null && operation.OldColumn.Comment is not null);
             return;
         }
 
@@ -797,7 +811,14 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
 
         builder.AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
         EndStatement(builder);
-        AppendColumnComment(operation.Schema, operation.Table, operation.Name, operation.Comment, false, builder);
+        AppendColumnComment(
+            operation.Schema,
+            operation.Table,
+            operation.Name,
+            operation.Comment,
+            false,
+            builder,
+            clearIfNull: operation.Comment is null && operation.OldColumn.Comment is not null);
     }
 
     private void AppendTableComment(
@@ -842,10 +863,22 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         string name,
         string? comment,
         bool alreadyInline,
-        MigrationCommandListBuilder builder)
+        MigrationCommandListBuilder builder,
+        bool clearIfNull = false)
     {
-        if (comment is null || alreadyInline)
+        if (alreadyInline)
         {
+            return;
+        }
+
+        if (comment is null)
+        {
+            if (!clearIfNull)
+            {
+                return;
+            }
+
+            AppendRemoveColumnComment(schema, table, name, builder);
             return;
         }
 
@@ -862,6 +895,54 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
             .Append(" IS ")
             .Append(StringLiteral(comment))
             .AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
+        EndStatement(builder);
+    }
+
+    private void AppendRemoveColumnComment(
+        string? schema,
+        string table,
+        string name,
+        MigrationCommandListBuilder builder)
+    {
+        if (_mode == KingbaseCompatibilityMode.SqlServer)
+        {
+            AppendSqlServerDropComment(schema, table, name, builder);
+            return;
+        }
+
+        builder.Append("COMMENT ON COLUMN ")
+            .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(table, schema))
+            .Append(".")
+            .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(name))
+            .Append(" IS ")
+            .Append(_mode == KingbaseCompatibilityMode.Oracle ? StringLiteral("") : "NULL")
+            .AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
+        EndStatement(builder);
+    }
+
+    private void AppendSqlServerDropComment(
+        string? schema,
+        string table,
+        string name,
+        MigrationCommandListBuilder builder)
+    {
+        var schemaLiteral = NStringLiteral(schema ?? string.Empty);
+        var tableLiteral = NStringLiteral(table);
+        var columnLiteral = NStringLiteral(name);
+        var levelKey = "N'SCHEMA', " + schemaLiteral
+            + ", N'TABLE', " + tableLiteral
+            + ", N'COLUMN', " + columnLiteral;
+        var levels = "@level0type = N'SCHEMA', @level0name = " + schemaLiteral
+            + ", @level1type = N'TABLE', @level1name = " + tableLiteral
+            + ", @level2type = N'COLUMN', @level2name = " + columnLiteral;
+
+        builder.AppendLine(
+                "IF EXISTS (SELECT 1 FROM sys.fn_listextendedproperty(N'MS_Description', "
+                + levelKey
+                + "))")
+            .Append("    EXEC sys.sp_dropextendedproperty @name = N'MS_Description', ")
+            .Append(levels)
+            .AppendLine(";");
         EndStatement(builder);
     }
 
