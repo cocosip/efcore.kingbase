@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Baseline feature inventory for design review; no feature is implemented or accepted yet |
+| Status | Baseline feature inventory; scope amended by the user so all four compatibility modes are delivered together in P0 |
 | Baseline date | 2026-12-21 |
 | Design | [Kingbase EF Core provider design](design.md) |
 | Progress and evidence | [Development progress](development-progress.md) |
@@ -13,7 +13,12 @@ This document is the single owner of **what the provider promises**, its stable 
 priority, target mode and acceptance criteria. [Design](design.md) owns how it is built.
 [Development progress](development-progress.md) owns execution status and evidence.
 
-The baseline contains **57 features: 38 P0, 14 P1 and 5 P2**.
+The baseline contains **57 features: 41 P0, 11 P1 and 5 P2** after the user scope amendment
+promoted `MODE-01`, `MODE-02` and `MODE-03` to P0. All P0 rows apply to the four concrete
+modes (`PostgreSql`, `Oracle`, `MySql`, `SqlServer`) in the same provider tree/package. The
+PostgreSQL-specific type/DDL wording below is the PostgreSQL mode profile; each other mode
+must supply and verify its own profile, with no PostgreSQL fallback. `Auto` remains a driver
+connection policy only and is never an EF mode identity.
 
 | Term | Meaning |
 | --- | --- |
@@ -43,7 +48,7 @@ Rules:
 
 | ID | Capability and contract | Tier | Mode | Design | Acceptance criteria (evidence required) |
 | --- | --- | --- | --- | --- | --- |
-| CFG-01 | Public `UseKingbase` string/connection overloads for generic and non-generic builders, provider-owned `KingbaseCompatibilityMode` with only `PostgreSql` exposed in P0, and `EnableKingbaseSchemaManagement(schema)` with input validation | P0 | PostgreSql | §3.2, §5.1, §5.4 | Unit tests invoke every public overload; null builder, undefined/unsupported mode, non-`KingbaseConnection` object and empty/NUL schema fail with documented exceptions; configuration performs no network I/O. |
+| CFG-01 | Public `UseKingbase` string/connection overloads for generic and non-generic builders, provider-owned `KingbaseCompatibilityMode` with all four concrete modes exposed in P0, and `EnableKingbaseSchemaManagement(schema)` with input validation | P0 | All four modes | §3.2, §5.1, §5.4 | Unit tests invoke every public overload for all four explicit modes; null builder, undefined/unsupported mode, non-`KingbaseConnection` object and empty/NUL schema fail with documented exceptions; configuration performs no network I/O. |
 | CFG-02 | Provider identity, relational service registration and `Database.IsKingbase()` facade check | P0 | PostgreSql | §5.1, §5.3 | A real EF service provider resolves the Kingbase provider and all required relational services; `Database.IsKingbase()` is true for a configured context and false when the Kingbase options extension is absent (tested without adding another database provider dependency); a standard model/query/update flow has no missing-service error. |
 | CFG-03 | Service-provider, model and compiled-query cache identity separates SQL-affecting provider options and preserves EF's base cache identity | P0 | PostgreSql | §5.3 | Unit tests prove extension identity/hash distinguishes mode and schema scope (service provider) and model/compiled-query cache keys include mode while preserving EF's context/design-time key; same options reuse services/model; no cross-mode service/model sharing. |
 
@@ -172,12 +177,16 @@ Rules:
 
 | ID | Capability and contract | Tier | Mode | Design | Acceptance criteria (evidence required) |
 | --- | --- | --- | --- | --- | --- |
-| MODE-01 | Oracle compatibility-mode provider profile: public enum member, SQL/type/DDL/transaction/query semantics, migrations, scaffold and live support | P1 | Oracle | §9 | Gate in design §9.1 passes on a declared KingbaseES V9 Oracle-mode profile: mode-specific SQL/mapping/DDL tests and live CRUD/migrations/tooling evidence, no reused PostgreSQL evidence, docs and package enum updated only after acceptance. |
-| MODE-02 | MySQL compatibility-mode provider profile | P2 | MySql | §9 | Not scheduled. Same gate as `MODE-01`; no capability is inherited from `PostgreSql` mode or from the driver's mode support. |
-| MODE-03 | SQL Server compatibility-mode provider profile | P2 | SqlServer | §9 | Not scheduled. Same gate as `MODE-01`; no capability is inherited from `PostgreSql` mode or from the driver's mode support. |
+| MODE-01 | Oracle compatibility-mode provider profile: public enum member, SQL/type/DDL/transaction/query semantics, migrations, scaffold and live support | P0 | Oracle | §9 | Gate in design §9.1 passes on a declared KingbaseES V9 Oracle-mode profile: mode-specific SQL/mapping/DDL tests and live CRUD/migrations/tooling evidence, no reused PostgreSQL evidence; delivered together with the other modes in the same provider/package. |
+| MODE-02 | MySQL compatibility-mode provider profile | P0 | MySql | §9 | Gate in design §9.1 passes on a declared KingbaseES V9 MySQL-mode profile: mode-specific SQL/mapping/DDL/query/migration/tooling evidence; delivered together with the other modes in the same provider/package; no capability inherited from PostgreSQL mode or the driver. |
+| MODE-03 | SQL Server compatibility-mode provider profile | P0 | SqlServer | §9 | Gate in design §9.1 passes on a declared KingbaseES V9 SQL Server-mode profile: mode-specific SQL/mapping/DDL/query/migration/tooling evidence; delivered together with the other modes in the same provider/package; no capability inherited from PostgreSQL mode or the driver. |
 
 ## 8. Traceability and Change Rules
 
+- All four compatibility modes are delivered together in the same provider/version tree; do
+  not create per-mode provider branches or packages. A mode row closes only with that mode's
+  own SQL/type/DDL behavior and live evidence, never with evidence copied from PostgreSQL or
+  from the driver.
 - Each P0 feature ID has a matching implementation work item in the
   [progress document](development-progress.md). The work item cannot be accepted while this
   matrix row's acceptance criteria are unmet.

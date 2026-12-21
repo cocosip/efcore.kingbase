@@ -2,14 +2,14 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Proposed design baseline for review; provider implementation has not started |
+| Status | Execution baseline; scope amended by the user to include all four Kingbase compatibility modes together |
 | Baseline date | 2026-12-21 |
 | Package ID | `Sharp.Kingbase.EntityFrameworkCore` (default prefix `Sharp`, overridable by `KingbasePackagePrefix`) |
 | Assembly and root namespace | `Kingbase.EntityFrameworkCore` |
 | Public API namespaces | `Kingbase.EntityFrameworkCore` for provider types; `Microsoft.EntityFrameworkCore` for `UseKingbase`/`EnableKingbaseSchemaManagement`/`IsKingbase`; `Kingbase.EntityFrameworkCore.Design` for design-time services |
 | Version lines | EF Core 8 on `efcore/8.0`, EF Core 9 on `efcore/9.0`, EF Core 10 on `efcore/10.0` |
 | ADO.NET driver | [`KingbaseConnector`](https://www.nuget.org/packages/KingbaseConnector) from [`cocosip/kbconnector-dotnet`](https://github.com/cocosip/kbconnector-dotnet), public APIs only |
-| First-release scope | KingbaseES V9 PostgreSQL compatibility mode, one independent package per EF Core major |
+| First-release scope | KingbaseES V9 in PostgreSQL, Oracle, MySQL and SQL Server compatibility modes, one independent package per EF Core major |
 | Companion documents | [Feature matrix](feature-matrix.md), [Development progress](development-progress.md) |
 
 This document describes the provider architecture, boundaries and acceptance rules. The
@@ -35,20 +35,27 @@ across EF major lines is not a goal.
 
 The first stable release targets:
 
-- KingbaseES V9 in **PostgreSQL compatibility mode**, connected through the ordinary direct
-  connection path described by `KingbaseConnector`.
+- KingbaseES V9 in **all four concrete compatibility modes** (`PostgreSql`, `Oracle`, `MySql`
+  and `SqlServer`), connected through the ordinary direct connection path described by
+  `KingbaseConnector`. This user-requested scope amendment supersedes the earlier
+  PostgreSQL-only first-release scope: every concrete mode is part of the same provider,
+  package and version branch and is delivered together. Modes are never split into separate
+  provider projects, branches or packages, and PostgreSQL SQL is never a fallback for another
+  mode. Mode-specific behavior is selected explicitly from the configured mode.
 - One package per EF Core major: EF Core 8 (`net8.0`), EF Core 9 (`net9.0`) and EF Core 10
   (`net10.0`).
-- The 38 P0 features in the [feature matrix](feature-matrix.md): configuration, connection and mode
-  safety, scalar type mappings, a bounded query surface, inserts/updates/deletes, local
-  transactions and savepoints, schema creation, migrations and reverse engineering.
+- The P0 features in the [feature matrix](feature-matrix.md), applied to all four modes:
+  configuration, connection and mode safety, scalar type mappings, a bounded query surface,
+  inserts/updates/deletes, local transactions and savepoints, schema creation, migrations and
+  reverse engineering. `MODE-01`, `MODE-02` and `MODE-03` are promoted from P1/P2 to P0; each
+  mode's SQL, type, DDL, literal, query, generated-value and live evidence is independent.
 - Explicit schema ownership for every DDL operation. The provider never creates or drops a
   database, schema or user.
 
-The public mode enum initially exposes only `PostgreSql`. Oracle compatibility mode is a P1 mode
-extension. MySQL and SQL Server compatibility modes are P2. Their feature work is designed as an
-extension of the same provider, not as an automatic consequence of the driver supporting those
-server modes. See [section 9](#9-compatibility-mode-expansion).
+The public mode enum exposes `PostgreSql`, `Oracle`, `MySql` and `SqlServer` together. `Auto` is
+not an EF model/SQL/cache identity. All four modes share the same provider/package tree but use
+explicit mode profiles; supporting a mode in the driver is never evidence that the provider
+SQL is correct. See [section 9](#9-compatibility-mode-expansion).
 
 EF Core 10 is the implementation baseline. EF Core 9 and EF Core 8 branches are ported and
 accepted independently, as described in [section 8](#8-version-lines-ef-core-8-9-and-10).
@@ -85,7 +92,8 @@ The provider separates **implementation status** from **acceptance evidence**:
 - Offline evidence: unit, relational/SQL-assertion and script-generation tests, selected
   official specification model-building tests, package-content checks and standalone consumer
   builds.
-- Live evidence: executed against a declared KingbaseES profile in PostgreSQL compatibility mode.
+- Live evidence: executed against a declared KingbaseES profile in the matching compatibility
+  mode. Each mode requires its own live profile and evidence.
   Client-side SQL assertions or mocked readers are never counted as live proof.
 
 A P0 feature is accepted only when its acceptance criteria in the feature matrix are evidenced on
@@ -212,10 +220,10 @@ driver's `Auto`-capable enum in EF configuration:
 | ID | Decision | Status |
 | --- | --- | --- |
 | D1 | Branch per EF Core major; no cross-version runtime package | Proposed |
-| D2 | Provider-owned explicit mode enum; `Auto` is never accepted by EF configuration; only PostgreSQL mode is exposed in P0 | Proposed |
+| D2 | Provider-owned explicit mode enum; `Auto` is never accepted by EF configuration; all four concrete modes (`PostgreSql`, `Oracle`, `MySql`, `SqlServer`) are exposed and delivered together in P0 | Selected (user scope amendment) |
 | D3 | Consume `KingbaseConnector` through public APIs only; bounded dependency range `[0.2.0,0.3.0)` | Proposed |
 | D4 | First stable line is EF Core 10; EF 9 and EF 8 are ported and accepted on their own branches | Proposed |
-| D5 | P0 targets PostgreSQL compatibility mode; Oracle is P1; MySQL and SQL Server are P2 | Proposed |
+| D5 | P0 targets all four compatibility modes together in one provider tree/package; each mode has its own SQL/type/DDL profile and live evidence and never falls back to PostgreSQL behavior | Selected (user scope amendment) |
 | D6 | One modification command per batch in P0; reject `MaxBatchSize > 1` | Proposed |
 | D7 | DDL requires explicit schema opt-in; no database/schema/user DDL; `EnsureDeleted` unsupported | Proposed |
 | D8 | No automatic retries or ambient transaction promise in P0; opt-in retry is P1 | Proposed |
@@ -413,7 +421,7 @@ var options = new DbContextOptionsBuilder<AppDbContext>()
 
 | Member | Contract |
 | --- | --- |
-| `KingbaseCompatibilityMode` | Provider-owned enum. Initial member: `PostgreSql`. New members are added only with a completed mode gate. |
+| `KingbaseCompatibilityMode` | Provider-owned enum with `PostgreSql`, `Oracle`, `MySql` and `SqlServer`. All four members are part of the same P0 provider tree/package; each has its own SQL/type/DDL profile and live evidence. `Auto` is excluded. |
 | `UseKingbase(DbContextOptionsBuilder, string?, KingbaseCompatibilityMode)` | Configures a connection string and explicit mode; non-generic and generic overloads. |
 | `UseKingbase(DbContextOptionsBuilder, DbConnection, KingbaseCompatibilityMode)` | Configures a caller-supplied `KingbaseConnection`; non-generic and generic overloads. |
 | `EnableKingbaseSchemaManagement(DbContextOptionsBuilder, string schema)` | Opts into provider-managed DDL in the named schema; non-generic and generic overloads. |
@@ -538,9 +546,12 @@ execution, native server types and sequence-backed generators are outside P0 (`M
 
 ### 6.2 Type mappings and facets
 
-The following is the P0 PostgreSQL-mode baseline. It is a design contract to verify on the
-declared KingbaseES V9 profile; no server-specific syntax claim is accepted without that
-verification.
+The following is the P0 PostgreSQL-mode baseline. It is not a portable type table: Oracle,
+MySQL and SQL Server modes each have their own mode profile covering default store types,
+parameter/literal forms, facets, DDL declarations and reader behavior. Shared code is allowed
+only where the SQL, ownership and error contract are identical. Every mode profile is a design
+contract to verify on its declared KingbaseES V9 profile; no server-specific syntax claim is
+accepted without that verification.
 
 | CLR type(s) | Default store type | Facet and behavior contract |
 | --- | --- | --- |
@@ -924,12 +935,13 @@ The default implementation and first-release order is **EF Core 10 (`net10.0`) -
   acceptance gates do not change. Do not start that branch by copying EF 10 status or
   evidence.
 
-## 9. Compatibility-Mode Expansion
+## 9. Compatibility-Mode Support (all modes in the same provider)
 
 ### 9.1 Mode gate
 
-A server mode is exposed in the public enum and documented as supported only after all items
-below are complete for that mode:
+All four concrete modes are exposed in the public enum and are developed together in the same
+provider tree/package. A mode's P0 acceptance is complete only after all items below are complete
+for that mode:
 
 1. Driver public APIs and the declared server profile support the mode without private access,
    protocol work or bypasses.
@@ -941,17 +953,19 @@ below are complete for that mode:
    driver and server build identities are recorded.
 5. Package, README, feature matrix and branch progress are updated before release.
 
-Mode support is never inferred from the driver or from another EF branch's PostgreSQL evidence.
-The provider enum stays at the implemented mode set until the gate closes.
+Mode support is never inferred from the driver, from another mode, or from another EF branch's
+evidence. Implementations may land incrementally, but the first release requires all four mode
+gates; an unfinished mode must reject unsupported requests clearly rather than falling back to
+PostgreSQL behavior.
 
 ### 9.2 Oracle, MySQL and SQL Server modes
 
-- **Oracle mode (P1, `MODE-01`):** evaluate Oracle-style quoting/case, type names and mappings
+- **Oracle mode (P0, `MODE-01`):** evaluate Oracle-style quoting/case, type names and mappings
   on Kingbase (for example numeric/text/temporal types), NULL/empty-string semantics,
   pagination, generated-value readback, sequences/identity, DDL/migration locking and
   function translations. These are verification items, not assumed capabilities.
-- **MySQL mode (P2, `MODE-02`) and SQL Server mode (P2, `MODE-03`):** each requires the same
-  independent gate. They are not scheduled for P0 work.
+- **MySQL mode (P0, `MODE-02`) and SQL Server mode (P0, `MODE-03`):** each requires the same
+  independent gate and is scheduled with the rest of P0 in the same provider tree.
 - All modes use `KingbaseConnector`'s PG-wire transport, but protocol equality is not SQL
   dialect equivalence. Provider SQL generation and validation must still be mode-specific.
 
@@ -1060,14 +1074,16 @@ unscheduled.
 
 ### 11.3 Open decisions and prerequisites
 
-1. **Primary deployment mode:** P0 assumes PostgreSQL compatibility mode. If the first
-   production target is Oracle compatibility mode, reorder `MODE-01` before stable P0 and adjust
-   the SQL/type/live scope before implementation; do not silently expand P0.
+1. **Compatibility-mode delivery:** P0 delivers all four concrete modes (`PostgreSql`, `Oracle`,
+   `MySql`, `SqlServer`) together in the same provider tree and package, each with its own SQL,
+   type, DDL and live evidence profile. Do not split a mode into a later project, branch or
+   package; do not use one mode as a silent fallback for another.
 2. **NuGet ownership and publication:** the default package ID is selected as
    `Sharp.Kingbase.EntityFrameworkCore` (prefix override remains available); confirm the NuGet
    owner and Trusted Publishing policy before the first release.
-3. **Live environment:** provide an authorized KingbaseES V9 PostgreSQL-mode environment and
-   schema for each required branch/platform, with credentials kept outside the repository.
+3. **Live environment:** provide an authorized KingbaseES V9 environment for each of the four
+   concrete compatibility modes and a pre-provisioned schema for each required branch/platform,
+   with credentials kept outside the repository.
 4. **Version branch creation:** confirm remote hosting and permission to push branches/tags;
    none of these operations is implied by approving the design.
 5. **Reference deliverable scope:** documentation is delivered first; implementation starts
