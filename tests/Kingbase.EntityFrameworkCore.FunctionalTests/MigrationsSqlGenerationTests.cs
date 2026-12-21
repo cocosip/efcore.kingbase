@@ -392,6 +392,9 @@ public sealed class MigrationsSqlGenerationTests
         Assert.Contains("ALTER TABLE [app].[Item] ALTER COLUMN [Amount]", sql, StringComparison.Ordinal);
         Assert.Contains("DROP CONSTRAINT", sql, StringComparison.Ordinal);
         Assert.Contains("ADD DEFAULT 0 FOR [Amount]", sql, StringComparison.Ordinal);
+        Assert.Contains("WHERE s.name = N'app'", sql, StringComparison.Ordinal);
+        Assert.Contains("t.name = N'Item'", sql, StringComparison.Ordinal);
+        Assert.Contains("c.name = N'Amount'", sql, StringComparison.Ordinal);
     }
 
     [Theory]
