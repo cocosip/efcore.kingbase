@@ -37,8 +37,9 @@ dotnet test Kingbase.EntityFrameworkCore.slnx -c Release --no-build
 dotnet pack src/Kingbase.EntityFrameworkCore/Kingbase.EntityFrameworkCore.csproj -c Release -o artifacts/release
 ```
 
-The default solution contains the provider, unit tests and functional tests. Test layers keep
-offline SQL/contract checks separate from live evidence:
+The default solution contains the provider, unit tests, functional tests and selected EF Core
+relational specification suites (service-collection and model-building 101 tests run offline in
+all four modes). Test layers keep offline SQL/contract checks separate from live evidence:
 
 - `tests/Kingbase.EntityFrameworkCore.PackageConsumer` is a standalone local-nupkg-only consumer
   (no provider `ProjectReference`); restore it from the local feed after packing:
@@ -48,6 +49,9 @@ offline SQL/contract checks separate from live evidence:
   add/script can be exercised offline with `KINGBASE_TOOLING_ALLOW_OFFLINE=1`.
 - `tests/Kingbase.EntityFrameworkCore.LiveTests` is opt-in. Without
   `KINGBASE_RUN_LIVE_TESTS=1`, tests skip and no secrets are loaded.
+
+The broader EF Core relational `ModelBuilderTest` suites are not included yet: their shared
+fixtures exercise P1 primitive/owned collection storage that P0 intentionally rejects.
 
 ## Live configuration
 

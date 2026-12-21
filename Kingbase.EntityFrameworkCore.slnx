@@ -4,6 +4,8 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Kingbase.EntityFrameworkCore.FunctionalTests/Kingbase.EntityFrameworkCore.FunctionalTests.csproj" />
+    <Project Path="tests/Kingbase.EntityFrameworkCore.SpecificationTests/Kingbase.EntityFrameworkCore.SpecificationTests.csproj" />
+    <Project Path="tests/TestUtilities/Kingbase.EntityFrameworkCore.TestUtilities.csproj" />
     <Project Path="tests/Kingbase.EntityFrameworkCore.UnitTests/Kingbase.EntityFrameworkCore.UnitTests.csproj" />
   </Folder>
 </Solution>
