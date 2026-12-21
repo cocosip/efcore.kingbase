@@ -75,7 +75,7 @@ internal sealed class KingbaseStringMethodTranslator : IMethodCallTranslator
             return _sqlExpressionFactory.OrElse(
                 _sqlExpressionFactory.IsNull(value),
                 _sqlExpressionFactory.Equal(
-                    Function(LengthFunction, [value], typeof(int), _intMapping),
+                    Length(value),
                     _sqlExpressionFactory.Constant(0)));
         }
 
