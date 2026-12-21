@@ -2,6 +2,7 @@ using Kingbase.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Kingbase.EntityFrameworkCore.FunctionalTests;
 
@@ -229,6 +230,49 @@ public sealed class MigrationsSqlGenerationTests
     }
 
     [Theory]
+    [InlineData(KingbaseCompatibilityMode.PostgreSql, "CREATE TABLE IF NOT EXISTS \"app\".\"__EFMigrationsHistory\"")]
+    [InlineData(KingbaseCompatibilityMode.Oracle, "EXECUTE IMMEDIATE 'CREATE TABLE \"app\".\"__EFMigrationsHistory\"")]
+    [InlineData(KingbaseCompatibilityMode.MySql, "CREATE TABLE IF NOT EXISTS `app`.`__EFMigrationsHistory`")]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, "IF OBJECT_ID(N'[app].[__EFMigrationsHistory]', N'U') IS NULL")]
+    public void History_create_if_not_exists_is_mode_specific_and_scoped(
+        KingbaseCompatibilityMode mode,
+        string expectedFragment)
+    {
+        using var context = Create(mode);
+        var history = context.GetService<IHistoryRepository>();
+
+        var script = history.GetCreateIfNotExistsScript();
+
+        Assert.Contains(expectedFragment, script, StringComparison.Ordinal);
+        Assert.Contains("__EFMigrationsHistory", script, StringComparison.Ordinal);
+        if (mode == KingbaseCompatibilityMode.Oracle)
+        {
+            Assert.Contains("SQLCODE != -955", script, StringComparison.Ordinal);
+        }
+
+        if (mode == KingbaseCompatibilityMode.SqlServer)
+        {
+            Assert.Contains("\nEND;\n", script, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData(KingbaseCompatibilityMode.PostgreSql, "START TRANSACTION;")]
+    [InlineData(KingbaseCompatibilityMode.Oracle, "SET TRANSACTION READ WRITE;")]
+    [InlineData(KingbaseCompatibilityMode.MySql, "START TRANSACTION;")]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, "BEGIN TRANSACTION;")]
+    public void Transaction_script_statement_is_mode_specific(
+        KingbaseCompatibilityMode mode,
+        string expectedStart)
+    {
+        using var context = Create(mode);
+        var helper = context.GetService<ISqlGenerationHelper>();
+
+        Assert.Equal(expectedStart, helper.StartTransactionStatement);
+        Assert.Equal("COMMIT;", helper.CommitTransactionStatement);
+    }
+
+    [Theory]
     [InlineData(KingbaseCompatibilityMode.PostgreSql, "DO $EF$", "\"app\".\"__EFMigrationsHistory\"")]
     [InlineData(KingbaseCompatibilityMode.Oracle, "DECLARE", "\"app\".\"__EFMigrationsHistory\"")]
     [InlineData(KingbaseCompatibilityMode.MySql, "CREATE PROCEDURE", "`app`.`__EFMigrationsHistory`")]
@@ -250,6 +294,11 @@ public sealed class MigrationsSqlGenerationTests
         Assert.Contains("20240101_Test", notApplied, StringComparison.Ordinal);
         Assert.NotEqual(notApplied, alreadyApplied);
         Assert.False(string.IsNullOrWhiteSpace(end));
+        if (mode == KingbaseCompatibilityMode.Oracle)
+        {
+            Assert.Contains("EXECUTE IMMEDIATE q'[", notApplied, StringComparison.Ordinal);
+            Assert.Contains("]';", end, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

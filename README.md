@@ -48,7 +48,9 @@ all four modes). Test layers keep offline SQL/contract checks separate from live
   `dotnet run --project tests/Kingbase.EntityFrameworkCore.PackageConsumer/Kingbase.EntityFrameworkCore.PackageConsumer.csproj -c Release`.
 - `tests/Kingbase.EntityFrameworkCore.ToolingConsumer` is a standalone `dotnet ef` consumer using
   the packed package. It requires live configuration for database update/scaffold; migrations
-  add/script can be exercised offline with `KINGBASE_TOOLING_ALLOW_OFFLINE=1`.
+  add/script can be exercised offline with `KINGBASE_TOOLING_ALLOW_OFFLINE=1`. Its checked-in
+  `Initial` migration was generated in `PostgreSql` mode; generate a mode-specific migration
+  before applying migrations to another compatibility mode.
 - `tests/Kingbase.EntityFrameworkCore.LiveTests` is opt-in. Without
   `KINGBASE_RUN_LIVE_TESTS=1`, tests skip and no secrets are loaded.
 

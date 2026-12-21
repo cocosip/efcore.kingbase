@@ -72,6 +72,20 @@ internal sealed class KingbaseHistoryRepository : HistoryRepository
             }
         }
 
+        if (_mode == KingbaseCompatibilityMode.SqlServer)
+        {
+            var table = SqlGenerationHelper.DelimitIdentifier(TableName, TableSchema);
+            return "IF OBJECT_ID(N'" + table.Replace("'", "''", StringComparison.Ordinal)
+                + "', N'U') IS NULL\nBEGIN\n" + script + "\nEND;\n";
+        }
+
+        if (_mode == KingbaseCompatibilityMode.Oracle)
+        {
+            var escaped = script.Replace("'", "''", StringComparison.Ordinal);
+            return "BEGIN\n    EXECUTE IMMEDIATE '" + escaped
+                + "';\nEXCEPTION\n    WHEN OTHERS THEN\n        IF SQLCODE != -955 THEN\n            RAISE;\n        END IF;\nEND;\n/\n";
+        }
+
         return script;
     }
 
@@ -116,7 +130,7 @@ internal sealed class KingbaseHistoryRepository : HistoryRepository
         => _mode switch
         {
             KingbaseCompatibilityMode.PostgreSql => "    END IF;\nEND\n$EF$;\n",
-            KingbaseCompatibilityMode.Oracle => "    END IF;\nEND;\n/\n",
+            KingbaseCompatibilityMode.Oracle => "]';\n    END IF;\nEND;\n/\n",
             KingbaseCompatibilityMode.SqlServer => "END;\n",
             KingbaseCompatibilityMode.MySql =>
                 "    END IF;\nEND$$\nDELIMITER ;\nCALL __ef_kingbase_idempotent();\nDROP PROCEDURE __ef_kingbase_idempotent;\n",
@@ -166,7 +180,8 @@ internal sealed class KingbaseHistoryRepository : HistoryRepository
             KingbaseCompatibilityMode.Oracle =>
                 "DECLARE\n    v_count NUMBER;\nBEGIN\n"
                 + $"    SELECT COUNT(*) INTO v_count FROM {table} WHERE {migrationColumn} = {id};\n"
-                + "    IF v_count " + (exists ? "> 0" : "= 0") + " THEN\n",
+                + "    IF v_count " + (exists ? "> 0" : "= 0") + " THEN\n"
+                + "        EXECUTE IMMEDIATE q'[\n",
             KingbaseCompatibilityMode.SqlServer =>
                 "IF " + condition + "\nBEGIN\n",
             KingbaseCompatibilityMode.MySql =>

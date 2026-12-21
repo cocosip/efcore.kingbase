@@ -48,6 +48,14 @@ internal sealed class KingbaseSqlGenerationHelper : RelationalSqlGenerationHelpe
             ? DelimitIdentifier(name)
             : DelimitIdentifier(schema) + "." + DelimitIdentifier(name);
 
+    public override string StartTransactionStatement
+        => _mode switch
+        {
+            KingbaseCompatibilityMode.Oracle => "SET TRANSACTION READ WRITE" + StatementTerminator,
+            KingbaseCompatibilityMode.SqlServer => "BEGIN TRANSACTION" + StatementTerminator,
+            _ => base.StartTransactionStatement
+        };
+
     public override void DelimitIdentifier(StringBuilder builder, string name, string? schema)
     {
         if (!string.IsNullOrEmpty(schema))
