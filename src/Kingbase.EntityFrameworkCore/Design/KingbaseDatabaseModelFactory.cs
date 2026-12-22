@@ -168,14 +168,12 @@ internal sealed class KingbaseDatabaseModelFactory : IDatabaseModelFactory
     {
         using var command = connection.CreateCommand();
         command.CommandText =
-            "SELECT t.table_schema, t.table_name, "
-            + "(SELECT d.description FROM pg_catalog.pg_class c "
-            + " JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
-            + " JOIN pg_catalog.pg_description d ON d.objoid = c.oid AND d.objsubid = 0 "
-            + " WHERE n.nspname = t.table_schema AND c.relname = t.table_name LIMIT 1) AS table_comment "
-            + "FROM information_schema.tables t "
-            + "WHERE t.table_type = 'BASE TABLE' AND t.table_schema IN (" + AddSchemaParameters(command, schemas) + ") "
-            + "ORDER BY t.table_schema, t.table_name";
+            "SELECT n.nspname, c.relname, d.description "
+            + "FROM pg_catalog.pg_class c "
+            + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+            + "LEFT JOIN pg_catalog.pg_description d ON d.objoid = c.oid AND d.objsubid = 0 "
+            + "WHERE c.relkind IN ('r', 'p') AND n.nspname IN (" + AddSchemaParameters(command, schemas) + ") "
+            + "ORDER BY n.nspname, c.relname";
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
@@ -204,17 +202,17 @@ internal sealed class KingbaseDatabaseModelFactory : IDatabaseModelFactory
     {
         using var command = connection.CreateCommand();
         command.CommandText =
-            "SELECT c.table_schema, c.table_name, c.column_name, c.data_type, c.udt_name, "
-            + "c.character_maximum_length, c.numeric_precision, c.numeric_scale, c.datetime_precision, "
-            + "c.is_nullable, c.column_default, c.is_identity, c.is_generated, c.generation_expression, "
-            + "(SELECT d.description FROM pg_catalog.pg_attribute a "
-            + " JOIN pg_catalog.pg_class cl ON cl.oid = a.attrelid "
-            + " JOIN pg_catalog.pg_namespace n ON n.oid = cl.relnamespace "
-            + " JOIN pg_catalog.pg_description d ON d.objoid = cl.oid AND d.objsubid = a.attnum "
-            + " WHERE n.nspname = c.table_schema AND cl.relname = c.table_name AND a.attname = c.column_name LIMIT 1) AS column_comment "
-            + "FROM information_schema.columns c "
-            + "WHERE c.table_schema IN (" + AddSchemaParameters(command, schemas) + ") "
-            + "ORDER BY c.table_schema, c.table_name, c.ordinal_position";
+            "SELECT n.nspname, c.relname, a.attname, t.typname, a.atttypmod, a.attnotnull, "
+            + "pg_catalog.pg_get_expr(ad.adbin, ad.adrelid), a.attidentity, a.attgenerated, d.description "
+            + "FROM pg_catalog.pg_attribute a "
+            + "JOIN pg_catalog.pg_class c ON c.oid = a.attrelid "
+            + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+            + "JOIN pg_catalog.pg_type t ON t.oid = a.atttypid "
+            + "LEFT JOIN pg_catalog.pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum "
+            + "LEFT JOIN pg_catalog.pg_description d ON d.objoid = a.attrelid AND d.objsubid = a.attnum "
+            + "WHERE n.nspname IN (" + AddSchemaParameters(command, schemas) + ") "
+            + "AND c.relkind IN ('r', 'p') AND a.attnum > 0 AND NOT a.attisdropped "
+            + "ORDER BY n.nspname, c.relname, a.attnum";
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
@@ -227,17 +225,18 @@ internal sealed class KingbaseDatabaseModelFactory : IDatabaseModelFactory
             }
 
             var dataType = reader.GetString(3);
-            var udtName = reader.GetString(4);
-            var maxLength = GetNullableInt(reader, 5);
-            var precision = GetNullableInt(reader, 6);
-            var scale = GetNullableInt(reader, 7);
-            var dateTimePrecision = GetNullableInt(reader, 8);
-            var isNullable = string.Equals(GetNullableString(reader, 9), "YES", StringComparison.OrdinalIgnoreCase);
-            var defaultSql = GetNullableString(reader, 10);
-            var isIdentity = string.Equals(GetNullableString(reader, 11), "YES", StringComparison.OrdinalIgnoreCase);
-            var isGenerated = string.Equals(GetNullableString(reader, 12), "ALWAYS", StringComparison.OrdinalIgnoreCase);
-            var generationExpression = GetNullableString(reader, 13);
-            var comment = GetNullableString(reader, 14);
+            var udtName = dataType;
+            var typeModifier = Convert.ToInt32(reader.GetValue(4), CultureInfo.InvariantCulture);
+            var isNullable = !reader.GetBoolean(5);
+            var expression = GetNullableString(reader, 6);
+            var identity = GetNullableString(reader, 7);
+            var generated = GetNullableString(reader, 8);
+            var comment = GetNullableString(reader, 9);
+            var isIdentity = !string.IsNullOrEmpty(identity);
+            var isGenerated = !string.IsNullOrEmpty(generated);
+            var (maxLength, precision, scale, dateTimePrecision) = ReadTypeFacets(dataType, typeModifier);
+            var defaultSql = isGenerated ? null : expression;
+            var generationExpression = isGenerated ? expression : null;
 
             var isSerial = defaultSql is not null
                 && defaultSql.StartsWith("nextval(", StringComparison.OrdinalIgnoreCase);
@@ -276,6 +275,36 @@ internal sealed class KingbaseDatabaseModelFactory : IDatabaseModelFactory
         }
     }
 
+    private static (int? MaxLength, int? Precision, int? Scale, int? DateTimePrecision) ReadTypeFacets(
+        string typeName,
+        int typeModifier)
+    {
+        switch (typeName)
+        {
+            case "varchar":
+            case "varcharbyte":
+            case "bpchar":
+            case "charbyte":
+            case "ncharbyte":
+                return (typeModifier > 4 ? typeModifier - 4 : null, null, null, null);
+            case "numeric":
+                if (typeModifier > 4)
+                {
+                    var packed = typeModifier - 4;
+                    return (null, (packed >> 16) & 0xFFFF, packed & 0xFFFF, null);
+                }
+
+                return (null, null, null, null);
+            case "time":
+            case "timetz":
+            case "timestamp":
+            case "timestamptz":
+                return (null, null, null, typeModifier >= 0 ? typeModifier : 6);
+            default:
+                return (null, null, null, null);
+        }
+    }
+
     private static void ReadPrimaryAndUniqueConstraints(
         DbConnection connection,
         IReadOnlyList<string> schemas,
@@ -283,15 +312,14 @@ internal sealed class KingbaseDatabaseModelFactory : IDatabaseModelFactory
     {
         using var command = connection.CreateCommand();
         command.CommandText =
-            "SELECT tc.table_schema, tc.table_name, tc.constraint_name, tc.constraint_type, kcu.column_name "
-            + "FROM information_schema.table_constraints tc "
-            + "JOIN information_schema.key_column_usage kcu "
-            + " ON tc.constraint_schema = kcu.constraint_schema "
-            + " AND tc.constraint_name = kcu.constraint_name "
-            + " AND tc.table_schema = kcu.table_schema AND tc.table_name = kcu.table_name "
-            + "WHERE tc.constraint_type IN ('PRIMARY KEY', 'UNIQUE') "
-            + " AND tc.table_schema IN (" + AddSchemaParameters(command, schemas) + ") "
-            + "ORDER BY tc.table_schema, tc.table_name, tc.constraint_name, kcu.ordinal_position";
+            "SELECT n.nspname, c.relname, con.conname, con.contype::text, a.attname "
+            + "FROM pg_catalog.pg_constraint con "
+            + "JOIN pg_catalog.pg_class c ON c.oid = con.conrelid "
+            + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+            + "JOIN LATERAL unnest(con.conkey) WITH ORDINALITY AS k(attnum, ord) ON true "
+            + "JOIN pg_catalog.pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.attnum "
+            + "WHERE con.contype IN ('p', 'u') AND n.nspname IN (" + AddSchemaParameters(command, schemas) + ") "
+            + "ORDER BY n.nspname, c.relname, con.conname, k.ord";
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
@@ -311,7 +339,7 @@ internal sealed class KingbaseDatabaseModelFactory : IDatabaseModelFactory
                 continue;
             }
 
-            if (constraintType == "PRIMARY KEY")
+            if (constraintType == "p")
             {
                 table.PrimaryKey ??= new DatabasePrimaryKey { Table = table, Name = constraintName };
                 if (!table.PrimaryKey.Columns.Contains(column))
@@ -491,8 +519,8 @@ internal sealed class KingbaseDatabaseModelFactory : IDatabaseModelFactory
             "numeric" or "decimal" or "number" => "numeric",
             "float4" or "real" or "float" => "real",
             "float8" or "double precision" or "double" => "double precision",
-            "varchar" or "character varying" or "nvarchar" or "varchar2" or "nvarchar2" => "character varying",
-            "bpchar" or "char" or "character" or "nchar" => "character",
+            "varchar" or "varcharbyte" or "character varying" or "nvarchar" or "varchar2" or "nvarchar2" => "character varying",
+            "bpchar" or "char" or "charbyte" or "ncharbyte" or "character" or "nchar" => "character",
             "text" or "clob" or "tinytext" or "mediumtext" or "longtext" => "text",
             "bytea" or "blob" or "binary" or "varbinary" or "image" => "bytea",
             "uuid" or "uniqueidentifier" => "uuid",
@@ -604,7 +632,32 @@ internal sealed class KingbaseDatabaseModelFactory : IDatabaseModelFactory
 
         if (raw is "bool" or "boolean")
         {
-            return (typeof(bool), "number(1)");
+            return (typeof(bool), "boolean");
+        }
+
+        if (raw is "int2" or "smallint" or "tinyint")
+        {
+            return (typeof(short), "smallint");
+        }
+
+        if (raw is "int4" or "integer" or "int" or "mediumint")
+        {
+            return (typeof(int), "integer");
+        }
+
+        if (raw is "int8" or "bigint")
+        {
+            return (typeof(long), "bigint");
+        }
+
+        if (raw is "float4" or "real" or "float")
+        {
+            return (typeof(float), "real");
+        }
+
+        if (raw is "float8" or "double precision" or "double")
+        {
+            return (typeof(double), "double precision");
         }
 
         if (raw is "varchar2" or "varchar" or "nvarchar2" or "nvarchar" or "character varying")
@@ -614,7 +667,7 @@ internal sealed class KingbaseDatabaseModelFactory : IDatabaseModelFactory
                 : (typeof(string), "clob");
         }
 
-        if (raw is "char" or "character" or "nchar")
+        if (raw is "bpchar" or "char" or "character" or "nchar")
         {
             var size = metadata.MaxLength ?? 1;
             return (typeof(string), $"char({size.ToString(CultureInfo.InvariantCulture)})");
