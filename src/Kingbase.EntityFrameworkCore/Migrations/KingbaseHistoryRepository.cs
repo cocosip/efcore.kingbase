@@ -64,7 +64,10 @@ internal sealed class KingbaseHistoryRepository : HistoryRepository
     public override string GetCreateIfNotExistsScript()
     {
         var script = GetCreateScript();
-        if (_mode is KingbaseCompatibilityMode.PostgreSql or KingbaseCompatibilityMode.MySql)
+        if (_mode is KingbaseCompatibilityMode.PostgreSql
+            or KingbaseCompatibilityMode.Oracle
+            or KingbaseCompatibilityMode.MySql
+            or KingbaseCompatibilityMode.SqlServer)
         {
             const string prefix = "CREATE TABLE ";
             var index = script.IndexOf(prefix, StringComparison.OrdinalIgnoreCase);
@@ -72,20 +75,6 @@ internal sealed class KingbaseHistoryRepository : HistoryRepository
             {
                 return script.Insert(index + prefix.Length, "IF NOT EXISTS ");
             }
-        }
-
-        if (_mode == KingbaseCompatibilityMode.SqlServer)
-        {
-            var table = SqlGenerationHelper.DelimitIdentifier(TableName, TableSchema);
-            return "IF OBJECT_ID(N'" + table.Replace("'", "''", StringComparison.Ordinal)
-                + "', N'U') IS NULL\nBEGIN\n" + script + "\nEND;\n";
-        }
-
-        if (_mode == KingbaseCompatibilityMode.Oracle)
-        {
-            var escaped = script.Replace("'", "''", StringComparison.Ordinal);
-            return "BEGIN\n    EXECUTE IMMEDIATE '" + escaped
-                + "';\nEXCEPTION\n    WHEN OTHERS THEN\n        IF SQLCODE != -955 THEN\n            RAISE;\n        END IF;\nEND;\n/\n";
         }
 
         return script;

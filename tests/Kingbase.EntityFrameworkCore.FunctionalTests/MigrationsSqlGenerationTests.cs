@@ -387,9 +387,9 @@ public sealed class MigrationsSqlGenerationTests
 
     [Theory]
     [InlineData(KingbaseCompatibilityMode.PostgreSql, "CREATE TABLE IF NOT EXISTS \"app\".\"__EFMigrationsHistory\"")]
-    [InlineData(KingbaseCompatibilityMode.Oracle, "EXECUTE IMMEDIATE 'CREATE TABLE \"app\".\"__EFMigrationsHistory\"")]
+    [InlineData(KingbaseCompatibilityMode.Oracle, "CREATE TABLE IF NOT EXISTS \"app\".\"__EFMigrationsHistory\"")]
     [InlineData(KingbaseCompatibilityMode.MySql, "CREATE TABLE IF NOT EXISTS `app`.`__EFMigrationsHistory`")]
-    [InlineData(KingbaseCompatibilityMode.SqlServer, "IF OBJECT_ID(N'[app].[__EFMigrationsHistory]', N'U') IS NULL")]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, "CREATE TABLE IF NOT EXISTS [app].[__EFMigrationsHistory]")]
     public void History_create_if_not_exists_is_mode_specific_and_scoped(
         KingbaseCompatibilityMode mode,
         string expectedFragment)
@@ -401,15 +401,6 @@ public sealed class MigrationsSqlGenerationTests
 
         Assert.Contains(expectedFragment, script, StringComparison.Ordinal);
         Assert.Contains("__EFMigrationsHistory", script, StringComparison.Ordinal);
-        if (mode == KingbaseCompatibilityMode.Oracle)
-        {
-            Assert.Contains("SQLCODE != -955", script, StringComparison.Ordinal);
-        }
-
-        if (mode == KingbaseCompatibilityMode.SqlServer)
-        {
-            Assert.Contains("\nEND;\n", script, StringComparison.Ordinal);
-        }
     }
 
     [Theory]

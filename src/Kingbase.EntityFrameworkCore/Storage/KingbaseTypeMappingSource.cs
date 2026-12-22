@@ -193,6 +193,7 @@ internal sealed class KingbaseTypeMappingSource : RelationalTypeMappingSource
             "date" => typeof(DateOnly),
             "time without time zone" => typeof(TimeOnly),
             "timestamp without time zone" => typeof(DateTime),
+            "datetime2" => typeof(DateTime),
             "timestamp with time zone" => typeof(DateTimeOffset),
             "interval" => typeof(TimeSpan),
             _ => throw new NotSupportedException($"The store type '{storeBase}' is not supported.")
@@ -900,7 +901,9 @@ internal sealed class KingbaseTypeMappingSource : RelationalTypeMappingSource
 
     private RelationalTypeMapping CreateDateTime(KingbaseStoreType? explicitSpec, in RelationalTypeMappingInfo info)
     {
-        if (explicitSpec is { } spec && spec.Base != "timestamp without time zone")
+        if (explicitSpec is { } spec
+            && spec.Base != "timestamp without time zone"
+            && !(_mode == KingbaseCompatibilityMode.SqlServer && spec.Base == "datetime2"))
         {
             throw new NotSupportedException($"The store type '{spec.StoreType}' is not supported for DateTime in P0.");
         }
