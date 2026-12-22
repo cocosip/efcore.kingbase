@@ -1144,6 +1144,179 @@ public sealed class LiveProviderTests
         }
     }
 
+    [LiveTheory]
+    [MemberData(nameof(Modes))]
+    public async Task Value_converters_and_enum_mappings_roundtrip_and_filter(KingbaseCompatibilityMode mode)
+    {
+        var (context, _) = LiveTestSupport.CreateContext(mode);
+        await using var _ = context;
+        await context.CreateAsync();
+        try
+        {
+            var pending = NewEntity("pending", Guid.NewGuid());
+            pending.StatusNumeric = LiveStatus.Pending;
+            pending.StatusText = LiveStatus.Suspended;
+            var active = NewEntity("active", Guid.NewGuid());
+            active.StatusNumeric = LiveStatus.Active;
+            active.StatusText = LiveStatus.Pending;
+            var suspended = NewEntity("suspended", Guid.NewGuid());
+            suspended.StatusNumeric = LiveStatus.Suspended;
+            suspended.StatusText = LiveStatus.Active;
+            context.Entities.AddRange(pending, active, suspended);
+            await context.SaveChangesAsync();
+            context.ChangeTracker.Clear();
+
+            var loaded = await context.Entities.AsNoTracking().OrderBy(entity => entity.Name)
+                .Select(entity => new { entity.Name, entity.StatusNumeric, entity.StatusText }).ToListAsync();
+            Assert.Equal(new[] { "active", "pending", "suspended" }, loaded.Select(row => row.Name));
+            Assert.Equal(
+                new[] { LiveStatus.Active, LiveStatus.Pending, LiveStatus.Suspended },
+                loaded.Select(row => row.StatusNumeric));
+            Assert.Equal(
+                new[] { LiveStatus.Pending, LiveStatus.Suspended, LiveStatus.Active },
+                loaded.Select(row => row.StatusText));
+
+            Assert.Equal(
+                new[] { "suspended" },
+                await context.Entities.Where(entity => entity.StatusNumeric == LiveStatus.Suspended
+                        && entity.StatusText == LiveStatus.Active)
+                    .Select(entity => entity.Name).ToListAsync());
+            Assert.Equal(
+                new[] { "pending" },
+                await context.Entities.Where(entity => entity.StatusText == LiveStatus.Suspended)
+                    .Select(entity => entity.Name).ToListAsync());
+            Assert.Equal(
+                new[] { "active", "suspended" },
+                await context.Entities.Where(entity => entity.StatusNumeric != LiveStatus.Pending)
+                    .OrderBy(entity => entity.Name).Select(entity => entity.Name).ToListAsync());
+
+            var updated = await context.Entities.SingleAsync(entity => entity.Name == "active");
+            updated.StatusNumeric = LiveStatus.Suspended;
+            updated.StatusText = LiveStatus.Suspended;
+            await context.SaveChangesAsync();
+            context.ChangeTracker.Clear();
+
+            var reloaded = await context.Entities.AsNoTracking().SingleAsync(entity => entity.Name == "active");
+            Assert.Equal(LiveStatus.Suspended, reloaded.StatusNumeric);
+            Assert.Equal(LiveStatus.Suspended, reloaded.StatusText);
+            Assert.Equal(
+                new[] { "active", "pending" },
+                await context.Entities.Where(entity => entity.StatusText == LiveStatus.Suspended)
+                    .OrderBy(entity => entity.Name).Select(entity => entity.Name).ToListAsync());
+        }
+        finally
+        {
+            await context.CleanupAsync();
+        }
+    }
+
+    [LiveTheory]
+    [MemberData(nameof(Modes))]
+    public async Task Query_string_unicode_empty_whitespace_and_wildcard_boundaries(KingbaseCompatibilityMode mode)
+    {
+        var (context, _) = LiveTestSupport.CreateContext(mode);
+        await using var _ = context;
+        await context.CreateAsync();
+        try
+        {
+            var special = "100%_quote\\slash";
+            var includeEmpty = mode != KingbaseCompatibilityMode.Oracle;
+            var names = includeEmpty
+                ? new[] { "", "   ", "中文", special }
+                : new[] { "   ", "中文", special };
+            var offset = includeEmpty ? 1 : 0;
+            for (var index = 0; index < names.Length; index++)
+            {
+                context.Entities.Add(NewEntity(names[index], Guid.NewGuid()));
+            }
+            await context.SaveChangesAsync();
+            context.ChangeTracker.Clear();
+
+            var rows = await context.Entities.AsNoTracking().OrderBy(entity => entity.Id)
+                .Select(entity => new
+                {
+                    entity.Name,
+                    Length = entity.Name.Length,
+                    Upper = entity.Name.ToUpper(),
+                    Lower = entity.Name.ToLower(),
+                    Trimmed = entity.Name.Trim(),
+                    TrimStart = entity.Name.TrimStart(),
+                    TrimEnd = entity.Name.TrimEnd()
+                })
+                .ToListAsync();
+            Assert.Equal(names.Length, rows.Count);
+            if (includeEmpty)
+            {
+                Assert.Equal("", rows[0].Name);
+                Assert.Equal(0, rows[0].Length);
+                Assert.Equal("", rows[0].Upper);
+                Assert.Equal("", rows[0].Trimmed);
+            }
+
+            Assert.Equal("   ", rows[offset].Name);
+            Assert.Equal(3, rows[offset].Length);
+            Assert.Equal("   ", rows[offset].Upper);
+            var expectedTrim = mode == KingbaseCompatibilityMode.Oracle ? null : "";
+            Assert.Equal(expectedTrim, rows[offset].Trimmed);
+            Assert.Equal(expectedTrim, rows[offset].TrimStart);
+            Assert.Equal(expectedTrim, rows[offset].TrimEnd);
+            Assert.Equal("中文", rows[offset + 1].Name);
+            Assert.Equal(2, rows[offset + 1].Length);
+            Assert.Equal("中文", rows[offset + 1].Upper);
+            Assert.Equal("中文", rows[offset + 1].Lower);
+            Assert.Equal("中文", rows[offset + 1].Trimmed);
+            Assert.Equal(special, rows[offset + 2].Name);
+            Assert.Equal(special.Length, rows[offset + 2].Length);
+            Assert.Equal(special, rows[offset + 2].Trimmed);
+
+            if (includeEmpty && mode != KingbaseCompatibilityMode.SqlServer)
+            {
+                Assert.Equal(
+                    new[] { "" },
+                    await context.Entities.Where(entity => entity.Name == "")
+                        .Select(entity => entity.Name).ToListAsync());
+            }
+
+            Assert.Equal(
+                includeEmpty ? new[] { "" } : Array.Empty<string>(),
+                await context.Entities.Where(entity => string.IsNullOrEmpty(entity.Name))
+                    .Select(entity => entity.Name).ToListAsync());
+            Assert.Equal(
+                new[] { special },
+                await context.Entities.Where(entity => entity.Name.Contains("%")).Select(entity => entity.Name).ToListAsync());
+            Assert.Equal(
+                new[] { special },
+                await context.Entities.Where(entity => entity.Name.Contains("_")).Select(entity => entity.Name).ToListAsync());
+            if (mode != KingbaseCompatibilityMode.MySql)
+            {
+                Assert.Equal(
+                    new[] { special },
+                    await context.Entities.Where(entity => entity.Name.Contains("\\"))
+                        .Select(entity => entity.Name).ToListAsync());
+            }
+            Assert.Equal(
+                new[] { special },
+                await context.Entities.Where(entity => entity.Name.StartsWith("100%"))
+                    .Select(entity => entity.Name).ToListAsync());
+            Assert.Equal(
+                new[] { special },
+                await context.Entities.Where(entity => entity.Name.EndsWith("slash"))
+                    .Select(entity => entity.Name).ToListAsync());
+            Assert.Equal(
+                new[] { "中文" },
+                await context.Entities.Where(entity => entity.Name.Contains("中"))
+                    .Select(entity => entity.Name).ToListAsync());
+            Assert.Equal(
+                new[] { "100pct_quote\\slash" },
+                await context.Entities.Where(entity => entity.Name == special)
+                    .Select(entity => entity.Name.Replace("%", "pct")).ToListAsync());
+        }
+        finally
+        {
+            await context.CleanupAsync();
+        }
+    }
+
     private static LiveEntity NewEntity(string name, Guid uid)
         => new()
         {

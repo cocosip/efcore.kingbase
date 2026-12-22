@@ -34,6 +34,15 @@ public sealed class LiveEntity
     public uint? UIntValue { get; set; }
     public float? FloatValue { get; set; }
     public double? DoubleValue { get; set; }
+    public LiveStatus StatusNumeric { get; set; }
+    public LiveStatus StatusText { get; set; }
+}
+
+public enum LiveStatus
+{
+    Pending,
+    Active,
+    Suspended
 }
 
 public sealed class LiveContext : DbContext
@@ -84,6 +93,8 @@ public sealed class LiveContext : DbContext
             entity.Property(value => value.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
             entity.Property(value => value.Uid).ValueGeneratedNever();
             entity.Property(value => value.Version).ValueGeneratedNever().IsConcurrencyToken();
+            entity.Property(value => value.StatusNumeric).HasConversion<int>();
+            entity.Property(value => value.StatusText).HasConversion<string>().HasMaxLength(16);
             if (_applyFilter)
             {
                 entity.HasQueryFilter(value => value.Name != "hidden");
