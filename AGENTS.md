@@ -214,9 +214,9 @@ the modes being shared.
 
 ## 7. Engineering conventions
 
-- Build with an installed .NET 10 SDK (supports `.slnx`); `global.json` intentionally does not pin
-  a .NET 10 SDK version and uses `rollForward: latestMajor`. Test on the branch's target
-  runtime (`net10.0`, `net9.0`, `net8.0`). Do not require an older SDK to build.
+- Build with an installed .NET 10 SDK (supports `.slnx`); no SDK version is pinned in
+  `global.json` (the file may be absent). Test on the branch's target runtime (`net10.0`,
+  `net9.0`, `net8.0`). Do not require an older SDK to build.
 - Central Package Management is mandatory. Use bounded dependency ranges above and pin a single
   tested EF patch set per branch.
 - `Nullable=enable`, `ImplicitUsings=disable`, `TreatWarningsAsErrors=true`,
@@ -245,7 +245,7 @@ the modes being shared.
 
 ```text
 .github/workflows/ci-cd.yml
-Directory.Build.props / Directory.Packages.props / global.json
+Directory.Build.props / Directory.Packages.props
 Kingbase.EntityFrameworkCore.slnx
 README.md
 docs/{design.md,feature-matrix.md,development-progress.md}

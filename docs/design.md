@@ -238,7 +238,6 @@ driver's `Auto`-capable enum in EF configuration:
 .github/workflows/ci-cd.yml
 Directory.Build.props
 Directory.Packages.props
-global.json
 Kingbase.EntityFrameworkCore.slnx
 README.md
 docs/
@@ -340,7 +339,7 @@ one converts to the other.
   EF Core 8 branch: `net8.0`, `12.0`. All set `Nullable=enable`, `ImplicitUsings=disable`,
   `TreatWarningsAsErrors=true`, `Deterministic=true` and a branch-local `Version`.
 - The build SDK is independent of the target TFM. All branches use the `.slnx` solution format;
-  `global.json` does not pin a .NET 10 version and uses `rollForward: latestMajor`. Any installed
+  no `.NET 10` version is pinned in `global.json` (the file may be absent). Any installed
   .NET 10 SDK can build; the newer SDK can target
   `net8.0`, `net9.0` and `net10.0`, while `.NET 8` SDK tooling cannot read `.slnx`. EF 8 and
   EF 9 branches keep their matching TFM, EF package range and test runtime (`net8.0`/`net9.0`);
@@ -882,7 +881,7 @@ patch/minor within that major. Package assets contain only the branch's matching
 provider package has a `netstandard` or multi-EF asset.
 
 The build SDK is not part of the package contract: all branches build with an installed .NET 10
-SDK (`.slnx` support; `global.json` does not pin a version), while tests execute on the branch's target runtime (`net8.0` for EF 8,
+SDK (`.slnx` support; no `global.json` version pin), while tests execute on the branch's target runtime (`net8.0` for EF 8,
 `net9.0` for EF 9, `net10.0` for EF 10). Installing only the oldest SDK on an older branch is
 not a supported build setup.
 
@@ -1029,7 +1028,7 @@ PostgreSQL behavior.
 ### 10.4 CI/CD verification
 
 - On `efcore/**` pushes and pull requests, run a Windows + Ubuntu matrix with the .NET 8/9/10
-  toolchains installed and an installed .NET 10 build SDK (not pinned by `global.json`): restore, build the default
+  toolchains installed and an installed .NET 10 build SDK (no `global.json` version pin): restore, build the default
   solution in Release with warnings as errors, run default offline tests on the branch target
   runtime, pack a validation version, inspect package contents/dependency ranges and run
   package-format checks.
