@@ -125,9 +125,11 @@ branch-owned progress tracker.
 
 ### 2.2 Findings about `KingbaseConnector`
 
-The inspected driver is the local `cocosip/kbconnector-dotnet` checkout at `v0.2.0` (commit
-`582ea1e`), matching the package published on NuGet at the baseline date (NuGet reports only
-`0.2.0`).
+The inspected driver is the local `cocosip/kbconnector-dotnet` checkout at `v0.2.1` (commit
+`50384c3`), referenced directly as `KingbaseConnector` `0.2.1`. Version `0.2.1` accepts
+unambiguous MySQL-mode quoted backslashes in its parameter planner (E267); the provider emits
+MySQL string literals in `E'...'` form so backslash content does not depend on the session's
+`NO_BACKSLASH_ESCAPES` setting.
 
 - Package: `KingbaseConnector`, preview status. Core assets target `netstandard2.0`,
   `netstandard2.1`, `net8.0`, `net9.0` and `net10.0`. An optional
@@ -221,7 +223,7 @@ driver's `Auto`-capable enum in EF configuration:
 | --- | --- | --- |
 | D1 | Branch per EF Core major; no cross-version runtime package | Proposed |
 | D2 | Provider-owned explicit mode enum; `Auto` is never accepted by EF configuration; all four concrete modes (`PostgreSql`, `Oracle`, `MySql`, `SqlServer`) are exposed and delivered together in P0 | Selected (user scope amendment) |
-| D3 | Consume `KingbaseConnector` through public APIs only; bounded dependency range `[0.2.0,0.3.0)` | Proposed |
+| D3 | Consume `KingbaseConnector` through public APIs only; direct exact dependency `0.2.1` | Proposed |
 | D4 | First stable line is EF Core 10; EF 9 and EF 8 are ported and accepted on their own branches | Proposed |
 | D5 | P0 targets all four compatibility modes together in one provider tree/package; each mode has its own SQL/type/DDL profile and live evidence and never falls back to PostgreSQL behavior | Selected (user scope amendment) |
 | D6 | One modification command per batch in P0; reject `MaxBatchSize > 1` | Proposed |
@@ -349,7 +351,7 @@ one converts to the other.
   - EF 8: `Microsoft.EntityFrameworkCore` and `.Relational` `[8.0.0,9.0.0)`, TFM `net8.0`.
   - EF 9: `[9.0.0,10.0.0)`, TFM `net9.0`.
   - EF 10: `[10.0.0,11.0.0)`, TFM `net10.0`.
-  - All lines: `KingbaseConnector` `[0.2.0,0.3.0)`.
+  - All lines: `KingbaseConnector` `0.2.1` (direct exact reference, no version range).
 - `Microsoft.EntityFrameworkCore.Design` is a compile-time/design-time dependency with
   `PrivateAssets=all`; it must not become a runtime dependency of the package. Consumers that
   run `dotnet ef` add the matching Design package themselves, as the package guide states.
@@ -610,6 +612,10 @@ Additional rules:
   quotes, backslashes, newlines and non-ASCII text. Generated literals must not depend on a
   mutable session setting; the required server/session assumption is verified on live
   conformance tests or the unsupported setting is rejected.
+- PostgreSQL and MySQL modes generate string literals in `E'...'` escape-string form (single
+  quotes doubled, backslashes doubled), so literal backslashes are independent of
+  `standard_conforming_strings` / `NO_BACKSLASH_ESCAPES`; other modes quote plain standard
+  literals with doubled quotes. Verified live with `KingbaseConnector` `0.2.1` (EV-080).
 - Parameter and type mapping for NULL sets the driver type/`DataTypeName` where `DbType` alone
   cannot identify the store type. Untyped null parameters are not sent.
 - Sensitive values are not added to provider logs, exception messages or cache keys. EF's own
@@ -872,9 +878,9 @@ runtime callbacks are not yet wired before implementing them.
 
 | EF major | Branch | TFM | `LangVersion` | EF dependency range | Provider dependency | First version |
 | --- | --- | --- | --- | --- | --- | --- |
-| 8 | `efcore/8.0` | `net8.0` | `12.0` | `[8.0.0,9.0.0)` | `KingbaseConnector [0.2.0,0.3.0)` | `8.0.0` |
-| 9 | `efcore/9.0` | `net9.0` | `13.0` | `[9.0.0,10.0.0)` | `KingbaseConnector [0.2.0,0.3.0)` | `9.0.0` |
-| 10 | `efcore/10.0` | `net10.0` | `latest` | `[10.0.0,11.0.0)` | `KingbaseConnector [0.2.0,0.3.0)` | `10.0.0` |
+| 8 | `efcore/8.0` | `net8.0` | `12.0` | `[8.0.0,9.0.0)` | `KingbaseConnector 0.2.1` | `8.0.0` |
+| 9 | `efcore/9.0` | `net9.0` | `13.0` | `[9.0.0,10.0.0)` | `KingbaseConnector 0.2.1` | `9.0.0` |
+| 10 | `efcore/10.0` | `net10.0` | `latest` | `[10.0.0,11.0.0)` | `KingbaseConnector 0.2.1` | `10.0.0` |
 
 The first package version matches the EF major and starts at `.0.0`; fixes advance the provider
 patch/minor within that major. Package assets contain only the branch's matching TFM. No
@@ -1008,9 +1014,9 @@ PostgreSQL behavior.
   savepoints and isolation; schema guard, EnsureCreated/CreateTables/CreateScript;
   migrations up/down/idempotent application and lock behavior; scaffold model/CLI; and the
   chosen package/tooling consumer smoke tests.
-- The driver must have a compatible version range (`[0.2.0,0.3.0)` for P0). If a driver defect
-  blocks a test, record it with the failing public API and server evidence; do not work around
-  it through private driver APIs or a different driver.
+- The driver must be the tested `KingbaseConnector` `0.2.1` package (direct exact reference, not
+  a range). If a driver defect blocks a test, record it with the failing public API and server
+  evidence; do not work around it through private driver APIs or a different driver.
 
 ### 10.3 Package and tooling consumers
 
@@ -1070,7 +1076,7 @@ unscheduled.
 | Risk | Impact | Mitigation / trigger |
 | --- | --- | --- |
 | Kingbase server SQL/semantics differ from assumptions | Wrong SQL, DDL or results | Treat baseline mappings/functions as unverified until declared-profile live tests; fail clearly and update design/matrix when evidence differs; no reuse of PG assumptions in other modes |
-| `KingbaseConnector` is preview and may change | Public API/behavior drift | Bounded `[0.2.0,0.3.0)` dependency, package-consumer restore test, driver issue/API gap recorded as proposal; do not access internals |
+| `KingbaseConnector` is preview and may change | Public API/behavior drift | Direct exact `0.2.1` dependency, package-consumer restore test, driver issue/API gap recorded as proposal; do not access internals |
 | EF internal APIs vary by major/patch | Porting breakage or missing features | Independent branches, branch-owned tests, pin tested patch set, revalidate differences against official APIs, justified suppressions only |
 | Concurrent migration/lock support | Corruption/duplicate DDL | EF 9/10 server-session lock with failure-not-unlocked test; EF 8 serialized runner documented and enforced as a limitation |
 | Live environment or package ownership unavailable | Acceptance/publication cannot be evidenced | Track as open prerequisites; no pass claim or publish without environment/authorization; use offline work meanwhile |
@@ -1112,7 +1118,7 @@ Driver:
 - [Driver design, including EF Core boundaries](https://github.com/cocosip/kbconnector-dotnet/blob/master/docs/kbconnector-design.md)
 - [Driver feature guide](https://github.com/cocosip/kbconnector-dotnet/blob/master/docs/feature-guide.md)
 - [Driver development progress and evidence boundaries](https://github.com/cocosip/kbconnector-dotnet/blob/master/docs/kbconnector-development-progress.md)
-- NuGet package index checked at baseline: `https://api.nuget.org/v3-flatcontainer/kingbaseconnector/index.json` reports `0.2.0`.
+- NuGet package index: `https://api.nuget.org/v3-flatcontainer/kingbaseconnector/index.json` reports `0.2.0` and `0.2.1`.
 
 EF Core official guidance:
 

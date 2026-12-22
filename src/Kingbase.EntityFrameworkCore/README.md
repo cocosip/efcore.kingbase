@@ -43,11 +43,11 @@ emitted verbatim and is not parsed for schema scope.
   explicit profiles for booleans/integers, exact decimals, floating values, text, binary, Guid
   and temporal CLR types. Oracle mode uses its own `NUMBER`, `VARCHAR2`/`CLOB`, `BLOB` and
   `CHAR(36)` Guid profile.
-- Relational CRUD/query pipeline; SQL Server mode emits `OUTPUT INSERTED`/`OUTPUT 1`,
-  PostgreSQL emits `RETURNING`, and Oracle/MySQL emit `RETURNING` only for INSERT readback
-  columns (updates/deletes without read columns use affected-row concurrency checks), explicit concurrency
-  tokens, local transactions/savepoints and set-based `ExecuteUpdate`/`ExecuteDelete` through
-  EF's standard services.
+- Relational CRUD/query pipeline: generated-value readback and affected-row concurrency checks
+  use `RETURNING` in all four compatibility modes (tracked entity updates/deletes emit
+  `RETURNING 1`; non-tracked migration data operations stay plain so idempotent DO blocks
+  execute), explicit concurrency tokens including nullable values, local transactions and
+  savepoints, and set-based `ExecuteUpdate`/`ExecuteDelete` through EF's standard services.
 - `EnsureCreated`/`CreateTables`/`GenerateCreateScript`, schema-guarded DDL generation, a
   migrations history repository, EF 9/10 migration lock and a bounded migrations SQL generator.
 - Provider configuration code generation, design-time services and catalog-based reverse

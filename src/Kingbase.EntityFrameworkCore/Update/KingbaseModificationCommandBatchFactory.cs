@@ -9,6 +9,5 @@ internal sealed class KingbaseModificationCommandBatchFactory : IModificationCom
     public KingbaseModificationCommandBatchFactory(ModificationCommandBatchFactoryDependencies dependencies)
         => _dependencies = dependencies;
 
-    public ModificationCommandBatch Create() => new SingularModificationCommandBatch(_dependencies);
+    public ModificationCommandBatch Create() => new KingbaseModificationCommandBatch(_dependencies);
 }
-

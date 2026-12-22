@@ -897,7 +897,9 @@ internal sealed class KingbaseTypeMappingSource : RelationalTypeMappingSource
         KingbaseStoreType.ValidateTemporalPrecision(precision, nameof(info));
         var store = new KingbaseStoreType(
             "time without time zone",
-            precision is null ? "time without time zone" : $"time({precision}) without time zone",
+            precision is null && _mode == KingbaseCompatibilityMode.MySql
+                ? "time(6) without time zone"
+                : precision is null ? "time without time zone" : $"time({precision}) without time zone",
             Precision: precision);
         return CreateMapping(typeof(TimeOnly), store, DbType.Time, precision: precision);
     }
@@ -927,7 +929,9 @@ internal sealed class KingbaseTypeMappingSource : RelationalTypeMappingSource
             "timestamp without time zone",
             _mode == KingbaseCompatibilityMode.SqlServer
                 ? precision is null ? "datetime2" : $"datetime2({precision})"
-                : precision is null ? "timestamp without time zone" : $"timestamp({precision}) without time zone",
+                : precision is null && _mode == KingbaseCompatibilityMode.MySql
+                    ? "timestamp(6) without time zone"
+                    : precision is null ? "timestamp without time zone" : $"timestamp({precision}) without time zone",
             Precision: precision);
         return CreateMapping(typeof(DateTime), store, DbType.DateTime2, precision: precision);
     }
@@ -963,7 +967,7 @@ internal sealed class KingbaseTypeMappingSource : RelationalTypeMappingSource
 
             var mysqlStore = new KingbaseStoreType(
                 "timestamp without time zone",
-                precision is null ? "timestamp without time zone" : $"timestamp({precision}) without time zone",
+                precision is null ? "timestamp(6) without time zone" : $"timestamp({precision}) without time zone",
                 Precision: precision);
             var mysqlMapping = CreateMapping(typeof(DateTime), mysqlStore, DbType.DateTime2, precision: precision);
             return (RelationalTypeMapping)mysqlMapping.WithComposedConverter(

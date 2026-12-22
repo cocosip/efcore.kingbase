@@ -679,4 +679,157 @@ public sealed class MigrationsSqlGenerationTests
 
         Assert.Contains("SET DEFAULT", exception.Message, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(KingbaseCompatibilityMode.PostgreSql, "\"app\".\"Item\"", "\"app\".\"Child\"")]
+    [InlineData(KingbaseCompatibilityMode.Oracle, "\"app\".\"Item\"", "\"app\".\"Child\"")]
+    [InlineData(KingbaseCompatibilityMode.MySql, "`app`.`Item`", "`app`.`Child`")]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, "[app].[Item]", "[app].[Child]")]
+    public void P0_migration_operations_emit_scoped_sql_and_down_counterparts(
+        KingbaseCompatibilityMode mode,
+        string expectedTable,
+        string expectedChildTable)
+    {
+        using var context = Create(mode);
+        var intType = mode == KingbaseCompatibilityMode.Oracle ? "number(10,0)" : "integer";
+        var longType = mode == KingbaseCompatibilityMode.Oracle ? "number(19,0)" : "bigint";
+        var textType = mode == KingbaseCompatibilityMode.Oracle ? "varchar2(50)" : "character varying(50)";
+        var operations = new (MigrationOperation Operation, string ExpectedTable, string Fragment)[]
+        {
+            (new CreateTableOperation
+            {
+                Name = "CreateMe",
+                Columns =
+                {
+                    new AddColumnOperation
+                    {
+                        Name = "Id",
+                        ClrType = typeof(int),
+                        ColumnType = intType,
+                        IsNullable = false
+                    }
+                }
+            }, expectedTable.Replace("Item", "CreateMe", StringComparison.Ordinal), "CREATE TABLE"),
+            (new DropTableOperation { Name = "Item" }, expectedTable, "DROP TABLE"),
+            (new RenameTableOperation { Name = "Old", NewName = "New" },
+                expectedTable.Replace("Item", "Old", StringComparison.Ordinal), "RENAME"),
+            (new AddColumnOperation
+            {
+                Table = "Item",
+                Name = "Added",
+                ClrType = typeof(string),
+                ColumnType = textType,
+                IsNullable = true
+            }, expectedTable, "ADD"),
+            (new DropColumnOperation { Table = "Item", Name = "Added" }, expectedTable, "DROP COLUMN"),
+            (new RenameColumnOperation
+            {
+                Table = "Item",
+                Name = "OldName",
+                NewName = "NewName"
+            }, expectedTable, "RENAME COLUMN"),
+            (new AlterColumnOperation
+            {
+                Table = "Item",
+                Name = "Amount",
+                ClrType = typeof(long),
+                ColumnType = longType,
+                IsNullable = false,
+                OldColumn = new AddColumnOperation
+                {
+                    Name = "Amount",
+                    ClrType = typeof(int),
+                    ColumnType = intType,
+                    IsNullable = true
+                }
+            }, expectedTable, "ALTER TABLE"),
+            (new AddPrimaryKeyOperation
+            {
+                Table = "Item",
+                Name = "PK_Item_Extra",
+                Columns = ["Id"]
+            }, expectedTable, "PRIMARY KEY"),
+            (new DropPrimaryKeyOperation { Table = "Item", Name = "PK_Item" }, expectedTable, "DROP CONSTRAINT"),
+            (new AddForeignKeyOperation
+            {
+                Table = "Child",
+                Name = "FK_Child_Item",
+                Columns = ["ItemId"],
+                PrincipalTable = "Item",
+                PrincipalColumns = ["Id"],
+                OnDelete = ReferentialAction.Cascade
+            }, expectedChildTable, "FOREIGN KEY"),
+            (new DropForeignKeyOperation
+            {
+                Table = "Child",
+                Name = "FK_Child_Item"
+            }, expectedChildTable, "DROP CONSTRAINT"),
+            (new AddUniqueConstraintOperation
+            {
+                Table = "Item",
+                Name = "UQ_Item_Name",
+                Columns = ["Name"]
+            }, expectedTable, "UNIQUE"),
+            (new DropUniqueConstraintOperation { Table = "Item", Name = "UQ_Item_Name" }, expectedTable, "DROP CONSTRAINT"),
+            (new AddCheckConstraintOperation
+            {
+                Table = "Item",
+                Name = "CK_Item_Id",
+                Sql = "Id > 0"
+            }, expectedTable, "CHECK"),
+            (new DropCheckConstraintOperation { Table = "Item", Name = "CK_Item_Id" }, expectedTable, "DROP CONSTRAINT"),
+            (new CreateIndexOperation
+            {
+                Table = "Item",
+                Name = "IX_Item_Name",
+                Columns = ["Name"]
+            }, expectedTable, "CREATE INDEX"),
+            (new DropIndexOperation { Table = "Item", Name = "IX_Item_Name" },
+                expectedTable.Replace("Item", "IX_Item_Name", StringComparison.Ordinal), "DROP INDEX"),
+            (new RenameIndexOperation
+            {
+                Table = "Item",
+                Name = "IX_Item_Name",
+                NewName = "IX_Item_Name2"
+            }, expectedTable.Replace("Item", "IX_Item_Name", StringComparison.Ordinal), "ALTER INDEX"),
+            (new InsertDataOperation
+            {
+                Table = "Entities",
+                Columns = ["Id", "Name", "Active"],
+                Values = new object?[,] { { 1, "one", true } }
+            }, expectedTable.Replace("Item", "Entities", StringComparison.Ordinal), "INSERT"),
+            (new UpdateDataOperation
+            {
+                Table = "Entities",
+                KeyColumns = ["Id"],
+                KeyValues = new object?[,] { { 1 } },
+                Columns = ["Name"],
+                Values = new object?[,] { { "two" } }
+            }, expectedTable.Replace("Item", "Entities", StringComparison.Ordinal), "UPDATE"),
+            (new DeleteDataOperation
+            {
+                Table = "Entities",
+                KeyColumns = ["Id"],
+                KeyValues = new object?[,] { { 1 } }
+            }, expectedTable.Replace("Item", "Entities", StringComparison.Ordinal), "DELETE")
+        };
+
+        foreach (var (operation, expectedOperationTable, fragment) in operations)
+        {
+            var sql = Generate(context, operation);
+            Assert.False(string.IsNullOrWhiteSpace(sql));
+            Assert.Contains(fragment, sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains(expectedOperationTable, sql, StringComparison.Ordinal);
+            foreach (var forbidden in new[]
+            {
+                "CREATE DATABASE", "DROP DATABASE", "CREATE SCHEMA", "DROP SCHEMA", "CREATE USER", "DROP USER"
+            })
+            {
+                Assert.DoesNotContain(forbidden, sql, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        var rawSql = Generate(context, new SqlOperation { Sql = "SELECT 1 /*verbatim*/" });
+        Assert.Contains("SELECT 1 /*verbatim*/", rawSql, StringComparison.Ordinal);
+    }
 }

@@ -45,8 +45,7 @@ internal static class KingbaseServiceCollectionExtensions
             .TryAdd<IRelationalConnection, KingbaseRelationalConnection>()
             .TryAdd<IUpdateSqlGenerator>(
                 provider => new KingbaseUpdateSqlGenerator(
-                    provider.GetRequiredService<UpdateSqlGeneratorDependencies>(),
-                    mode))
+                    provider.GetRequiredService<UpdateSqlGeneratorDependencies>()))
             .TryAdd<IModificationCommandBatchFactory, KingbaseModificationCommandBatchFactory>()
             .TryAdd<IRelationalDatabaseCreator>(
                 provider => new KingbaseDatabaseCreator(

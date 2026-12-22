@@ -191,6 +191,7 @@ public sealed class LiveProviderTests
         var options = new DbContextOptionsBuilder<LiveContext>()
             .UseKingbase(settings.ConnectionString, mode)
             .EnableKingbaseSchemaManagement(missingSchema)
+            .IgnoreManyServiceProvidersWarning()
             .Options;
         await using var context = new LiveContext(options, tableName, missingSchema, mode);
 
@@ -1287,13 +1288,10 @@ public sealed class LiveProviderTests
             Assert.Equal(
                 new[] { special },
                 await context.Entities.Where(entity => entity.Name.Contains("_")).Select(entity => entity.Name).ToListAsync());
-            if (mode != KingbaseCompatibilityMode.MySql)
-            {
-                Assert.Equal(
-                    new[] { special },
-                    await context.Entities.Where(entity => entity.Name.Contains("\\"))
-                        .Select(entity => entity.Name).ToListAsync());
-            }
+            Assert.Equal(
+                new[] { special },
+                await context.Entities.Where(entity => entity.Name.Contains("\\"))
+                    .Select(entity => entity.Name).ToListAsync());
             Assert.Equal(
                 new[] { special },
                 await context.Entities.Where(entity => entity.Name.StartsWith("100%"))

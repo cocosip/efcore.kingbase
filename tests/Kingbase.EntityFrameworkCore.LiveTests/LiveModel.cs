@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using KingbaseConnector;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 
@@ -211,6 +212,7 @@ public static class LiveTestSupport
             .UseKingbase(settings.ConnectionString, mode)
             .EnableKingbaseSchemaManagement(settings.Schema)
             .ReplaceService<IModelCacheKeyFactory, LiveModelCacheKeyFactory>()
+            .IgnoreManyServiceProvidersWarning()
             .Options;
         if (Environment.GetEnvironmentVariable("KINGBASE_LIVE_SQL_LOG") is { Length: > 0 } logPath)
         {
@@ -221,6 +223,16 @@ public static class LiveTestSupport
 
         return new LiveContext(options, tableName, settings.Schema, mode, applyFilter);
     }
+}
+
+internal static class LiveOptionsExtensions
+{
+    // Live tests intentionally create isolated interceptors/loggers/fixtures per scenario;
+    // this EF test-harness warning is unrelated to provider behavior under test.
+    public static DbContextOptionsBuilder<TContext> IgnoreManyServiceProvidersWarning<TContext>(
+        this DbContextOptionsBuilder<TContext> builder)
+        where TContext : DbContext
+        => builder.ConfigureWarnings(warnings => warnings.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning));
 }
 
 public sealed record LiveSettings(string ConnectionString, string Schema);

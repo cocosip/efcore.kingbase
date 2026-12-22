@@ -6,7 +6,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageVersion Include="KingbaseConnector" Version="[0.2.0,0.3.0)" />
+    <PackageVersion Include="KingbaseConnector" Version="0.2.1" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="$(EfCoreVersionRange)" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="$(EfCoreVersionRange)" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="$(EfCoreVersionRange)" />

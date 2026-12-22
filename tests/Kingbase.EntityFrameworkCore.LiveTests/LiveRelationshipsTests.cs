@@ -160,6 +160,7 @@ public sealed class LiveRelationshipsTests
             .UseKingbase(settings.ConnectionString, mode)
             .EnableKingbaseSchemaManagement(settings.Schema)
             .ReplaceService<IModelCacheKeyFactory, LiveRelationsModelCacheKeyFactory>()
+            .IgnoreManyServiceProvidersWarning()
             .Options;
         await using var context = new LiveRelationsContext(
             options, "RA_" + suffix, "RB_" + suffix, "RC_" + suffix, settings.Schema, mode);
@@ -304,6 +305,7 @@ public sealed class LiveRelationshipsTests
             .UseKingbase(settings.ConnectionString, mode)
             .EnableKingbaseSchemaManagement(settings.Schema)
             .ReplaceService<IModelCacheKeyFactory, LiveRelationsModelCacheKeyFactory>()
+            .IgnoreManyServiceProvidersWarning()
             .Options;
         return new LiveRelationsContext(
             options, "RA_" + suffix, "RB_" + suffix, "RC_" + suffix, settings.Schema, mode);

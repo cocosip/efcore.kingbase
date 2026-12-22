@@ -16,7 +16,7 @@ from verify_package import (  # noqa: E402
 
 def nuspec(version: str = EXPECTED_VERSION, extra: str = "", dependency: str | None = None) -> str:
     dependencies = dependency if dependency is not None else """
-        <dependency id="KingbaseConnector" version="[0.2.0,0.3.0)" />
+        <dependency id="KingbaseConnector" version="0.2.1" />
         <dependency id="Microsoft.EntityFrameworkCore" version="[10.0.0,11.0.0)" />
         <dependency id="Microsoft.EntityFrameworkCore.Relational" version="[10.0.0,11.0.0)" />"""
     return f"""<?xml version="1.0" encoding="utf-8"?>
@@ -74,7 +74,7 @@ class VerifyPackageTests(unittest.TestCase):
     def test_rejects_design_dependency(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             bad_dependency = """
-        <dependency id="KingbaseConnector" version="[0.2.0,0.3.0)" />
+        <dependency id="KingbaseConnector" version="0.2.1" />
         <dependency id="Microsoft.EntityFrameworkCore" version="[10.0.0,11.0.0)" />
         <dependency id="Microsoft.EntityFrameworkCore.Relational" version="[10.0.0,11.0.0)" />
         <dependency id="Microsoft.EntityFrameworkCore.Design" version="[10.0.0,11.0.0)" />"""

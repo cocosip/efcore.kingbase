@@ -1,3 +1,6 @@
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
+
 namespace Kingbase.EntityFrameworkCore.FunctionalTests;
 
 public sealed class QueryEntity
@@ -47,6 +50,34 @@ public sealed class QueryGenerationTests
             .UseKingbase(ConnectionString, mode)
             .Options);
 
+    [Theory]
+    [InlineData(KingbaseCompatibilityMode.PostgreSql, "\"Mixed Name\"", "\"a\"\"b\"", "\"select\"", "\"名称\"")]
+    [InlineData(KingbaseCompatibilityMode.Oracle, "\"Mixed Name\"", "\"a\"\"b\"", "\"select\"", "\"名称\"")]
+    [InlineData(KingbaseCompatibilityMode.MySql, "`Mixed Name`", "`a``b`", "`select`", "`名称`")]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, "[Mixed Name]", "[a]]b]", "[select]", "[名称]")]
+    public void Identifier_quoting_escapes_delimiters_and_preserves_spaces_reserved_words_and_unicode(
+        KingbaseCompatibilityMode mode,
+        string expectedMixed,
+        string expectedEmbedded,
+        string expectedReserved,
+        string expectedUnicode)
+    {
+        using var context = Create(mode);
+        var helper = context.GetService<ISqlGenerationHelper>();
+
+        Assert.Equal(expectedMixed, helper.DelimitIdentifier("Mixed Name"));
+        Assert.Equal(expectedEmbedded, helper.DelimitIdentifier(mode == KingbaseCompatibilityMode.PostgreSql
+            || mode == KingbaseCompatibilityMode.Oracle
+            ? "a\"b"
+            : mode == KingbaseCompatibilityMode.MySql ? "a`b" : "a]b"));
+        Assert.Equal(expectedReserved, helper.DelimitIdentifier("select"));
+        Assert.Equal(expectedUnicode, helper.DelimitIdentifier("名称"));
+        Assert.Equal(
+            helper.DelimitIdentifier("app") + "." + helper.DelimitIdentifier("Mixed Name"),
+            helper.DelimitIdentifier("Mixed Name", "app"));
+        Assert.Throws<ArgumentException>(() => helper.DelimitIdentifier("bad\0name"));
+    }
+
     [Fact]
     public void PostgreSql_query_uses_double_quotes_position_functions_and_limit()
     {
@@ -79,6 +110,11 @@ public sealed class QueryGenerationTests
         Assert.Contains("LOCATE", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("CHAR_LENGTH", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("LIMIT", sql, StringComparison.OrdinalIgnoreCase);
+
+        var backslashSql = context.Entities
+            .Where(e => e.Name.Contains("\\"))
+            .ToQueryString();
+        Assert.Contains("LOCATE(E'\\\\',", backslashSql, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -92,6 +128,33 @@ public sealed class QueryGenerationTests
         Assert.True(
         sql.IndexOf("LIMIT 9223372036854775807", StringComparison.Ordinal)
                 < sql.IndexOf("OFFSET ", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(KingbaseCompatibilityMode.PostgreSql)]
+    [InlineData(KingbaseCompatibilityMode.Oracle)]
+    [InlineData(KingbaseCompatibilityMode.MySql)]
+    [InlineData(KingbaseCompatibilityMode.SqlServer)]
+    public void Parameter_names_are_normalized_for_driver_grammar(KingbaseCompatibilityMode mode)
+    {
+        using var context = Create(mode);
+        var helper = context.GetService<ISqlGenerationHelper>();
+
+        Assert.Equal("@__p_0", helper.GenerateParameterName("__p_0"));
+        Assert.Equal("@p0", helper.GenerateParameterName("@p0"));
+
+        var normalized = helper.GenerateParameterName("8__locals1_parent_Id");
+        Assert.StartsWith("@", normalized, StringComparison.Ordinal);
+        Assert.True(normalized.Skip(1).All(
+            character => character is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '_'));
+        Assert.NotEqual('8', normalized[1]);
+        var builder = new System.Text.StringBuilder();
+        helper.GenerateParameterName(builder, "8__locals1_parent_Id");
+        Assert.Equal(normalized, builder.ToString());
+
+        var unicode = helper.GenerateParameterName("名称");
+        Assert.Matches("^@[A-Za-z_][A-Za-z0-9_]*$", unicode);
+        Assert.NotEqual(unicode, helper.GenerateParameterName("其它"));
     }
 
     [Fact]
@@ -206,6 +269,20 @@ public sealed class QueryGenerationTests
 
         Assert.Contains("CAST(", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(" AS int)", sql, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Null_comparisons_use_is_null_and_never_eq_null()
+    {
+        using var context = Create(KingbaseCompatibilityMode.PostgreSql);
+
+        var nullSql = context.Entities.Where(entity => entity.UpdatedAt == null).ToQueryString();
+        var notNullSql = context.Entities.Where(entity => entity.UpdatedAt != null).ToQueryString();
+
+        Assert.Contains("IS NULL", nullSql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("IS NOT NULL", notNullSql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("= NULL", nullSql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("= NULL", notNullSql, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]

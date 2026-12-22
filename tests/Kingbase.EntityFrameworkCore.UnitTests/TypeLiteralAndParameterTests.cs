@@ -76,7 +76,7 @@ public sealed class TypeLiteralAndParameterTests
         if (mode is KingbaseCompatibilityMode.PostgreSql or KingbaseCompatibilityMode.MySql)
         {
             Assert.Contains(@"\\", literal, StringComparison.Ordinal);
-            Assert.StartsWith(mode == KingbaseCompatibilityMode.PostgreSql ? "E'" : "'", literal, StringComparison.Ordinal);
+            Assert.StartsWith("E'", literal, StringComparison.Ordinal);
         }
         else
         {
@@ -132,6 +132,29 @@ public sealed class TypeLiteralAndParameterTests
             Assert.Equal(KingbaseDbType.Text, text.KingbaseDbType);
             Assert.Equal(KingbaseDbType.Bytea, binary.KingbaseDbType);
             Assert.Equal(KingbaseDbType.Uuid, guid.KingbaseDbType);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void Null_parameters_carry_explicit_driver_types(KingbaseCompatibilityMode mode)
+    {
+        using var context = new TestContext(TestSupport.Options(mode));
+        var source = context.GetService<IRelationalTypeMappingSource>();
+        using var command = new KingbaseCommand();
+        var types = new[]
+        {
+            typeof(bool), typeof(short), typeof(int), typeof(long), typeof(decimal),
+            typeof(float), typeof(double), typeof(string), typeof(byte[]), typeof(Guid),
+            typeof(DateOnly), typeof(TimeOnly), typeof(DateTime), typeof(DateTimeOffset), typeof(TimeSpan)
+        };
+
+        foreach (var type in types)
+        {
+            var parameter = (KingbaseParameter)source.FindMapping(type)!
+                .CreateParameter(command, "@null_" + type.Name, (object?)null);
+            Assert.IsType<DBNull>(parameter.Value);
+            Assert.NotEqual((KingbaseDbType)0, parameter.KingbaseDbType);
         }
     }
 

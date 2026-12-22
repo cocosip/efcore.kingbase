@@ -17,11 +17,12 @@ The design, feature contract and evidence ledger are the project's source of tru
 ## Current state
 
 The provider tree, type profiles, query/update/migration SQL generation, schema guard, design-time
-services and offline test suites are implemented on `efcore/10.0`. Offline checks are recorded in
-the progress ledger. **No KingbaseES live-server run has been performed yet**, so live semantics,
-live migrations/tooling, real-server SQL shape confirmation and P0 feature acceptance remain
-unticked; see the progress notes for the exact remaining gates. A mode is never claimed complete
-from another mode's evidence.
+services and offline test suites are implemented on `efcore/10.0`. Offline checks and dedicated
+live runs against developer KingbaseES V009R001C010 instances in all four compatibility modes are
+recorded in the progress ledger (latest full live suite EV-080: 80 passed, 0 skipped on
+`KingbaseConnector` `0.2.1`). Only `W-QRY-05` is accepted so far; the remaining P0 rows stay
+unticked until their full acceptance evidence exists. A mode is never claimed complete from
+another mode's evidence.
 
 While EF Core 10 is the only active version, `master` and `efcore/10.0` are kept synchronized
 with the same tree. EF Core 11 work will start on a separate branch; `efcore/10.0` will then
@@ -30,7 +31,7 @@ the 10.0 package.
 
 ## Build and test (offline)
 
-Prerequisite: the pinned .NET 10 SDK (`global.json`, currently `10.0.403`).
+Prerequisite: an installed .NET 10 SDK (no `global.json` version pin; the file may be absent).
 
 ```powershell
 dotnet restore Kingbase.EntityFrameworkCore.slnx
@@ -42,8 +43,8 @@ python -m unittest discover -s eng -p "test_*.py" -v
 ```
 
 The default solution contains the provider, unit tests, functional tests and selected EF Core
-relational specification suites (service-collection and model-building 101 tests run offline in
-all four modes). Test layers keep offline SQL/contract checks separate from live evidence:
+relational specification suites (508 tests run offline across the four modes). Test layers keep
+offline SQL/contract checks separate from live evidence:
 
 - `tests/Kingbase.EntityFrameworkCore.PackageConsumer` is a standalone local-nupkg-only consumer
   (no provider `ProjectReference`); restore it from the local feed after packing:

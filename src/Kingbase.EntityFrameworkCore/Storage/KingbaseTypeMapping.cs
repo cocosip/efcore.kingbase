@@ -252,10 +252,8 @@ internal sealed class KingbaseTypeMapping : RelationalTypeMapping
         var escapedQuotes = value.Replace("'", "''", StringComparison.Ordinal);
         return _mode switch
         {
-            KingbaseCompatibilityMode.PostgreSql =>
+            KingbaseCompatibilityMode.PostgreSql or KingbaseCompatibilityMode.MySql =>
                 "E'" + escapedQuotes.Replace("\\", "\\\\", StringComparison.Ordinal) + "'",
-            KingbaseCompatibilityMode.MySql =>
-                "'" + escapedQuotes.Replace("\\", "\\\\", StringComparison.Ordinal) + "'",
             KingbaseCompatibilityMode.SqlServer =>
                 "'" + escapedQuotes + "'",
             _ => "'" + escapedQuotes + "'"
@@ -302,9 +300,19 @@ internal sealed class KingbaseTypeMapping : RelationalTypeMapping
             case "text":
             case "character varying":
             case "character":
-                if (value is string text && text.Contains('\0', StringComparison.Ordinal))
+                if (value is string text)
                 {
-                    throw new ArgumentException("Kingbase text values cannot contain NUL.", nameof(value));
+                    if (text.Contains('\0', StringComparison.Ordinal))
+                    {
+                        throw new ArgumentException("Kingbase text values cannot contain NUL.", nameof(value));
+                    }
+
+                    if (_spec.Size is { } maximumLength && text.Length > maximumLength)
+                    {
+                        throw new ArgumentOutOfRangeException(
+                            nameof(value),
+                            $"The text value length {text.Length} exceeds the configured maximum length {maximumLength}.");
+                    }
                 }
 
                 break;

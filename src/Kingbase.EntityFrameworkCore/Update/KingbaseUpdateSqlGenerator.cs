@@ -5,35 +5,9 @@ namespace Kingbase.EntityFrameworkCore.Update;
 
 internal sealed class KingbaseUpdateSqlGenerator : UpdateSqlGenerator
 {
-    private readonly KingbaseCompatibilityMode _mode;
-
-    public KingbaseUpdateSqlGenerator(
-        UpdateSqlGeneratorDependencies dependencies,
-        KingbaseCompatibilityMode mode)
+    public KingbaseUpdateSqlGenerator(UpdateSqlGeneratorDependencies dependencies)
         : base(dependencies)
     {
-        _mode = mode;
-    }
-
-    public override ResultSetMapping AppendInsertReturningOperation(
-        StringBuilder commandStringBuilder,
-        IReadOnlyModificationCommand command,
-        int commandPosition,
-        out bool requiresTransaction)
-    {
-        if (_mode is KingbaseCompatibilityMode.Oracle or KingbaseCompatibilityMode.MySql)
-        {
-            var reads = command.ColumnModifications.Where(modification => modification.IsRead).ToList();
-            if (reads.Count == 0)
-            {
-                var writes = command.ColumnModifications.Where(modification => modification.IsWrite).ToList();
-                AppendInsertCommand(commandStringBuilder, command.TableName, command.Schema, writes, reads);
-                requiresTransaction = false;
-                return ResultSetMapping.NoResults;
-            }
-        }
-
-        return base.AppendInsertReturningOperation(commandStringBuilder, command, commandPosition, out requiresTransaction);
     }
 
     protected override ResultSetMapping AppendUpdateReturningOperation(
@@ -42,8 +16,10 @@ internal sealed class KingbaseUpdateSqlGenerator : UpdateSqlGenerator
         int commandPosition,
         out bool requiresTransaction)
     {
-        if (_mode is KingbaseCompatibilityMode.Oracle or KingbaseCompatibilityMode.MySql
-            || command.Table is null)
+        // Non-tracked migration data operations execute inside idempotent DO blocks where
+        // RETURNING 1 is not accepted; regular entity commands keep RETURNING 1 for
+        // affected-row and concurrency checks in every compatibility mode.
+        if (command.Table is null)
         {
             var reads = command.ColumnModifications.Where(modification => modification.IsRead).ToList();
             if (reads.Count == 0)
@@ -72,8 +48,8 @@ internal sealed class KingbaseUpdateSqlGenerator : UpdateSqlGenerator
         int commandPosition,
         out bool requiresTransaction)
     {
-        if (_mode is KingbaseCompatibilityMode.Oracle or KingbaseCompatibilityMode.MySql
-            || command.Table is null)
+        // See AppendUpdateReturningOperation for the non-tracked migration data path.
+        if (command.Table is null)
         {
             var reads = command.ColumnModifications.Where(modification => modification.IsRead).ToList();
             if (reads.Count == 0)

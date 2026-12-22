@@ -85,6 +85,7 @@ internal sealed class KingbaseOptionsExtension : RelationalOptionsExtension
             var hash = new HashCode();
             hash.Add(Extension.CompatibilityMode);
             hash.Add(Extension.SchemaManagementScope, StringComparer.Ordinal);
+            hash.Add(Extension.MaxBatchSize ?? 0);
             return hash.ToHashCode();
         }
 
@@ -94,7 +95,8 @@ internal sealed class KingbaseOptionsExtension : RelationalOptionsExtension
                 && string.Equals(
                     Extension.SchemaManagementScope,
                     extensionInfo.Extension.SchemaManagementScope,
-                    StringComparison.Ordinal);
+                    StringComparison.Ordinal)
+                && Extension.MaxBatchSize == extensionInfo.Extension.MaxBatchSize;
 
         public override void PopulateDebugInfo(IDictionary<string, string> debugInfo)
         {

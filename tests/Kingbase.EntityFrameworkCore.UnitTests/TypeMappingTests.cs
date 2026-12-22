@@ -57,6 +57,17 @@ public sealed class TypeMappingTests
     }
 
     [Fact]
+    public void MySql_defaults_keep_fractional_temporal_precision_six()
+    {
+        using var context = new TestContext(TestSupport.Options(KingbaseCompatibilityMode.MySql));
+        var source = context.GetService<IRelationalTypeMappingSource>();
+
+        Assert.Equal("time(6) without time zone", source.FindMapping(typeof(TimeOnly))!.StoreType);
+        Assert.Equal("timestamp(6) without time zone", source.FindMapping(typeof(DateTime))!.StoreType);
+        Assert.Equal("timestamp(6) without time zone", source.FindMapping(typeof(DateTimeOffset))!.StoreType);
+    }
+
+    [Fact]
     public void Model_uses_provider_store_types_and_identity()
     {
         using var postgres = new TestContext(TestSupport.Options(KingbaseCompatibilityMode.PostgreSql));
