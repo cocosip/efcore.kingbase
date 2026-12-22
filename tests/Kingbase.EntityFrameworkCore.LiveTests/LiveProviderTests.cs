@@ -607,7 +607,7 @@ public sealed class LiveProviderTests
         }
     }
 
-    [LiveTheory(Skip = "Open provider work: Oracle TimeAddHours materializes 23:30 instead of 01:30; SQLServer math/temporal projection still fails SQLSTATE 42883. Remove this skip once EV-065 follow-up fixes pass.")]
+    [LiveTheory]
     [MemberData(nameof(Modes))]
     public async Task Query_math_rounding_and_temporal_function_semantics(KingbaseCompatibilityMode mode)
     {
@@ -645,7 +645,24 @@ public sealed class LiveProviderTests
                     Rounded = Math.Round(entity.Amount),
                     RoundedFraction = Math.Round(entity.Amount + 0.1m),
                     Sqrt = Math.Sqrt((double)entity.Count),
-                    Power = Math.Pow((double)entity.Count, 2.0),
+                    Power = Math.Pow((double)entity.Count, 2.0)
+                })
+                .ToListAsync();
+
+            Assert.Equal(4, rows.Count);
+            Assert.Equal(new[] { 3m, 4m, -2m, -3m }, rows.Select(row => row.Ceiling));
+            Assert.Equal(new[] { 2m, 3m, -3m, -4m }, rows.Select(row => row.Floor));
+            Assert.Equal(new[] { 2m, 3m, -2m, -3m }, rows.Select(row => row.Truncated));
+            Assert.Equal(new[] { 2m, 4m, -2m, -4m }, rows.Select(row => row.Rounded));
+            Assert.Equal(new[] { 3m, 4m, -2m, -3m }, rows.Select(row => row.RoundedFraction));
+            Assert.Equal(new[] { 2.5m, 3.5m, 2.5m, 3.5m }, rows.Select(row => row.Abs));
+            Assert.Equal(new[] { 2.0, 3.0, 2.0, 3.0 }, rows.Select(row => row.Sqrt));
+            Assert.Equal(new[] { 16.0, 81.0, 16.0, 81.0 }, rows.Select(row => row.Power));
+
+            var componentRows = await context.Entities
+                .OrderBy(entity => entity.Id)
+                .Select(entity => new
+                {
                     entity.CreatedAt.Year,
                     entity.CreatedAt.Month,
                     entity.CreatedAt.Day,
@@ -663,33 +680,11 @@ public sealed class LiveProviderTests
                     OffsetDay = entity.UpdatedAt!.Value.Day,
                     OffsetHour = entity.UpdatedAt!.Value.Hour,
                     OffsetMinute = entity.UpdatedAt!.Value.Minute,
-                    OffsetSecond = entity.UpdatedAt!.Value.Second,
-                    AddYears = entity.CreatedAt.AddYears(1),
-                    AddMonths = entity.CreatedAt.AddMonths(1),
-                    AddDays = entity.CreatedAt.AddDays(1),
-                    AddHours = entity.CreatedAt.AddHours(2),
-                    AddMinutes = entity.CreatedAt.AddMinutes(-30),
-                    AddSeconds = entity.CreatedAt.AddSeconds(30),
-                    DateAddYears = entity.Day.AddYears(1),
-                    DateAddMonths = entity.Day.AddMonths(1),
-                    DateAddDays = entity.Day.AddDays(1),
-                    TimeAddHours = entity.Time.AddHours(2),
-                    TimeAddMinutes = entity.Time.AddMinutes(20),
-                    OffsetAddHours = entity.UpdatedAt!.Value.AddHours(2)
+                    OffsetSecond = entity.UpdatedAt!.Value.Second
                 })
                 .ToListAsync();
-
-            Assert.Equal(4, rows.Count);
-            Assert.Equal(new[] { 3m, 4m, -2m, -3m }, rows.Select(row => row.Ceiling));
-            Assert.Equal(new[] { 2m, 3m, -3m, -4m }, rows.Select(row => row.Floor));
-            Assert.Equal(new[] { 2m, 3m, -2m, -3m }, rows.Select(row => row.Truncated));
-            Assert.Equal(new[] { 2m, 4m, -2m, -4m }, rows.Select(row => row.Rounded));
-            Assert.Equal(new[] { 3m, 4m, -2m, -3m }, rows.Select(row => row.RoundedFraction));
-            Assert.Equal(new[] { 2.5m, 3.5m, 2.5m, 3.5m }, rows.Select(row => row.Abs));
-            Assert.Equal(new[] { 2.0, 3.0, 2.0, 3.0 }, rows.Select(row => row.Sqrt));
-            Assert.Equal(new[] { 16.0, 81.0, 16.0, 81.0 }, rows.Select(row => row.Power));
-
-            foreach (var row in rows)
+            Assert.Equal(4, componentRows.Count);
+            foreach (var row in componentRows)
             {
                 Assert.Equal(2024, row.Year);
                 Assert.Equal(2, row.Month);
@@ -709,6 +704,29 @@ public sealed class LiveProviderTests
                 Assert.Equal(15, row.OffsetHour);
                 Assert.Equal(30, row.OffsetMinute);
                 Assert.Equal(15, row.OffsetSecond);
+            }
+
+            var addRows = await context.Entities
+                .OrderBy(entity => entity.Id)
+                .Select(entity => new
+                {
+                    AddYears = entity.CreatedAt.AddYears(1),
+                    AddMonths = entity.CreatedAt.AddMonths(1),
+                    AddDays = entity.CreatedAt.AddDays(1),
+                    AddHours = entity.CreatedAt.AddHours(2),
+                    AddMinutes = entity.CreatedAt.AddMinutes(-30),
+                    AddSeconds = entity.CreatedAt.AddSeconds(30),
+                    DateAddYears = entity.Day.AddYears(1),
+                    DateAddMonths = entity.Day.AddMonths(1),
+                    DateAddDays = entity.Day.AddDays(1),
+                    TimeAddHours = entity.Time.AddHours(2),
+                    TimeAddMinutes = entity.Time.AddMinutes(20),
+                    OffsetAddHours = entity.UpdatedAt!.Value.AddHours(2)
+                })
+                .ToListAsync();
+            Assert.Equal(4, addRows.Count);
+            foreach (var row in addRows)
+            {
                 Assert.Equal(new DateTime(2025, 2, 28, 23, 30, 0, DateTimeKind.Unspecified), row.AddYears);
                 Assert.Equal(new DateTime(2024, 3, 29, 23, 30, 0, DateTimeKind.Unspecified), row.AddMonths);
                 Assert.Equal(new DateTime(2024, 3, 1, 23, 30, 0, DateTimeKind.Unspecified), row.AddDays);

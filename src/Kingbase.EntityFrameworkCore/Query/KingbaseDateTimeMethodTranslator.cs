@@ -230,6 +230,30 @@ internal sealed class KingbaseDateTimeMethodTranslator : IMethodCallTranslator
             return new SqlBinaryExpression(ExpressionType.Add, instance, amount, type, MappingFor(type));
         }
 
+        if (type == typeof(TimeOnly))
+        {
+            var timeOffsetSeconds = methodName == nameof(TimeOnly.AddHours)
+                ? Multiply(amount, 3600.0)
+                : Multiply(amount, 60.0);
+            var timeInterval = _sqlExpressionFactory.Function(
+                "MAKE_INTERVAL",
+                [
+                    _sqlExpressionFactory.Constant(0), _sqlExpressionFactory.Constant(0),
+                    _sqlExpressionFactory.Constant(0), _sqlExpressionFactory.Constant(0),
+                    _sqlExpressionFactory.Constant(0), _sqlExpressionFactory.Constant(0), timeOffsetSeconds
+                ],
+                nullable: true,
+                argumentsPropagateNullability: [false, false, false, false, false, false, true],
+                typeof(TimeSpan),
+                MappingFor(typeof(TimeSpan)));
+            return new SqlBinaryExpression(
+                ExpressionType.Add,
+                instance,
+                timeInterval,
+                typeof(TimeOnly),
+                MappingFor(typeof(TimeOnly)));
+        }
+
         var seconds = methodName switch
         {
             nameof(DateTime.AddDays) => Multiply(amount, 86400.0),
@@ -261,9 +285,61 @@ internal sealed class KingbaseDateTimeMethodTranslator : IMethodCallTranslator
             return AddPostgreSql(instance, amount, methodName, type);
         }
 
+        if (type == typeof(TimeOnly))
+        {
+            var offsetSeconds = methodName == nameof(TimeOnly.AddHours)
+                ? Multiply(amount, 3600.0)
+                : Multiply(amount, 60.0);
+            var interval = _sqlExpressionFactory.Function(
+                "MAKE_INTERVAL",
+                [
+                    _sqlExpressionFactory.Constant(0), _sqlExpressionFactory.Constant(0),
+                    _sqlExpressionFactory.Constant(0), _sqlExpressionFactory.Constant(0),
+                    _sqlExpressionFactory.Constant(0), _sqlExpressionFactory.Constant(0), offsetSeconds
+                ],
+                nullable: true,
+                argumentsPropagateNullability: [false, false, false, false, false, false, true],
+                typeof(TimeSpan),
+                MappingFor(typeof(TimeSpan)));
+            return new SqlBinaryExpression(
+                ExpressionType.Add,
+                instance,
+                interval,
+                typeof(TimeOnly),
+                MappingFor(typeof(TimeOnly)));
+        }
+
         if (methodName == nameof(DateTime.AddYears))
         {
-            return DateAdd("year", amount, instance, type);
+            var added = DateAdd("year", amount, instance, type);
+            if (type == typeof(DateTime) || type == typeof(DateOnly))
+            {
+                var intMapping = MappingFor(typeof(int));
+                var originalMonth = _sqlExpressionFactory.Function(
+                    "DATEPART",
+                    [_sqlExpressionFactory.Fragment("month"), instance],
+                    nullable: true,
+                    argumentsPropagateNullability: [false, true],
+                    typeof(int),
+                    intMapping);
+                var addedMonth = _sqlExpressionFactory.Function(
+                    "DATEPART",
+                    [_sqlExpressionFactory.Fragment("month"), added],
+                    nullable: true,
+                    argumentsPropagateNullability: [false, true],
+                    typeof(int),
+                    intMapping);
+                var clamped = DateAdd(
+                    "day",
+                    _sqlExpressionFactory.Constant(-1, intMapping),
+                    added,
+                    type);
+                return _sqlExpressionFactory.Case(
+                    [new CaseWhenClause(_sqlExpressionFactory.NotEqual(addedMonth, originalMonth), clamped)],
+                    added);
+            }
+
+            return added;
         }
 
         if (methodName == nameof(DateTime.AddMonths))
