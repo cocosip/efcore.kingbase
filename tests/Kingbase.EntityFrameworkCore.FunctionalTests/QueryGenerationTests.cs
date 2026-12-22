@@ -207,4 +207,19 @@ public sealed class QueryGenerationTests
         Assert.Contains("CAST(", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(" AS int)", sql, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Theory]
+    [InlineData(KingbaseCompatibilityMode.MySql, "int")]
+    [InlineData(KingbaseCompatibilityMode.Oracle, "integer")]
+    public void MySql_and_Oracle_integer_division_truncate_to_int(
+        KingbaseCompatibilityMode mode,
+        string targetType)
+    {
+        using var context = Create(mode);
+
+        var sql = context.Entities.Select(entity => entity.Id / 2).ToQueryString();
+
+        Assert.Contains("CAST(TRUNC(", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(") AS " + targetType + ")", sql, StringComparison.OrdinalIgnoreCase);
+    }
 }

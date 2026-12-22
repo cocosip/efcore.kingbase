@@ -56,10 +56,22 @@ internal sealed class KingbaseQuerySqlGenerator : QuerySqlGenerator
             return sqlBinary;
         }
 
+        if (sqlBinary.OperatorType == ExpressionType.Divide
+            && sqlBinary.Type == typeof(int)
+            && _mode is KingbaseCompatibilityMode.MySql or KingbaseCompatibilityMode.Oracle)
+        {
+            Sql.Append("CAST(TRUNC(");
+            Visit(sqlBinary.Left);
+            Sql.Append(" / ");
+            Visit(sqlBinary.Right);
+            Sql.Append(_mode == KingbaseCompatibilityMode.MySql ? ") AS int)" : ") AS integer)");
+            return sqlBinary;
+        }
+
         if (_mode == KingbaseCompatibilityMode.MySql
             && sqlBinary.Type == typeof(int)
             && sqlBinary.OperatorType is ExpressionType.Add or ExpressionType.Subtract
-                or ExpressionType.Multiply or ExpressionType.Divide or ExpressionType.Modulo
+                or ExpressionType.Multiply or ExpressionType.Modulo
                 or ExpressionType.And or ExpressionType.Or or ExpressionType.ExclusiveOr)
         {
             Sql.Append("CAST(");
@@ -69,6 +81,22 @@ internal sealed class KingbaseQuerySqlGenerator : QuerySqlGenerator
         }
 
         return base.VisitSqlBinary(sqlBinary);
+    }
+
+    protected override Expression VisitSqlUnary(SqlUnaryExpression sqlUnaryExpression)
+    {
+        if (_mode == KingbaseCompatibilityMode.MySql
+            && sqlUnaryExpression.Type == typeof(int)
+            && sqlUnaryExpression.OperatorType is ExpressionType.Negate
+                or ExpressionType.UnaryPlus or ExpressionType.OnesComplement)
+        {
+            Sql.Append("CAST(");
+            var result = base.VisitSqlUnary(sqlUnaryExpression);
+            Sql.Append(" AS int)");
+            return result;
+        }
+
+        return base.VisitSqlUnary(sqlUnaryExpression);
     }
 
     protected override Expression VisitUpdate(UpdateExpression updateExpression)

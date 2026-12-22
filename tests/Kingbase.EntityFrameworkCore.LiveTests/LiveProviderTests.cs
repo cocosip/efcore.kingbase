@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -739,6 +740,153 @@ public sealed class LiveProviderTests
                 Assert.Equal(new TimeOnly(1, 30, 0), row.TimeAddHours);
                 Assert.Equal(new TimeOnly(23, 50, 0), row.TimeAddMinutes);
                 Assert.Equal(new DateTimeOffset(2024, 2, 29, 17, 30, 15, TimeSpan.Zero), row.OffsetAddHours);
+            }
+        }
+        finally
+        {
+            await context.CleanupAsync();
+        }
+    }
+
+    [LiveTheory]
+    [MemberData(nameof(Modes))]
+    public async Task Query_collection_edges_and_interpolated_raw_sql(KingbaseCompatibilityMode mode)
+    {
+        var (context, tableName) = LiveTestSupport.CreateContext(mode);
+        await using var _ = context;
+        await context.CreateAsync();
+        try
+        {
+            var amounts = new[] { 10m, 20m, 30m, 40m };
+            var names = new[] { "alpha", "beta", "gamma", "delta" };
+            var entities = new LiveEntity[4];
+            for (var index = 0; index < entities.Length; index++)
+            {
+                entities[index] = NewEntity(names[index], Guid.NewGuid());
+                entities[index].Amount = amounts[index];
+            }
+            entities[3].Day = new DateOnly(2024, 1, 2);
+            context.Entities.AddRange(entities);
+            await context.SaveChangesAsync();
+
+            var ids = new[] { entities[0].Id, entities[2].Id, entities[0].Id };
+            Assert.Equal(
+                new[] { "alpha", "gamma" },
+                await context.Entities.Where(entity => ids.Contains(entity.Id))
+                    .OrderBy(entity => entity.Id).Select(entity => entity.Name).ToListAsync());
+            Assert.Empty(await context.Entities.Where(entity => Array.Empty<int>().Contains(entity.Id)).ToListAsync());
+            Assert.Equal(
+                new[] { "alpha" },
+                await context.Entities.Where(entity => new[] { entities[0].Id, -1 }.Contains(entity.Id))
+                    .Select(entity => entity.Name).ToListAsync());
+
+            var patterns = new string?[] { "alpha", null };
+            Assert.Equal(
+                new[] { "alpha" },
+                await context.Entities.Where(entity => patterns.Contains(entity.Name))
+                    .Select(entity => entity.Name).ToListAsync());
+            var uids = new[] { entities[0].Uid, entities[2].Uid };
+            Assert.Equal(
+                new[] { "alpha", "gamma" },
+                await context.Entities.Where(entity => uids.Contains(entity.Uid))
+                    .OrderBy(entity => entity.Id).Select(entity => entity.Name).ToListAsync());
+            var days = new[] { new DateOnly(2024, 1, 1) };
+            Assert.Equal(
+                new[] { "alpha", "beta", "gamma" },
+                await context.Entities.Where(entity => days.Contains(entity.Day))
+                    .OrderBy(entity => entity.Id).Select(entity => entity.Name).ToListAsync());
+            var selectedAmounts = new[] { 10m, 30m };
+            Assert.Equal(
+                new[] { "alpha", "gamma" },
+                await context.Entities.Where(entity => selectedAmounts.Contains(entity.Amount))
+                    .OrderBy(entity => entity.Id).Select(entity => entity.Name).ToListAsync());
+
+            var helper = context.GetService<ISqlGenerationHelper>();
+            var quotedTable = helper.DelimitIdentifier(tableName, context.Schema);
+            var amountColumn = helper.DelimitIdentifier("Amount");
+            var nameColumn = helper.DelimitIdentifier("Name");
+            var idColumn = helper.DelimitIdentifier("Id");
+            var valueAlias = helper.DelimitIdentifier("Value");
+
+            var filterSql = FormattableStringFactory.Create(
+                "SELECT * FROM " + quotedTable + " WHERE " + amountColumn + " >= {0}", 20m);
+            Assert.Equal(
+                new[] { "beta", "gamma", "delta" },
+                await context.Entities.FromSqlInterpolated(filterSql)
+                    .OrderBy(entity => entity.Amount).Select(entity => entity.Name).ToListAsync());
+
+            var injectionSql = FormattableStringFactory.Create(
+                "SELECT * FROM " + quotedTable + " WHERE " + nameColumn + " = {0}", "x' OR 1=1 --");
+            Assert.Empty(await context.Entities.FromSqlInterpolated(injectionSql).ToListAsync());
+
+            var maxSql = FormattableStringFactory.Create(
+                "SELECT MAX(" + amountColumn + ") AS " + valueAlias
+                + " FROM " + quotedTable + " WHERE " + amountColumn + " >= {0}", 15m);
+            Assert.Equal(40m, await context.Database.SqlQuery<decimal>(maxSql).SingleAsync());
+
+            var deleteSql = FormattableStringFactory.Create(
+                "DELETE FROM " + quotedTable + " WHERE " + idColumn + " = {0}", entities[0].Id);
+            Assert.Equal(1, await context.Database.ExecuteSqlInterpolatedAsync(deleteSql));
+            Assert.False(await context.Entities.AnyAsync(entity => entity.Id == entities[0].Id));
+        }
+        finally
+        {
+            await context.CleanupAsync();
+        }
+    }
+
+    [LiveTheory]
+    [MemberData(nameof(Modes))]
+    public async Task Query_arithmetic_and_conversion_semantics(KingbaseCompatibilityMode mode)
+    {
+        var (context, _) = LiveTestSupport.CreateContext(mode);
+        await using var _ = context;
+        await context.CreateAsync();
+        try
+        {
+            for (var index = 0; index < 4; index++)
+            {
+                var entity = NewEntity("row" + index, Guid.NewGuid());
+                entity.Amount = (index + 1) * 10m;
+                context.Entities.Add(entity);
+            }
+            await context.SaveChangesAsync();
+
+            var rows = await context.Entities
+                .OrderBy(entity => entity.Id)
+                .Select(entity => new
+                {
+                    entity.Id,
+                    Add = entity.Id + 3,
+                    Sub = entity.Id - 2,
+                    Mul = entity.Id * 2,
+                    Div = entity.Id / 2,
+                    Mod = entity.Id % 3,
+                    Neg = -entity.Id,
+                    Long = (long)entity.Id,
+                    Double = (double)entity.Amount,
+                    IntAmount = (int)entity.Amount,
+                    NoCode = entity.Code == null,
+                    HasCode = entity.Code != null,
+                    NamedCode = entity.Code ?? "none"
+                })
+                .ToListAsync();
+
+            Assert.Equal(4, rows.Count);
+            foreach (var row in rows)
+            {
+                Assert.Equal(row.Id + 3, row.Add);
+                Assert.Equal(row.Id - 2, row.Sub);
+                Assert.Equal(row.Id * 2, row.Mul);
+                Assert.Equal(row.Id / 2, row.Div);
+                Assert.Equal(row.Id % 3, row.Mod);
+                Assert.Equal(-row.Id, row.Neg);
+                Assert.Equal((long)row.Id, row.Long);
+                Assert.Equal((double)(row.Id * 10), row.Double);
+                Assert.Equal(row.Id * 10, row.IntAmount);
+                Assert.True(row.NoCode);
+                Assert.False(row.HasCode);
+                Assert.Equal("none", row.NamedCode);
             }
         }
         finally
