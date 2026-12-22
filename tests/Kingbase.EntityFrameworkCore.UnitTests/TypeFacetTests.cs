@@ -138,6 +138,10 @@ public sealed class TypeFacetTests
             Assert.Throws<NotSupportedException>(() => floatMapping.GenerateSqlLiteral(float.NaN));
             Assert.Throws<NotSupportedException>(() => doubleMapping.GenerateSqlLiteral(double.PositiveInfinity));
             Assert.Throws<NotSupportedException>(() => doubleMapping.GenerateSqlLiteral(double.NegativeInfinity));
+            using var command = new KingbaseCommand();
+            Assert.Throws<NotSupportedException>(() => floatMapping.CreateParameter(command, "@f", float.NaN));
+            Assert.Throws<NotSupportedException>(() => doubleMapping.CreateParameter(command, "@d", double.PositiveInfinity));
+            Assert.Throws<NotSupportedException>(() => doubleMapping.CreateParameter(command, "@d", double.NegativeInfinity));
         }
     }
 }

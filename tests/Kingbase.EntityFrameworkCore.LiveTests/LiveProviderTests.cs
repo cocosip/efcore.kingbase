@@ -1013,6 +1013,137 @@ public sealed class LiveProviderTests
         }
     }
 
+    [LiveTheory]
+    [MemberData(nameof(Modes))]
+    public async Task Type_mappings_extra_integers_floating_and_special_values(KingbaseCompatibilityMode mode)
+    {
+        var (context, _) = LiveTestSupport.CreateContext(mode);
+        await using var _ = context;
+        await context.CreateAsync();
+        try
+        {
+            var extremes = NewEntity("extremes", Guid.NewGuid());
+            extremes.SByteValue = sbyte.MinValue;
+            extremes.ByteValue = byte.MaxValue;
+            extremes.ShortValue = short.MinValue;
+            extremes.UShortValue = ushort.MaxValue;
+            extremes.UIntValue = uint.MaxValue;
+            extremes.FloatValue = 1.25f;
+            extremes.DoubleValue = -1234567890.125d;
+
+            var zeroes = NewEntity("zeroes", Guid.NewGuid());
+            zeroes.SByteValue = sbyte.MaxValue;
+            zeroes.ByteValue = byte.MinValue;
+            zeroes.ShortValue = short.MaxValue;
+            zeroes.UShortValue = ushort.MinValue;
+            zeroes.UIntValue = uint.MinValue;
+            zeroes.FloatValue = 0f;
+            zeroes.DoubleValue = 0d;
+
+            var special = NewEntity("special", Guid.NewGuid());
+            special.FloatValue = float.NaN;
+            special.DoubleValue = double.PositiveInfinity;
+
+            var negatives = NewEntity("negatives", Guid.NewGuid());
+            negatives.FloatValue = float.NegativeInfinity;
+            negatives.DoubleValue = double.NaN;
+
+            var nulls = NewEntity("nulls", Guid.NewGuid());
+            if (mode != KingbaseCompatibilityMode.PostgreSql)
+            {
+                var rejected = NewEntity("rejected", Guid.NewGuid());
+                rejected.FloatValue = float.NaN;
+                rejected.DoubleValue = double.NegativeInfinity;
+                context.Entities.Add(rejected);
+                var rejectedException = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+                Assert.IsType<NotSupportedException>(rejectedException.InnerException);
+                Assert.Contains("Non-finite", rejectedException.InnerException!.Message, StringComparison.Ordinal);
+                context.Entry(rejected).State = EntityState.Detached;
+            }
+
+            context.Entities.AddRange(extremes, zeroes, nulls);
+            if (mode == KingbaseCompatibilityMode.PostgreSql)
+            {
+                context.Entities.AddRange(special, negatives);
+            }
+            await context.SaveChangesAsync();
+            context.ChangeTracker.Clear();
+
+            var rows = await context.Entities.AsNoTracking().ToDictionaryAsync(entity => entity.Name);
+            Assert.Equal(mode == KingbaseCompatibilityMode.PostgreSql ? 5 : 3, rows.Count);
+            var loadedExtremes = rows["extremes"];
+            Assert.Equal(sbyte.MinValue, loadedExtremes.SByteValue);
+            Assert.Equal(byte.MaxValue, loadedExtremes.ByteValue);
+            Assert.Equal(short.MinValue, loadedExtremes.ShortValue);
+            Assert.Equal(ushort.MaxValue, loadedExtremes.UShortValue);
+            Assert.Equal(uint.MaxValue, loadedExtremes.UIntValue);
+            Assert.Equal(1.25f, loadedExtremes.FloatValue);
+            Assert.Equal(-1234567890.125d, loadedExtremes.DoubleValue);
+
+            var loadedZeroes = rows["zeroes"];
+            Assert.Equal(sbyte.MaxValue, loadedZeroes.SByteValue);
+            Assert.Equal(byte.MinValue, loadedZeroes.ByteValue);
+            Assert.Equal(short.MaxValue, loadedZeroes.ShortValue);
+            Assert.Equal(ushort.MinValue, loadedZeroes.UShortValue);
+            Assert.Equal(uint.MinValue, loadedZeroes.UIntValue);
+            Assert.Equal(0f, loadedZeroes.FloatValue);
+            Assert.Equal(0d, loadedZeroes.DoubleValue);
+
+            if (mode == KingbaseCompatibilityMode.PostgreSql)
+            {
+                Assert.True(float.IsNaN(rows["special"].FloatValue!.Value));
+                Assert.True(double.IsPositiveInfinity(rows["special"].DoubleValue!.Value));
+                Assert.True(float.IsNegativeInfinity(rows["negatives"].FloatValue!.Value));
+                Assert.True(double.IsNaN(rows["negatives"].DoubleValue!.Value));
+            }
+            Assert.Null(rows["nulls"].SByteValue);
+            Assert.Null(rows["nulls"].ByteValue);
+            Assert.Null(rows["nulls"].ShortValue);
+            Assert.Null(rows["nulls"].UShortValue);
+            Assert.Null(rows["nulls"].UIntValue);
+            Assert.Null(rows["nulls"].FloatValue);
+            Assert.Null(rows["nulls"].DoubleValue);
+
+            Assert.Equal(
+                new[] { "extremes" },
+                await context.Entities.Where(entity => entity.UShortValue == ushort.MaxValue
+                        && entity.UIntValue == uint.MaxValue
+                        && entity.ShortValue == short.MinValue
+                        && entity.ByteValue == byte.MaxValue
+                        && entity.SByteValue == sbyte.MinValue)
+                    .Select(entity => entity.Name).ToListAsync());
+            Assert.Equal(
+                new[] { "extremes" },
+                await context.Entities.Where(entity => entity.FloatValue == 1.25f
+                        && entity.DoubleValue < -1000d)
+                    .Select(entity => entity.Name).ToListAsync());
+
+            var update = await context.Entities.SingleAsync(entity => entity.Name == "zeroes");
+            update.SByteValue = sbyte.MinValue + 1;
+            update.ByteValue = 1;
+            update.ShortValue = -2;
+            update.UShortValue = 3;
+            update.UIntValue = 4;
+            update.FloatValue = -2.5f;
+            update.DoubleValue = 3.5d;
+            await context.SaveChangesAsync();
+            context.ChangeTracker.Clear();
+
+            var updated = await context.Entities.AsNoTracking().SingleAsync(entity => entity.Name == "zeroes");
+            Assert.Equal((sbyte?)(sbyte.MinValue + 1), updated.SByteValue);
+            Assert.Equal((byte?)1, updated.ByteValue);
+            Assert.Equal((short?)-2, updated.ShortValue);
+            Assert.Equal((ushort?)3, updated.UShortValue);
+            Assert.Equal((uint?)4, updated.UIntValue);
+            Assert.Equal((float?)-2.5f, updated.FloatValue);
+            Assert.Equal((double?)3.5d, updated.DoubleValue);
+        }
+        finally
+        {
+            await context.CleanupAsync();
+        }
+    }
+
     private static LiveEntity NewEntity(string name, Guid uid)
         => new()
         {

@@ -47,6 +47,16 @@ public sealed class TypeMappingTests
     }
 
     [Fact]
+    public void MySql_single_precision_uses_float4_because_real_is_double()
+    {
+        using var context = new TestContext(TestSupport.Options(KingbaseCompatibilityMode.MySql));
+        var source = context.GetService<IRelationalTypeMappingSource>();
+
+        Assert.Equal("float4", source.FindMapping(typeof(float))!.StoreType);
+        Assert.Equal("double precision", source.FindMapping(typeof(double))!.StoreType);
+    }
+
+    [Fact]
     public void Model_uses_provider_store_types_and_identity()
     {
         using var postgres = new TestContext(TestSupport.Options(KingbaseCompatibilityMode.PostgreSql));

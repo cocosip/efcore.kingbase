@@ -270,6 +270,22 @@ internal sealed class KingbaseTypeMapping : RelationalTypeMapping
             case "bigint":
                 ValidateInteger(value, long.MinValue, long.MaxValue);
                 break;
+            case "real":
+                if (value is float single && !float.IsFinite(single) && _mode != KingbaseCompatibilityMode.PostgreSql)
+                {
+                    throw new NotSupportedException(
+                        $"Non-finite real parameters are not supported in {_mode} mode in P0; the profile must prove server support first.");
+                }
+
+                break;
+            case "double precision":
+                if (value is double number && !double.IsFinite(number) && _mode != KingbaseCompatibilityMode.PostgreSql)
+                {
+                    throw new NotSupportedException(
+                        $"Non-finite double precision parameters are not supported in {_mode} mode in P0; the profile must prove server support first.");
+                }
+
+                break;
             case "text":
             case "character varying":
             case "character":

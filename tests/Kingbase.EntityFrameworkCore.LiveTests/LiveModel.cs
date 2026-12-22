@@ -27,6 +27,13 @@ public sealed class LiveEntity
     public TimeOnly Time { get; set; }
     public TimeSpan Duration { get; set; }
     public int Version { get; set; }
+    public sbyte? SByteValue { get; set; }
+    public byte? ByteValue { get; set; }
+    public short? ShortValue { get; set; }
+    public ushort? UShortValue { get; set; }
+    public uint? UIntValue { get; set; }
+    public float? FloatValue { get; set; }
+    public double? DoubleValue { get; set; }
 }
 
 public sealed class LiveContext : DbContext

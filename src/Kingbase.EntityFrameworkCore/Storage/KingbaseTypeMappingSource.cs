@@ -727,7 +727,10 @@ internal sealed class KingbaseTypeMappingSource : RelationalTypeMappingSource
     {
         RequireStore(explicitSpec, storeBase, clrType);
         RequireNoFacets(info, storeBase);
-        return CreateMapping(clrType, new KingbaseStoreType(storeBase, storeBase), dbType);
+        var storeType = clrType == typeof(float) && _mode == KingbaseCompatibilityMode.MySql
+            ? "float4"
+            : storeBase;
+        return CreateMapping(clrType, new KingbaseStoreType(storeBase, storeType), dbType);
     }
 
     private RelationalTypeMapping CreateString(KingbaseStoreType? explicitSpec, in RelationalTypeMappingInfo info)
