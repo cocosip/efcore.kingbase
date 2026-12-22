@@ -1,10 +1,12 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Storage;
 using Xunit;
 
 namespace Kingbase.EntityFrameworkCore.LiveTests;
@@ -259,6 +261,126 @@ public sealed class LiveProviderTests
         {
             await firstContext.Database.CloseConnectionAsync();
             await secondContext.Database.CloseConnectionAsync();
+        }
+    }
+
+    [LiveTheory]
+    [MemberData(nameof(Modes))]
+    public async Task Query_pipeline_grouping_paging_collections_conditional_and_raw_sql(KingbaseCompatibilityMode mode)
+    {
+        var (context, tableName) = LiveTestSupport.CreateContext(mode);
+        await using var _ = context;
+        await context.CreateAsync();
+        try
+        {
+            var first = NewEntity("alpha", Guid.NewGuid());
+            first.Amount = 10m;
+            first.Code = "A";
+            var second = NewEntity("beta", Guid.NewGuid());
+            second.Amount = 20m;
+            second.Active = false;
+            second.Code = null;
+            var third = NewEntity("gamma", Guid.NewGuid());
+            third.Amount = 30m;
+            third.Code = "C";
+            context.Entities.AddRange(first, second, third);
+            await context.SaveChangesAsync();
+            await context.Entities
+                .Where(entity => entity.Id == second.Id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(entity => entity.Active, false));
+
+            var ids = new[] { first.Id, third.Id };
+            var selected = await context.Entities
+                .Where(entity => ids.Contains(entity.Id))
+                .OrderBy(entity => entity.Id)
+                .Select(entity => entity.Name)
+                .ToListAsync();
+            Assert.Equal(new[] { "alpha", "gamma" }, selected);
+
+            var groups = await context.Entities
+                .GroupBy(entity => entity.Active)
+                .OrderBy(group => group.Key)
+                .Select(group => new
+                {
+                    group.Key,
+                    Count = group.Count(),
+                    Total = group.Sum(entity => entity.Amount)
+                })
+                .ToListAsync();
+            Assert.Equal(2, groups.Count);
+            Assert.False(groups[0].Key);
+            Assert.Equal(1, groups[0].Count);
+            Assert.Equal(20m, groups[0].Total);
+            Assert.True(groups[1].Key);
+            Assert.Equal(2, groups[1].Count);
+            Assert.Equal(40m, groups[1].Total);
+
+            var page = await context.Entities
+                .OrderByDescending(entity => entity.Amount)
+                .ThenBy(entity => entity.Id)
+                .Skip(1)
+                .Take(2)
+                .Select(entity => entity.Name)
+                .ToListAsync();
+            Assert.Equal(new[] { "beta", "alpha" }, page);
+
+            var distinct = await context.Entities
+                .Select(entity => entity.Name)
+                .Distinct()
+                .OrderBy(name => name)
+                .ToListAsync();
+            Assert.Equal(new[] { "alpha", "beta", "gamma" }, distinct);
+
+            var largerExists = await context.Entities
+                .Where(entity => context.Entities.Any(other => other.Amount > entity.Amount))
+                .OrderBy(entity => entity.Amount)
+                .Select(entity => entity.Name)
+                .ToListAsync();
+            Assert.Equal(new[] { "alpha", "beta" }, largerExists);
+
+            var shaped = await context.Entities
+                .OrderBy(entity => entity.Amount)
+                .Select(entity => new
+                {
+                    entity.Name,
+                    Code = entity.Code ?? "none",
+                    Bucket = entity.Amount >= 20m ? "high" : "low"
+                })
+                .ToListAsync();
+            Assert.Equal("none", shaped[1].Code);
+            Assert.Equal("low", shaped[0].Bucket);
+            Assert.Equal("high", shaped[1].Bucket);
+            Assert.Equal("high", shaped[2].Bucket);
+
+            var helper = context.GetService<ISqlGenerationHelper>();
+            var quotedTable = helper.DelimitIdentifier(tableName, context.Schema);
+            var rawSelectSql = "SELECT * FROM " + quotedTable;
+            var rawNames = await context.Entities
+                .FromSqlRaw(rawSelectSql)
+                .Where(entity => entity.Amount >= 20m)
+                .OrderBy(entity => entity.Amount)
+                .Select(entity => entity.Name)
+                .ToListAsync();
+            Assert.Equal(new[] { "beta", "gamma" }, rawNames);
+
+            var maxSql = "SELECT MAX(" + helper.DelimitIdentifier("Amount") + ") AS "
+                + helper.DelimitIdentifier("Value")
+                + " FROM " + quotedTable;
+            var maxAmount = await context.Database
+                .SqlQueryRaw<decimal>(maxSql)
+                .SingleAsync();
+            Assert.Equal(30m, maxAmount);
+
+            var deleteSql = "DELETE FROM " + quotedTable
+                + " WHERE " + helper.DelimitIdentifier("Id")
+                + " = " + first.Id.ToString(CultureInfo.InvariantCulture);
+            var deleted = await context.Database.ExecuteSqlRawAsync(deleteSql);
+            Assert.Equal(1, deleted);
+            Assert.False(await context.Entities.AnyAsync(entity => entity.Id == first.Id));
+        }
+        finally
+        {
+            await context.CleanupAsync();
         }
     }
 
