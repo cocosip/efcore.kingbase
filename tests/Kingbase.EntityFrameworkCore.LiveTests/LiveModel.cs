@@ -36,6 +36,12 @@ public sealed class LiveEntity
     public double? DoubleValue { get; set; }
     public LiveStatus StatusNumeric { get; set; }
     public LiveStatus StatusText { get; set; }
+    public DateTime? TimestampPrecision0 { get; set; }
+    public DateTime? TimestampPrecision3 { get; set; }
+    public TimeOnly? TimePrecision0 { get; set; }
+    public TimeOnly? TimePrecision3 { get; set; }
+    public DateTimeOffset? OffsetPrecision3 { get; set; }
+    public TimeSpan? DurationPrecision3 { get; set; }
 }
 
 public enum LiveStatus
@@ -95,6 +101,12 @@ public sealed class LiveContext : DbContext
             entity.Property(value => value.Version).ValueGeneratedNever().IsConcurrencyToken();
             entity.Property(value => value.StatusNumeric).HasConversion<int>();
             entity.Property(value => value.StatusText).HasConversion<string>().HasMaxLength(16);
+            entity.Property(value => value.TimestampPrecision0).HasPrecision(0);
+            entity.Property(value => value.TimestampPrecision3).HasPrecision(3);
+            entity.Property(value => value.TimePrecision0).HasPrecision(0);
+            entity.Property(value => value.TimePrecision3).HasPrecision(3);
+            entity.Property(value => value.OffsetPrecision3).HasPrecision(3);
+            entity.Property(value => value.DurationPrecision3).HasPrecision(3);
             if (_applyFilter)
             {
                 entity.HasQueryFilter(value => value.Name != "hidden");

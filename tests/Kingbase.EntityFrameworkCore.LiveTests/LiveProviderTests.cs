@@ -1317,6 +1317,62 @@ public sealed class LiveProviderTests
         }
     }
 
+    [LiveTheory]
+    [MemberData(nameof(Modes))]
+    public async Task Type_mappings_temporal_precisions_and_offset_norms(KingbaseCompatibilityMode mode)
+    {
+        var (context, _) = LiveTestSupport.CreateContext(mode);
+        await using var _ = context;
+        await context.CreateAsync();
+        try
+        {
+            var values = NewEntity("values", Guid.NewGuid());
+            values.TimestampPrecision0 = new DateTime(2024, 2, 29, 12, 34, 56, DateTimeKind.Unspecified);
+            values.TimestampPrecision3 = new DateTime(2024, 2, 29, 12, 34, 56, 123, DateTimeKind.Unspecified);
+            values.TimePrecision0 = new TimeOnly(23, 59, 58);
+            values.TimePrecision3 = new TimeOnly(12, 34, 56, 789);
+            values.OffsetPrecision3 = new DateTimeOffset(2024, 2, 29, 20, 34, 56, 123, TimeSpan.FromHours(8));
+            values.DurationPrecision3 = TimeSpan.FromMilliseconds(1234);
+            var nulls = NewEntity("nulls", Guid.NewGuid());
+            context.Entities.AddRange(values, nulls);
+            await context.SaveChangesAsync();
+            context.ChangeTracker.Clear();
+
+            var loaded = await context.Entities.AsNoTracking().SingleAsync(entity => entity.Name == "values");
+            Assert.Equal(values.TimestampPrecision0, loaded.TimestampPrecision0);
+            Assert.Equal(DateTimeKind.Unspecified, loaded.TimestampPrecision0!.Value.Kind);
+            Assert.Equal(values.TimestampPrecision3, loaded.TimestampPrecision3);
+            Assert.Equal(values.TimePrecision0, loaded.TimePrecision0);
+            Assert.Equal(values.TimePrecision3, loaded.TimePrecision3);
+            Assert.NotNull(loaded.OffsetPrecision3);
+            Assert.Equal(TimeSpan.Zero, loaded.OffsetPrecision3!.Value.Offset);
+            Assert.Equal(new DateTime(2024, 2, 29, 12, 34, 56, 123, DateTimeKind.Utc), loaded.OffsetPrecision3.Value.UtcDateTime);
+            Assert.Equal(TimeSpan.FromMilliseconds(1234), loaded.DurationPrecision3);
+
+            var empty = await context.Entities.AsNoTracking().SingleAsync(entity => entity.Name == "nulls");
+            Assert.Null(empty.TimestampPrecision0);
+            Assert.Null(empty.TimestampPrecision3);
+            Assert.Null(empty.TimePrecision0);
+            Assert.Null(empty.TimePrecision3);
+            Assert.Null(empty.OffsetPrecision3);
+            Assert.Null(empty.DurationPrecision3);
+
+            Assert.Equal(
+                new[] { "values" },
+                await context.Entities.Where(entity => entity.TimestampPrecision3
+                        > new DateTime(2024, 2, 29, 12, 34, 56, 122, DateTimeKind.Unspecified)
+                        && entity.TimePrecision3 > new TimeOnly(12, 34, 56, 788)
+                        && entity.OffsetPrecision3
+                            > new DateTimeOffset(2024, 2, 29, 12, 34, 56, 122, TimeSpan.Zero)
+                        && entity.DurationPrecision3 > TimeSpan.FromMilliseconds(1233))
+                    .Select(entity => entity.Name).ToListAsync());
+        }
+        finally
+        {
+            await context.CleanupAsync();
+        }
+    }
+
     private static LiveEntity NewEntity(string name, Guid uid)
         => new()
         {

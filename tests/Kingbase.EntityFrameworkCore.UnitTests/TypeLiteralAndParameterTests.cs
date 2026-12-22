@@ -159,4 +159,29 @@ public sealed class TypeLiteralAndParameterTests
             Assert.Equal(input.UtcDateTime, actual.UtcDateTime);
         }
     }
+
+    [Fact]
+    public void SqlServer_temporal_literals_use_cast_because_typed_literals_are_rejected()
+    {
+        using var context = new TestContext(TestSupport.Options(KingbaseCompatibilityMode.SqlServer));
+        var source = context.GetService<IRelationalTypeMappingSource>();
+
+        Assert.Equal(
+            "CAST('2024-02-29' AS date)",
+            source.FindMapping(typeof(DateOnly))!.GenerateSqlLiteral(new DateOnly(2024, 2, 29)));
+        Assert.Equal(
+            "CAST('12:34:56.123000' AS time without time zone)",
+            source.FindMapping(typeof(TimeOnly))!.GenerateSqlLiteral(new TimeOnly(12, 34, 56, 123)));
+        Assert.Equal(
+            "CAST('2024-02-29 12:34:56.123000' AS datetime2)",
+            source.FindMapping(typeof(DateTime))!.GenerateSqlLiteral(
+                new DateTime(2024, 2, 29, 12, 34, 56, 123, DateTimeKind.Unspecified)));
+        Assert.Equal(
+            "CAST('2024-02-29 12:34:56.123000+00' AS timestamptz)",
+            source.FindMapping(typeof(DateTimeOffset))!.GenerateSqlLiteral(
+                new DateTimeOffset(2024, 2, 29, 20, 34, 56, 123, TimeSpan.FromHours(8))));
+        Assert.Equal(
+            "CAST('1234000 microseconds' AS interval)",
+            source.FindMapping(typeof(TimeSpan))!.GenerateSqlLiteral(TimeSpan.FromMilliseconds(1234)));
+    }
 }

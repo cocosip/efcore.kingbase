@@ -176,13 +176,26 @@ internal sealed class KingbaseTypeMapping : RelationalTypeMapping
                 _ => throw new NotSupportedException($"Unsupported compatibility mode '{_mode}'.")
             },
             "uuid" => $"'{((Guid)providerValue).ToString("D", CultureInfo.InvariantCulture)}'",
-            "date" => _mode == KingbaseCompatibilityMode.Oracle
-                ? $"DATE '{((DateTime)providerValue).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}'"
-                : $"DATE '{((DateOnly)providerValue).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}'",
-            "time without time zone" => $"TIME '{((TimeOnly)providerValue).ToString("HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}'",
-            "timestamp without time zone" => $"TIMESTAMP '{((DateTime)providerValue).ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}'",
-            "timestamp with time zone" => $"TIMESTAMPTZ '{((DateTimeOffset)providerValue).ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}+00'",
-            "interval" => $"INTERVAL '{((TimeSpan)providerValue).Ticks / 10} microseconds'",
+            "date" => _mode switch
+            {
+                KingbaseCompatibilityMode.Oracle =>
+                    $"DATE '{((DateTime)providerValue).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}'",
+                KingbaseCompatibilityMode.SqlServer =>
+                    $"CAST('{((DateOnly)providerValue).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}' AS date)",
+                _ => $"DATE '{((DateOnly)providerValue).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}'"
+            },
+            "time without time zone" => _mode == KingbaseCompatibilityMode.SqlServer
+                ? $"CAST('{((TimeOnly)providerValue).ToString("HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}' AS time without time zone)"
+                : $"TIME '{((TimeOnly)providerValue).ToString("HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}'",
+            "timestamp without time zone" => _mode == KingbaseCompatibilityMode.SqlServer
+                ? $"CAST('{((DateTime)providerValue).ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}' AS datetime2)"
+                : $"TIMESTAMP '{((DateTime)providerValue).ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}'",
+            "timestamp with time zone" => _mode == KingbaseCompatibilityMode.SqlServer
+                ? $"CAST('{((DateTimeOffset)providerValue).ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}+00' AS timestamptz)"
+                : $"TIMESTAMPTZ '{((DateTimeOffset)providerValue).ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}+00'",
+            "interval" => _mode == KingbaseCompatibilityMode.SqlServer
+                ? $"CAST('{((TimeSpan)providerValue).Ticks / 10} microseconds' AS interval)"
+                : $"INTERVAL '{((TimeSpan)providerValue).Ticks / 10} microseconds'",
             _ => base.GenerateNonNullSqlLiteral(providerValue)
         };
     }

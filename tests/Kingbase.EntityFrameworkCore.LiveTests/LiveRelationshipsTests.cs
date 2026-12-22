@@ -240,7 +240,7 @@ public sealed class LiveRelationshipsTests
         }
     }
 
-    [LiveTheory(Skip = "BLOCKED by KingbaseConnector: EF split queries hold the root reader while opening child readers on the same connection; KingbaseConnection.BeginExecution throws 'A Kingbase command or Reader already owns this connection.' Remove this skip once the driver permits EF split-query execution (EV-062).")]
+    [LiveTheory(Skip = "BLOCKED by KingbaseConnector: EF Core 10 split queries keep the root reader open while opening child readers on the same connection; KingbaseConnection.BeginExecution throws 'A Kingbase command or Reader already owns this connection.' No public driver buffering/multiple-reader capability is available (EV-062, EV-078).")]
     [MemberData(nameof(Modes))]
     public async Task Split_query_with_collection_include_executes_like_single_query(KingbaseCompatibilityMode mode)
     {
