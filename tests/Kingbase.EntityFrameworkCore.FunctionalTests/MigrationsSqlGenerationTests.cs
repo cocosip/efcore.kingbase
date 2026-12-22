@@ -318,7 +318,7 @@ public sealed class MigrationsSqlGenerationTests
     [InlineData(KingbaseCompatibilityMode.PostgreSql, "ALTER TABLE \"app\".\"Item\" RENAME TO \"Renamed\"")]
     [InlineData(KingbaseCompatibilityMode.MySql, "ALTER TABLE `app`.`Item` RENAME TO `Renamed`")]
     [InlineData(KingbaseCompatibilityMode.Oracle, "ALTER TABLE \"app\".\"Item\" RENAME TO \"Renamed\"")]
-    [InlineData(KingbaseCompatibilityMode.SqlServer, "sp_rename")]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, "ALTER TABLE [app].[Item] RENAME TO [Renamed]")]
     public void Rename_table_is_scoped_and_mode_specific(
         KingbaseCompatibilityMode mode,
         string expectedFragment)
@@ -329,6 +329,28 @@ public sealed class MigrationsSqlGenerationTests
         {
             Name = "Item",
             NewName = "Renamed"
+        });
+
+        Assert.Contains(expectedFragment, sql, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(KingbaseCompatibilityMode.PostgreSql, "ALTER INDEX \"app\".\"IX_Item_Name\" RENAME TO \"IX_New\"")]
+    [InlineData(KingbaseCompatibilityMode.MySql, "ALTER INDEX `app`.`IX_Item_Name` RENAME TO `IX_New`")]
+    [InlineData(KingbaseCompatibilityMode.Oracle, "ALTER INDEX \"app\".\"IX_Item_Name\" RENAME TO \"IX_New\"")]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, "ALTER INDEX [app].[IX_Item_Name] RENAME TO [IX_New]")]
+    public void Rename_index_uses_alter_index_for_all_modes(
+        KingbaseCompatibilityMode mode,
+        string expectedFragment)
+    {
+        using var context = Create(mode);
+
+        var sql = Generate(context, new RenameIndexOperation
+        {
+            Schema = "app",
+            Table = "Item",
+            Name = "IX_Item_Name",
+            NewName = "IX_New"
         });
 
         Assert.Contains(expectedFragment, sql, StringComparison.Ordinal);
@@ -466,7 +488,7 @@ public sealed class MigrationsSqlGenerationTests
     }
 
     [Fact]
-    public void SqlServer_rename_operations_use_unicode_literals_and_qualified_objects()
+    public void SqlServer_rename_operations_use_quoted_identifiers_and_alter_syntax()
     {
         using var context = Create(KingbaseCompatibilityMode.SqlServer, schema: "应用");
         var sql = Generate(context,
@@ -474,10 +496,10 @@ public sealed class MigrationsSqlGenerationTests
             new RenameColumnOperation { Schema = "应用", Table = "新表", Name = "旧列", NewName = "新列" },
             new RenameIndexOperation { Schema = "应用", Table = "新表", Name = "旧索引", NewName = "新索引" });
 
-        Assert.Contains("EXEC sp_rename N'应用.旧表', N'新表'", sql, StringComparison.Ordinal);
-        Assert.Contains("EXEC sp_rename N'应用.新表.旧列', N'新列', N'COLUMN'", sql, StringComparison.Ordinal);
-        Assert.Contains("EXEC sp_rename N'应用.新表.旧索引', N'新索引', N'INDEX'", sql, StringComparison.Ordinal);
-        Assert.DoesNotContain("EXEC sp_rename '", sql, StringComparison.Ordinal);
+        Assert.Contains("ALTER TABLE [应用].[旧表] RENAME TO [新表]", sql, StringComparison.Ordinal);
+        Assert.Contains("ALTER TABLE [应用].[新表] RENAME COLUMN [旧列] TO [新列]", sql, StringComparison.Ordinal);
+        Assert.Contains("ALTER INDEX [应用].[旧索引] RENAME TO [新索引]", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("sp_rename", sql, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

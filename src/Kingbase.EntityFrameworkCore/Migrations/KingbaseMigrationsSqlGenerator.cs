@@ -665,23 +665,12 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         IModel? model,
         MigrationCommandListBuilder builder)
     {
-        if (_mode == KingbaseCompatibilityMode.SqlServer)
-        {
-            builder.Append("EXEC sp_rename ")
-                .Append(NStringLiteral(TableObjectName(operation.Schema, operation.Table, operation.Name)))
-                .Append(", ")
-                .Append(NStringLiteral(operation.NewName))
-                .Append(", N'COLUMN'");
-        }
-        else
-        {
-            builder.Append("ALTER TABLE ")
-                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Table, operation.Schema))
-                .Append(" RENAME COLUMN ")
-                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name))
-                .Append(" TO ")
-                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.NewName));
-        }
+        builder.Append("ALTER TABLE ")
+            .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Table, operation.Schema))
+            .Append(" RENAME COLUMN ")
+            .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name))
+            .Append(" TO ")
+            .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.NewName));
 
         builder.AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
         EndStatement(builder);
@@ -692,20 +681,10 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         IModel? model,
         MigrationCommandListBuilder builder)
     {
-        if (_mode == KingbaseCompatibilityMode.SqlServer)
-        {
-            builder.Append("EXEC sp_rename ")
-                .Append(NStringLiteral(TableObjectName(operation.Schema, operation.Name)))
-                .Append(", ")
-                .Append(NStringLiteral(operation.NewName!));
-        }
-        else
-        {
-            builder.Append("ALTER TABLE ")
-                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name, operation.Schema))
-                .Append(" RENAME TO ")
-                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.NewName!));
-        }
+        builder.Append("ALTER TABLE ")
+            .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name, operation.Schema))
+            .Append(" RENAME TO ")
+            .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.NewName!));
 
         builder.AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
         EndStatement(builder);
@@ -716,30 +695,10 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         IModel? model,
         MigrationCommandListBuilder builder)
     {
-        if (_mode == KingbaseCompatibilityMode.MySql)
-        {
-            builder.Append("ALTER TABLE ")
-                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Table!, operation.Schema))
-                .Append(" RENAME INDEX ")
-                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name))
-                .Append(" TO ")
-                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.NewName!));
-        }
-        else if (_mode == KingbaseCompatibilityMode.SqlServer)
-        {
-            builder.Append("EXEC sp_rename ")
-                .Append(NStringLiteral(TableObjectName(operation.Schema, operation.Table!, operation.Name)))
-                .Append(", ")
-                .Append(NStringLiteral(operation.NewName!))
-                .Append(", N'INDEX'");
-        }
-        else
-        {
-            builder.Append("ALTER INDEX ")
-                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name, operation.Schema))
-                .Append(" RENAME TO ")
-                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.NewName));
-        }
+        builder.Append("ALTER INDEX ")
+            .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name, operation.Schema))
+            .Append(" RENAME TO ")
+            .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.NewName));
 
         builder.AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
         EndStatement(builder);
