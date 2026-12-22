@@ -127,7 +127,7 @@ internal sealed class KingbaseQuerySqlGenerator : QuerySqlGenerator
         }
         else if (_mode == KingbaseCompatibilityMode.MySql && selectExpression.Offset is not null)
         {
-            Sql.AppendLine().Append("LIMIT 18446744073709551615");
+            Sql.AppendLine().Append("LIMIT 9223372036854775807");
         }
 
         if (selectExpression.Offset is not null)

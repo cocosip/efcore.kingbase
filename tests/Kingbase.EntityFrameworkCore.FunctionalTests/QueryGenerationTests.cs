@@ -87,10 +87,10 @@ public sealed class QueryGenerationTests
         using var context = Create(KingbaseCompatibilityMode.MySql);
         var sql = context.Entities.OrderBy(entity => entity.Id).Skip(5).ToQueryString();
 
-        Assert.Contains("LIMIT 18446744073709551615", sql, StringComparison.Ordinal);
+        Assert.Contains("LIMIT 9223372036854775807", sql, StringComparison.Ordinal);
         Assert.Contains("OFFSET ", sql, StringComparison.Ordinal);
         Assert.True(
-            sql.IndexOf("LIMIT 18446744073709551615", StringComparison.Ordinal)
+        sql.IndexOf("LIMIT 9223372036854775807", StringComparison.Ordinal)
                 < sql.IndexOf("OFFSET ", StringComparison.Ordinal));
     }
 

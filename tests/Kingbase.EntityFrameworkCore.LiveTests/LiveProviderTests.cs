@@ -466,6 +466,46 @@ public sealed class LiveProviderTests
         }
     }
 
+    [LiveTheory]
+    [MemberData(nameof(Modes))]
+    public async Task Query_offset_only_paging_empty_pages_and_unordered_take(KingbaseCompatibilityMode mode)
+    {
+        var (context, _) = LiveTestSupport.CreateContext(mode);
+        await using var _ = context;
+        await context.CreateAsync();
+        try
+        {
+            foreach (var name in new[] { "alpha", "beta", "gamma", "delta", "epsilon" })
+            {
+                context.Entities.Add(NewEntity(name, Guid.NewGuid()));
+            }
+            await context.SaveChangesAsync();
+
+            Assert.Equal(
+                new[] { "delta", "epsilon", "gamma" },
+                await context.Entities.OrderBy(entity => entity.Name).Skip(2).Select(entity => entity.Name).ToListAsync());
+            Assert.Empty(
+                await context.Entities.OrderBy(entity => entity.Name).Skip(99).Select(entity => entity.Name).ToListAsync());
+            Assert.Empty(
+                await context.Entities.OrderBy(entity => entity.Name).Take(0).Select(entity => entity.Name).ToListAsync());
+            Assert.Equal(
+                new[] { "epsilon", "gamma" },
+                await context.Entities.OrderBy(entity => entity.Name).Skip(3).Take(10).Select(entity => entity.Name).ToListAsync());
+            Assert.Equal(
+                new[] { "epsilon" },
+                await context.Entities.OrderByDescending(entity => entity.Name).Skip(1).Take(1).Select(entity => entity.Name).ToListAsync());
+            var unordered = await context.Entities.Take(2).Select(entity => entity.Name).ToListAsync();
+            Assert.Equal(2, unordered.Count);
+            Assert.Equal(5, await context.Entities.CountAsync());
+            Assert.Equal(0, await context.Entities.CountAsync(entity => entity.Name == "none"));
+            Assert.False(await context.Entities.AnyAsync(entity => entity.Name == "none"));
+        }
+        finally
+        {
+            await context.CleanupAsync();
+        }
+    }
+
     private static LiveEntity NewEntity(string name, Guid uid)
         => new()
         {
