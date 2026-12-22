@@ -56,6 +56,18 @@ internal sealed class KingbaseQuerySqlGenerator : QuerySqlGenerator
             return sqlBinary;
         }
 
+        if (_mode == KingbaseCompatibilityMode.MySql
+            && sqlBinary.Type == typeof(int)
+            && sqlBinary.OperatorType is ExpressionType.Add or ExpressionType.Subtract
+                or ExpressionType.Multiply or ExpressionType.Divide or ExpressionType.Modulo
+                or ExpressionType.And or ExpressionType.Or or ExpressionType.ExclusiveOr)
+        {
+            Sql.Append("CAST(");
+            var result = base.VisitSqlBinary(sqlBinary);
+            Sql.Append(" AS int)");
+            return result;
+        }
+
         return base.VisitSqlBinary(sqlBinary);
     }
 

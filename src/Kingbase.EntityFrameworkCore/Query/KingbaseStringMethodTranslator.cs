@@ -149,7 +149,7 @@ internal sealed class KingbaseStringMethodTranslator : IMethodCallTranslator
 
             if (_mode == KingbaseCompatibilityMode.SqlServer)
             {
-                return Function(name, [instance, start, _sqlExpressionFactory.Constant(int.MaxValue)], typeof(string), _stringMapping);
+                return Function(name, [instance, start, Length(instance)], typeof(string), _stringMapping);
             }
 
             return Function(name, [instance, start], typeof(string), _stringMapping);

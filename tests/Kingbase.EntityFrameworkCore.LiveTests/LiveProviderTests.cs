@@ -506,6 +506,107 @@ public sealed class LiveProviderTests
         }
     }
 
+    [LiveTheory]
+    [MemberData(nameof(Modes))]
+    public async Task Query_string_function_translations_and_null_semantics(KingbaseCompatibilityMode mode)
+    {
+        var (context, _) = LiveTestSupport.CreateContext(mode);
+        await using var _ = context;
+        await context.CreateAsync();
+        try
+        {
+            context.Entities.AddRange(
+                NewEntity("  Abc Def  ", Guid.NewGuid()),
+                NewEntity("Hello", Guid.NewGuid()),
+                NewEntity("abcABCxyz", Guid.NewGuid()));
+            await context.SaveChangesAsync();
+
+            var rows = await context.Entities
+                .OrderBy(entity => entity.Id)
+                .Select(entity => new
+                {
+                    entity.Name,
+                    Upper = entity.Name.ToUpper(),
+                    Lower = entity.Name.ToLower(),
+                    Trimmed = entity.Name.Trim(),
+                    Left = entity.Name.TrimStart(),
+                    Right = entity.Name.TrimEnd(),
+                    Replaced = entity.Name.Replace("l", "L"),
+                    Sub1 = entity.Name.Substring(1),
+                    Sub2 = entity.Name.Substring(1, 2),
+                    Index = entity.Name.IndexOf("b"),
+                    HasB = entity.Name.Contains("bc"),
+                    Starts = entity.Name.StartsWith("  A"),
+                    Ends = entity.Name.EndsWith("  "),
+                    Length = entity.Name.Length,
+                    Empty = string.IsNullOrEmpty(entity.Name),
+                    NullUpper = entity.Code!.ToUpper(),
+                    NullTrim = entity.Code!.Trim(),
+                    NullReplace = entity.Code!.Replace("a", "b"),
+                    NullSub = entity.Code!.Substring(1),
+                    NullEmpty = string.IsNullOrEmpty(entity.Code)
+                })
+                .ToListAsync();
+
+            Assert.Equal(3, rows.Count);
+            Assert.Equal("  ABC DEF  ", rows[0].Upper);
+            Assert.Equal("  abc def  ", rows[0].Lower);
+            Assert.Equal("Abc Def", rows[0].Trimmed);
+            Assert.Equal("Abc Def  ", rows[0].Left);
+            Assert.Equal("  Abc Def", rows[0].Right);
+            Assert.Equal("  Abc Def  ", rows[0].Replaced);
+            Assert.Equal(" Abc Def  ", rows[0].Sub1);
+            Assert.Equal(" A", rows[0].Sub2);
+            Assert.Equal(3, rows[0].Index);
+            Assert.True(rows[0].HasB);
+            Assert.True(rows[0].Starts);
+            Assert.True(rows[0].Ends);
+            Assert.Equal(11, rows[0].Length);
+            Assert.False(rows[0].Empty);
+
+            Assert.Equal("HELLO", rows[1].Upper);
+            Assert.Equal("hello", rows[1].Lower);
+            Assert.Equal("Hello", rows[1].Trimmed);
+            Assert.Equal("HeLLo", rows[1].Replaced);
+            Assert.Equal("ello", rows[1].Sub1);
+            Assert.Equal("el", rows[1].Sub2);
+            Assert.Equal(-1, rows[1].Index);
+            Assert.False(rows[1].HasB);
+            Assert.False(rows[1].Starts);
+            Assert.False(rows[1].Ends);
+            Assert.Equal(5, rows[1].Length);
+
+            Assert.Equal("ABCABCXYZ", rows[2].Upper);
+            Assert.Equal("abcabcxyz", rows[2].Lower);
+            Assert.Equal("abcABCxyz", rows[2].Replaced);
+            Assert.Equal("bcABCxyz", rows[2].Sub1);
+            Assert.Equal("bc", rows[2].Sub2);
+            Assert.Equal(1, rows[2].Index);
+            Assert.True(rows[2].HasB);
+            Assert.Equal(9, rows[2].Length);
+
+            foreach (var row in rows)
+            {
+                Assert.Null(row.NullUpper);
+                Assert.Null(row.NullTrim);
+                Assert.Null(row.NullReplace);
+                Assert.Null(row.NullSub);
+                Assert.True(row.NullEmpty);
+            }
+
+            var matchingNames = await context.Entities
+                .Where(entity => entity.Name.Trim().ToLower().Contains("abc"))
+                .OrderBy(entity => entity.Name)
+                .Select(entity => entity.Name)
+                .ToListAsync();
+            Assert.Equal(new[] { "  Abc Def  ", "abcABCxyz" }, matchingNames);
+        }
+        finally
+        {
+            await context.CleanupAsync();
+        }
+    }
+
     private static LiveEntity NewEntity(string name, Guid uid)
         => new()
         {

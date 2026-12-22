@@ -184,4 +184,27 @@ public sealed class QueryGenerationTests
 
         Assert.Contains("translate", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public void SqlServer_single_argument_substring_uses_a_sentinel_length_instead_of_int_max()
+    {
+        using var context = Create(KingbaseCompatibilityMode.SqlServer);
+
+        var sql = context.Entities.Select(entity => entity.Name.Substring(1)).ToQueryString();
+
+        Assert.Contains("SUBSTRING", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("LEN(", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("2147483647", sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MySql_integer_projection_arithmetic_is_cast_to_int()
+    {
+        using var context = Create(KingbaseCompatibilityMode.MySql);
+
+        var sql = context.Entities.Select(entity => entity.Id - 1).ToQueryString();
+
+        Assert.Contains("CAST(", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(" AS int)", sql, StringComparison.OrdinalIgnoreCase);
+    }
 }
