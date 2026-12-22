@@ -895,6 +895,124 @@ public sealed class LiveProviderTests
         }
     }
 
+    [LiveTheory]
+    [MemberData(nameof(Modes))]
+    public async Task Query_global_filters_apply_to_queries_and_bulk_dml(KingbaseCompatibilityMode mode)
+    {
+        var (context, _) = LiveTestSupport.CreateContext(mode, applyFilter: true);
+        await using var _ = context;
+        await context.CreateAsync();
+        try
+        {
+            var visible = NewEntity("visible", Guid.NewGuid());
+            visible.Amount = 10m;
+            var hidden = NewEntity("hidden", Guid.NewGuid());
+            hidden.Amount = 20m;
+            var other = NewEntity("other", Guid.NewGuid());
+            other.Amount = 30m;
+            context.Entities.AddRange(visible, hidden, other);
+            await context.SaveChangesAsync();
+
+            Assert.Equal(
+                new[] { "other", "visible" },
+                await context.Entities.OrderBy(entity => entity.Name).Select(entity => entity.Name).ToListAsync());
+            Assert.Null(await context.Entities.SingleOrDefaultAsync(entity => entity.Name == "hidden"));
+            Assert.Equal(2, await context.Entities.CountAsync());
+            Assert.Equal(
+                new[] { "hidden", "other", "visible" },
+                await context.Entities.IgnoreQueryFilters().OrderBy(entity => entity.Name)
+                    .Select(entity => entity.Name).ToListAsync());
+
+            Assert.Equal(
+                2,
+                await context.Entities.ExecuteUpdateAsync(setters => setters.SetProperty(entity => entity.Amount, 99m)));
+            var afterUpdate = await context.Entities.IgnoreQueryFilters().OrderBy(entity => entity.Name)
+                .Select(entity => new { entity.Name, entity.Amount }).ToListAsync();
+            Assert.Equal(20m, afterUpdate[0].Amount);
+            Assert.Equal("hidden", afterUpdate[0].Name);
+            Assert.Equal(99m, afterUpdate[1].Amount);
+            Assert.Equal(99m, afterUpdate[2].Amount);
+
+            Assert.Equal(2, await context.Entities.ExecuteDeleteAsync());
+            var remaining = await context.Entities.IgnoreQueryFilters().Select(entity => entity.Name).ToListAsync();
+            Assert.Equal(new[] { "hidden" }, remaining);
+            Assert.Empty(await context.Entities.ToListAsync());
+        }
+        finally
+        {
+            await context.CleanupAsync();
+        }
+    }
+
+    [LiveTheory]
+    [MemberData(nameof(Modes))]
+    public async Task Query_left_and_cross_joins_correlated_scalars_and_aggregates(KingbaseCompatibilityMode mode)
+    {
+        var (context, _) = LiveTestSupport.CreateContext(mode);
+        await using var _ = context;
+        await context.CreateAsync();
+        try
+        {
+            var amounts = new[] { 10m, 20m, 30m };
+            for (var index = 0; index < amounts.Length; index++)
+            {
+                var entity = NewEntity("row" + index, Guid.NewGuid());
+                entity.Amount = amounts[index];
+                context.Entities.Add(entity);
+            }
+            await context.SaveChangesAsync();
+
+            var leftJoined = await (
+                    from entity in context.Entities
+                    join other in context.Entities on entity.Id + 1 equals other.Id into matches
+                    from match in matches.DefaultIfEmpty()
+                    orderby entity.Id
+                    select new { entity.Name, MatchName = match == null ? null : match.Name })
+                .ToListAsync();
+            Assert.Equal(3, leftJoined.Count);
+            Assert.Equal("row1", leftJoined[0].MatchName);
+            Assert.Equal("row2", leftJoined[1].MatchName);
+            Assert.Null(leftJoined[2].MatchName);
+
+            var crossed = await (
+                    from entity in context.Entities
+                    from other in context.Entities
+                    orderby entity.Id, other.Id
+                    select entity.Name + ":" + other.Name)
+                .ToListAsync();
+            Assert.Equal(
+                new[]
+                {
+                    "row0:row0", "row0:row1", "row0:row2",
+                    "row1:row0", "row1:row1", "row1:row2",
+                    "row2:row0", "row2:row1", "row2:row2"
+                },
+                crossed);
+
+            var lowerCounts = await context.Entities
+                .OrderBy(entity => entity.Id)
+                .Select(entity => new
+                {
+                    entity.Name,
+                    LowerCount = context.Entities.Count(other => other.Amount < entity.Amount)
+                })
+                .ToListAsync();
+            Assert.Equal(new[] { 0, 1, 2 }, lowerCounts.Select(row => row.LowerCount));
+
+            Assert.Equal(3, await context.Entities.CountAsync());
+            Assert.Equal(3L, await context.Entities.LongCountAsync());
+            Assert.Equal(60m, await context.Entities.SumAsync(entity => entity.Amount));
+            Assert.Equal(10m, await context.Entities.MinAsync(entity => entity.Amount));
+            Assert.Equal(30m, await context.Entities.MaxAsync(entity => entity.Amount));
+            Assert.Equal(20m, await context.Entities.AverageAsync(entity => entity.Amount));
+            Assert.Equal(6, await context.Entities.SumAsync(entity => entity.Id));
+        }
+        finally
+        {
+            await context.CleanupAsync();
+        }
+    }
+
     private static LiveEntity NewEntity(string name, Guid uid)
         => new()
         {

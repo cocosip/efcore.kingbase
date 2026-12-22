@@ -222,4 +222,27 @@ public sealed class QueryGenerationTests
         Assert.Contains("CAST(TRUNC(", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(") AS " + targetType + ")", sql, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Theory]
+    [InlineData(KingbaseCompatibilityMode.PostgreSql)]
+    [InlineData(KingbaseCompatibilityMode.Oracle)]
+    [InlineData(KingbaseCompatibilityMode.MySql)]
+    [InlineData(KingbaseCompatibilityMode.SqlServer)]
+    public void Aggregate_integer_sum_is_cast_to_int_and_sqlserver_long_count_to_bigint(
+        KingbaseCompatibilityMode mode)
+    {
+        using var context = Create(mode);
+
+        var sql = context.Entities
+            .GroupBy(entity => entity.Active)
+            .Select(group => new { Sum = group.Sum(entity => entity.Id), LongCount = group.LongCount() })
+            .ToQueryString();
+
+        Assert.Contains("CAST(SUM(", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(" AS int)", sql, StringComparison.OrdinalIgnoreCase);
+        if (mode == KingbaseCompatibilityMode.SqlServer)
+        {
+            Assert.Contains(" AS bigint)", sql, StringComparison.OrdinalIgnoreCase);
+        }
+    }
 }

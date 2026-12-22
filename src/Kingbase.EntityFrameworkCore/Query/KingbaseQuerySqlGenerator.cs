@@ -19,11 +19,22 @@ internal sealed class KingbaseQuerySqlGenerator : QuerySqlGenerator
     protected override Expression VisitSqlFunction(SqlFunctionExpression sqlFunctionExpression)
     {
         if (sqlFunctionExpression.Type == typeof(int)
-            && string.Equals(sqlFunctionExpression.Name, "COUNT", StringComparison.OrdinalIgnoreCase))
+            && (string.Equals(sqlFunctionExpression.Name, "COUNT", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(sqlFunctionExpression.Name, "SUM", StringComparison.OrdinalIgnoreCase)))
         {
             Sql.Append("CAST(");
             var result = base.VisitSqlFunction(sqlFunctionExpression);
             Sql.Append(" AS int)");
+            return result;
+        }
+
+        if (_mode == KingbaseCompatibilityMode.SqlServer
+            && sqlFunctionExpression.Type == typeof(long)
+            && string.Equals(sqlFunctionExpression.Name, "COUNT", StringComparison.OrdinalIgnoreCase))
+        {
+            Sql.Append("CAST(");
+            var result = base.VisitSqlFunction(sqlFunctionExpression);
+            Sql.Append(" AS bigint)");
             return result;
         }
 

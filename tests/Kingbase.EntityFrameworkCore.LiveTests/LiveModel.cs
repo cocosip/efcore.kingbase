@@ -34,23 +34,27 @@ public sealed class LiveContext : DbContext
     private readonly string _tableName;
     private readonly string _schema;
     private readonly KingbaseCompatibilityMode _mode;
+    private readonly bool _applyFilter;
 
     public LiveContext(
         DbContextOptions<LiveContext> options,
         string tableName,
         string schema,
-        KingbaseCompatibilityMode mode)
+        KingbaseCompatibilityMode mode,
+        bool applyFilter = false)
         : base(options)
     {
         _tableName = tableName;
         _schema = schema;
         _mode = mode;
+        _applyFilter = applyFilter;
     }
 
     public DbSet<LiveEntity> Entities => Set<LiveEntity>();
     public string TableName => _tableName;
     public string Schema => _schema;
     public KingbaseCompatibilityMode Mode => _mode;
+    public bool ApplyFilter => _applyFilter;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -73,6 +77,10 @@ public sealed class LiveContext : DbContext
             entity.Property(value => value.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
             entity.Property(value => value.Uid).ValueGeneratedNever();
             entity.Property(value => value.Version).ValueGeneratedNever().IsConcurrencyToken();
+            if (_applyFilter)
+            {
+                entity.HasQueryFilter(value => value.Name != "hidden");
+            }
         });
     }
 
@@ -113,7 +121,7 @@ public sealed class LiveModelCacheKeyFactory : IModelCacheKeyFactory
 {
     public object Create(DbContext context, bool designTime)
         => context is LiveContext live
-            ? (context.GetType(), live.TableName, live.Schema, live.Mode, designTime)
+            ? (context.GetType(), live.TableName, live.Schema, live.Mode, live.ApplyFilter, designTime)
             : (context.GetType(), designTime);
 }
 
@@ -154,17 +162,20 @@ public static class LiveTestSupport
         return new LiveSettings(connectionString, schema);
     }
 
-    public static (LiveContext Context, string TableName) CreateContext(KingbaseCompatibilityMode mode)
+    public static (LiveContext Context, string TableName) CreateContext(
+        KingbaseCompatibilityMode mode,
+        bool applyFilter = false)
     {
         var settings = GetSettings(mode);
         var tableName = "L_" + Guid.NewGuid().ToString("N")[..16];
-        return (CreateContext(mode, tableName, settings), tableName);
+        return (CreateContext(mode, tableName, settings, applyFilter), tableName);
     }
 
     public static LiveContext CreateContext(
         KingbaseCompatibilityMode mode,
         string tableName,
-        LiveSettings settings)
+        LiveSettings settings,
+        bool applyFilter = false)
     {
         var options = new DbContextOptionsBuilder<LiveContext>()
             .UseKingbase(settings.ConnectionString, mode)
@@ -178,7 +189,7 @@ public static class LiveTestSupport
                 .Options;
         }
 
-        return new LiveContext(options, tableName, settings.Schema, mode);
+        return new LiveContext(options, tableName, settings.Schema, mode, applyFilter);
     }
 }
 
