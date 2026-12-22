@@ -558,17 +558,8 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         MigrationCommandListBuilder builder,
         bool terminate = true)
     {
-        builder.Append("DROP INDEX ");
-        if (_mode is KingbaseCompatibilityMode.MySql or KingbaseCompatibilityMode.SqlServer)
-        {
-            builder.Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name))
-                .Append(" ON ")
-                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Table!, operation.Schema));
-        }
-        else
-        {
-            builder.Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name, operation.Schema));
-        }
+        builder.Append("DROP INDEX ")
+            .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name, operation.Schema));
 
         builder.AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
         if (terminate)
@@ -583,15 +574,10 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         MigrationCommandListBuilder builder,
         bool terminate = true)
     {
-        if (_mode != KingbaseCompatibilityMode.MySql)
-        {
-            base.Generate(operation, model, builder, terminate);
-            return;
-        }
-
         builder.Append("ALTER TABLE ")
             .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Table, operation.Schema))
-            .Append(" DROP PRIMARY KEY");
+            .Append(" DROP CONSTRAINT ")
+            .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name));
         if (terminate)
         {
             builder.AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
@@ -605,15 +591,9 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         MigrationCommandListBuilder builder,
         bool terminate = true)
     {
-        if (_mode != KingbaseCompatibilityMode.MySql)
-        {
-            base.Generate(operation, model, builder, terminate);
-            return;
-        }
-
         builder.Append("ALTER TABLE ")
             .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Table, operation.Schema))
-            .Append(" DROP FOREIGN KEY ")
+            .Append(" DROP CONSTRAINT ")
             .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name));
         if (terminate)
         {
@@ -627,15 +607,9 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         IModel? model,
         MigrationCommandListBuilder builder)
     {
-        if (_mode != KingbaseCompatibilityMode.MySql)
-        {
-            base.Generate(operation, model, builder);
-            return;
-        }
-
         builder.Append("ALTER TABLE ")
             .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Table, operation.Schema))
-            .Append(" DROP INDEX ")
+            .Append(" DROP CONSTRAINT ")
             .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name))
             .AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
         EndStatement(builder);
@@ -646,15 +620,9 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         IModel? model,
         MigrationCommandListBuilder builder)
     {
-        if (_mode != KingbaseCompatibilityMode.MySql)
-        {
-            base.Generate(operation, model, builder);
-            return;
-        }
-
         builder.Append("ALTER TABLE ")
             .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Table, operation.Schema))
-            .Append(" DROP CHECK ")
+            .Append(" DROP CONSTRAINT ")
             .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name))
             .AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
         EndStatement(builder);
@@ -710,13 +678,13 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         MigrationCommandListBuilder builder)
     {
         var columnType = operation.ColumnType ?? GetColumnType(operation.Schema, operation.Table, operation.Name, operation, model);
-        if (_mode is KingbaseCompatibilityMode.MySql or KingbaseCompatibilityMode.Oracle)
+        if (_mode == KingbaseCompatibilityMode.MySql)
         {
             builder.Append("ALTER TABLE ")
                 .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Table, operation.Schema))
-                .Append(_mode == KingbaseCompatibilityMode.MySql ? " MODIFY COLUMN " : " MODIFY (");
+                .Append(" MODIFY COLUMN ");
             ColumnDefinition(operation.Schema, operation.Table, operation.Name, operation, model, builder);
-            builder.AppendLine(_mode == KingbaseCompatibilityMode.MySql ? ";" : ");");
+            builder.AppendLine(";");
             EndStatement(builder);
             AppendColumnComment(
                 operation.Schema,

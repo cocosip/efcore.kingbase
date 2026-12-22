@@ -110,7 +110,7 @@ public sealed class MigrationsSqlGenerationTests
 
     [Theory]
     [InlineData(KingbaseCompatibilityMode.PostgreSql, "\"app\".\"Item\"", "TYPE bigint")]
-    [InlineData(KingbaseCompatibilityMode.Oracle, "\"app\".\"Item\"", "MODIFY (")]
+    [InlineData(KingbaseCompatibilityMode.Oracle, "\"app\".\"Item\"", "TYPE number(19,0)")]
     [InlineData(KingbaseCompatibilityMode.MySql, "`app`.`Item`", "MODIFY COLUMN")]
     [InlineData(KingbaseCompatibilityMode.SqlServer, "[app].[Item]", "ALTER COLUMN")]
     public void Alter_column_uses_mode_specific_syntax_and_scoped_table(
@@ -359,9 +359,9 @@ public sealed class MigrationsSqlGenerationTests
     [Theory]
     [InlineData(KingbaseCompatibilityMode.PostgreSql, "DROP INDEX \"app\".\"IX_Item_Name\"")]
     [InlineData(KingbaseCompatibilityMode.Oracle, "DROP INDEX \"app\".\"IX_Item_Name\"")]
-    [InlineData(KingbaseCompatibilityMode.MySql, "DROP INDEX `IX_Item_Name` ON `app`.`Item`")]
-    [InlineData(KingbaseCompatibilityMode.SqlServer, "DROP INDEX [IX_Item_Name] ON [app].[Item]")]
-    public void Drop_index_uses_mode_specific_syntax(
+    [InlineData(KingbaseCompatibilityMode.MySql, "DROP INDEX `app`.`IX_Item_Name`")]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, "DROP INDEX [app].[IX_Item_Name]")]
+    public void Drop_index_uses_schema_qualified_alter_index_syntax_in_all_modes(
         KingbaseCompatibilityMode mode,
         string expectedFragment)
     {
@@ -517,7 +517,7 @@ public sealed class MigrationsSqlGenerationTests
     }
 
     [Fact]
-    public void MySql_drop_constraint_operations_use_mysql_syntax()
+    public void Drop_constraint_operations_use_alter_table_drop_constraint_in_mysql_mode()
     {
         using var context = Create(KingbaseCompatibilityMode.MySql);
         var sql = Generate(context,
@@ -526,11 +526,12 @@ public sealed class MigrationsSqlGenerationTests
             new DropUniqueConstraintOperation { Table = "Item", Name = "AK_Item" },
             new DropCheckConstraintOperation { Table = "Item", Name = "CK_Item" });
 
-        Assert.Contains("ALTER TABLE `app`.`Item` DROP PRIMARY KEY;", sql, StringComparison.Ordinal);
-        Assert.Contains("ALTER TABLE `app`.`Item` DROP FOREIGN KEY `FK_Item`;", sql, StringComparison.Ordinal);
-        Assert.Contains("ALTER TABLE `app`.`Item` DROP INDEX `AK_Item`;", sql, StringComparison.Ordinal);
-        Assert.Contains("ALTER TABLE `app`.`Item` DROP CHECK `CK_Item`;", sql, StringComparison.Ordinal);
-        Assert.DoesNotContain("DROP CONSTRAINT", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("ALTER TABLE `app`.`Item` DROP CONSTRAINT `PK_Item`;", sql, StringComparison.Ordinal);
+        Assert.Contains("ALTER TABLE `app`.`Item` DROP CONSTRAINT `FK_Item`;", sql, StringComparison.Ordinal);
+        Assert.Contains("ALTER TABLE `app`.`Item` DROP CONSTRAINT `AK_Item`;", sql, StringComparison.Ordinal);
+        Assert.Contains("ALTER TABLE `app`.`Item` DROP CONSTRAINT `CK_Item`;", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("DROP PRIMARY KEY", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("DROP FOREIGN KEY", sql, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
