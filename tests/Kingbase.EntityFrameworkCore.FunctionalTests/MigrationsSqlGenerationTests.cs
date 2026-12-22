@@ -143,7 +143,7 @@ public sealed class MigrationsSqlGenerationTests
     }
 
     [Fact]
-    public void SqlServer_alter_column_comment_updates_or_adds_extended_property()
+    public void SqlServer_alter_column_comment_updates_extended_property_without_conditional_batch()
     {
         using var context = Create(KingbaseCompatibilityMode.SqlServer);
         var sql = Generate(context, new AlterColumnOperation
@@ -165,18 +165,48 @@ public sealed class MigrationsSqlGenerationTests
         });
 
         Assert.Contains("ALTER TABLE [app].[Item] ALTER COLUMN [Name] nvarchar(80) NULL", sql, StringComparison.Ordinal);
-        Assert.Contains("EXEC sys.sp_updateextendedproperty", sql, StringComparison.Ordinal);
-        Assert.Contains("EXEC sys.sp_addextendedproperty", sql, StringComparison.Ordinal);
-        Assert.Contains("@value = N'新注释'", sql, StringComparison.Ordinal);
-        Assert.Contains("@level2name = N'Name'", sql, StringComparison.Ordinal);
+        Assert.Contains("CALL sys.sp_updateextendedproperty(N'MS_Description', N'新注释', N'SCHEMA', N'app', N'TABLE', N'Item', N'COLUMN', N'Name');", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("CALL sys.sp_addextendedproperty", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("fn_listextendedproperty", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("IF EXISTS", sql, StringComparison.Ordinal);
+        Assert.Contains("N'COLUMN', N'Name'", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("COMMENT ON", sql, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void SqlServer_new_table_and_column_comments_use_single_add_extended_property_calls()
+    {
+        using var context = Create(KingbaseCompatibilityMode.SqlServer);
+        var sql = Generate(context, new CreateTableOperation
+        {
+            Schema = "app",
+            Name = "Item",
+            Comment = "表注释",
+            Columns =
+            {
+                new AddColumnOperation
+                {
+                    Name = "Id",
+                    ClrType = typeof(int),
+                    ColumnType = "integer",
+                    IsNullable = false,
+                    Comment = "列注释"
+                }
+            }
+        });
+
+        Assert.Contains("CALL sys.sp_addextendedproperty(N'MS_Description', N'表注释', N'SCHEMA', N'app', N'TABLE', N'Item', NULL, NULL);", sql, StringComparison.Ordinal);
+        Assert.Contains("CALL sys.sp_addextendedproperty(N'MS_Description', N'列注释', N'SCHEMA', N'app', N'TABLE', N'Item', N'COLUMN', N'Id');", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("sp_updateextendedproperty", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("fn_listextendedproperty", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("IF EXISTS", sql, StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData(KingbaseCompatibilityMode.PostgreSql, "COMMENT ON COLUMN \"app\".\"Item\".\"Name\" IS NULL;")]
     [InlineData(KingbaseCompatibilityMode.Oracle, "COMMENT ON COLUMN \"app\".\"Item\".\"Name\" IS '';")]
     [InlineData(KingbaseCompatibilityMode.MySql, "MODIFY COLUMN")]
-    [InlineData(KingbaseCompatibilityMode.SqlServer, "EXEC sys.sp_dropextendedproperty @name = N'MS_Description'")]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, "CALL sys.sp_dropextendedproperty(N'MS_Description'")]
     public void Alter_column_removing_comment_clears_or_drops_metadata(
         KingbaseCompatibilityMode mode,
         string expectedFragment)
@@ -208,7 +238,7 @@ public sealed class MigrationsSqlGenerationTests
 
         if (mode == KingbaseCompatibilityMode.SqlServer)
         {
-            Assert.Contains("@level2name = N'Name'", sql, StringComparison.Ordinal);
+            Assert.Contains("N'COLUMN', N'Name'", sql, StringComparison.Ordinal);
             Assert.DoesNotContain("sp_addextendedproperty", sql, StringComparison.Ordinal);
             Assert.DoesNotContain("sp_updateextendedproperty", sql, StringComparison.Ordinal);
         }
@@ -218,7 +248,7 @@ public sealed class MigrationsSqlGenerationTests
     [InlineData(KingbaseCompatibilityMode.PostgreSql, "COMMENT ON TABLE \"app\".\"Item\" IS NULL;")]
     [InlineData(KingbaseCompatibilityMode.Oracle, "COMMENT ON TABLE \"app\".\"Item\" IS '';")]
     [InlineData(KingbaseCompatibilityMode.MySql, "ALTER TABLE `app`.`Item` COMMENT = '';")]
-    [InlineData(KingbaseCompatibilityMode.SqlServer, "EXEC sys.sp_dropextendedproperty @name = N'MS_Description'")]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, "CALL sys.sp_dropextendedproperty(N'MS_Description'")]
     public void Alter_table_comment_change_and_removal_are_emitted(
         KingbaseCompatibilityMode mode,
         string expectedRemovalFragment)
@@ -243,11 +273,15 @@ public sealed class MigrationsSqlGenerationTests
         Assert.Contains("新表注释", changeSql, StringComparison.Ordinal);
         if (mode == KingbaseCompatibilityMode.SqlServer)
         {
-            Assert.Contains("sys.sp_updateextendedproperty", changeSql, StringComparison.Ordinal);
-            Assert.Contains("sys.sp_addextendedproperty", changeSql, StringComparison.Ordinal);
-            Assert.Contains("@level1name = N'Item'", changeSql, StringComparison.Ordinal);
-            Assert.Contains("sys.sp_dropextendedproperty", removalSql, StringComparison.Ordinal);
-            Assert.Contains("@level1name = N'Item'", removalSql, StringComparison.Ordinal);
+            Assert.Contains("CALL sys.sp_updateextendedproperty", changeSql, StringComparison.Ordinal);
+            Assert.DoesNotContain("sys.sp_addextendedproperty", changeSql, StringComparison.Ordinal);
+            Assert.DoesNotContain("fn_listextendedproperty", changeSql, StringComparison.Ordinal);
+            Assert.DoesNotContain("IF EXISTS", changeSql, StringComparison.Ordinal);
+            Assert.Contains("N'TABLE', N'Item'", changeSql, StringComparison.Ordinal);
+            Assert.Contains("CALL sys.sp_dropextendedproperty", removalSql, StringComparison.Ordinal);
+            Assert.Contains("N'TABLE', N'Item'", removalSql, StringComparison.Ordinal);
+            Assert.DoesNotContain("fn_listextendedproperty", removalSql, StringComparison.Ordinal);
+            Assert.DoesNotContain("IF EXISTS", removalSql, StringComparison.Ordinal);
             Assert.DoesNotContain("sp_addextendedproperty", removalSql, StringComparison.Ordinal);
             Assert.DoesNotContain("sp_updateextendedproperty", removalSql, StringComparison.Ordinal);
         }

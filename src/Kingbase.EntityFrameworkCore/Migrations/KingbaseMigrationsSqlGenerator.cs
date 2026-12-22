@@ -524,7 +524,12 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
     {
         if (operation.Comment is not null)
         {
-            AppendTableComment(operation.Schema, operation.Name, operation.Comment, builder);
+            AppendTableComment(
+                operation.Schema,
+                operation.Name,
+                operation.Comment,
+                builder,
+                oldCommentExists: operation.OldTable?.Comment is not null);
             return;
         }
 
@@ -799,7 +804,8 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
                 operation.Comment,
                 false,
                 builder,
-                clearIfNull: operation.Comment is null && operation.OldColumn.Comment is not null);
+                clearIfNull: operation.Comment is null && operation.OldColumn.Comment is not null,
+                oldCommentExists: operation.OldColumn.Comment is not null);
             return;
         }
 
@@ -848,7 +854,8 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         string? schema,
         string table,
         string? comment,
-        MigrationCommandListBuilder builder)
+        MigrationCommandListBuilder builder,
+        bool? oldCommentExists = null)
     {
         if (comment is null)
         {
@@ -865,7 +872,7 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         }
         else if (_mode == KingbaseCompatibilityMode.SqlServer)
         {
-            AppendSqlServerComment(schema, table, column: null, comment, builder);
+            AppendSqlServerComment(schema, table, column: null, comment, oldCommentExists ?? false, builder);
             return;
         }
         else
@@ -917,7 +924,8 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         string? comment,
         bool alreadyInline,
         MigrationCommandListBuilder builder,
-        bool clearIfNull = false)
+        bool clearIfNull = false,
+        bool? oldCommentExists = null)
     {
         if (alreadyInline)
         {
@@ -937,7 +945,7 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
 
         if (_mode == KingbaseCompatibilityMode.SqlServer)
         {
-            AppendSqlServerComment(schema, table, name, comment, builder);
+            AppendSqlServerComment(schema, table, name, comment, oldCommentExists ?? false, builder);
             return;
         }
 
@@ -981,24 +989,21 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
     {
         var schemaLiteral = NStringLiteral(schema ?? string.Empty);
         var tableLiteral = NStringLiteral(table);
-        var levelKey = "N'SCHEMA', " + schemaLiteral
+        var arguments = "N'MS_Description', N'SCHEMA', " + schemaLiteral
             + ", N'TABLE', " + tableLiteral;
-        var levels = "@level0type = N'SCHEMA', @level0name = " + schemaLiteral
-            + ", @level1type = N'TABLE', @level1name = " + tableLiteral;
         if (name is not null)
         {
-            var columnLiteral = NStringLiteral(name);
-            levelKey += ", N'COLUMN', " + columnLiteral;
-            levels += ", @level2type = N'COLUMN', @level2name = " + columnLiteral;
+            arguments += ", N'COLUMN', " + NStringLiteral(name);
+        }
+        else
+        {
+            arguments += ", NULL, NULL";
         }
 
-        builder.AppendLine(
-                "IF EXISTS (SELECT 1 FROM sys.fn_listextendedproperty(N'MS_Description', "
-                + levelKey
-                + "))")
-            .Append("    EXEC sys.sp_dropextendedproperty @name = N'MS_Description', ")
-            .Append(levels)
-            .AppendLine(";");
+        builder.Append("CALL sys.sp_dropextendedproperty(")
+            .Append(arguments)
+            .Append(");")
+            .AppendLine();
         EndStatement(builder);
     }
 
@@ -1007,40 +1012,29 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         string table,
         string? column,
         string comment,
+        bool exists,
         MigrationCommandListBuilder builder)
     {
         var schemaName = schema ?? string.Empty;
         var schemaLiteral = NStringLiteral(schemaName);
         var tableLiteral = NStringLiteral(table);
         var valueLiteral = NStringLiteral(comment);
-        var level0 = "@level0type = N'SCHEMA', @level0name = " + schemaLiteral;
-        var level1 = "@level1type = N'TABLE', @level1name = " + tableLiteral;
-        var levels = level0 + ", " + level1;
-        var levelKey = "N'SCHEMA', " + schemaLiteral + ", N'TABLE', " + tableLiteral;
+        var arguments = "N'MS_Description', " + valueLiteral
+            + ", N'SCHEMA', " + schemaLiteral + ", N'TABLE', " + tableLiteral;
         if (column is not null)
         {
-            var columnLiteral = NStringLiteral(column);
-            levels += ", @level2type = N'COLUMN', @level2name = " + columnLiteral;
-            levelKey += ", N'COLUMN', " + columnLiteral;
+            arguments += ", N'COLUMN', " + NStringLiteral(column);
+        }
+        else
+        {
+            arguments += ", NULL, NULL";
         }
 
-        builder.AppendLine(
-                "IF EXISTS (SELECT 1 FROM sys.fn_listextendedproperty(N'MS_Description', "
-                + levelKey
-                + "))")
-            .AppendLine(
-                "    EXEC sys.sp_updateextendedproperty @name = N'MS_Description', @value = "
-                + valueLiteral
-                + ", "
-                + levels
-                + ";")
-            .AppendLine("ELSE")
-            .Append(
-                "    EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = "
-                + valueLiteral
-                + ", "
-                + levels
-                + ";")
+        builder.Append("CALL sys.")
+            .Append(exists ? "sp_updateextendedproperty" : "sp_addextendedproperty")
+            .Append("(")
+            .Append(arguments)
+            .Append(");")
             .AppendLine();
         EndStatement(builder);
     }
