@@ -478,20 +478,14 @@ public sealed class MigrationsSqlGenerationTests
     }
 
     [Fact]
-    public void SqlServer_drop_column_drops_existing_default_constraint_first()
+    public void SqlServer_drop_column_uses_live_proven_plain_alter_table()
     {
         using var context = Create(KingbaseCompatibilityMode.SqlServer);
         var sql = Generate(context, new DropColumnOperation { Table = "Item", Name = "Amount" });
 
-        Assert.Contains("FROM sys.default_constraints AS dc", sql, StringComparison.Ordinal);
-        Assert.Contains("WHERE s.name = N'app'", sql, StringComparison.Ordinal);
-        Assert.Contains("t.name = N'Item'", sql, StringComparison.Ordinal);
-        Assert.Contains("c.name = N'Amount'", sql, StringComparison.Ordinal);
-        Assert.Contains("DROP CONSTRAINT [' + REPLACE(@ef_default, N']', N']]') + N']');", sql, StringComparison.Ordinal);
         Assert.Contains("ALTER TABLE [app].[Item] DROP COLUMN [Amount];", sql, StringComparison.Ordinal);
-        Assert.True(
-            sql.IndexOf("DROP CONSTRAINT", StringComparison.Ordinal)
-                < sql.IndexOf("DROP COLUMN", StringComparison.Ordinal));
+        Assert.DoesNotContain("default_constraints", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("DROP CONSTRAINT", sql, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]
@@ -530,7 +524,7 @@ public sealed class MigrationsSqlGenerationTests
     }
 
     [Fact]
-    public void SqlServer_alter_column_default_change_replaces_the_default_constraint()
+    public void SqlServer_alter_column_default_change_uses_set_default()
     {
         using var context = Create(KingbaseCompatibilityMode.SqlServer);
         var operation = new AlterColumnOperation
@@ -552,12 +546,10 @@ public sealed class MigrationsSqlGenerationTests
 
         var sql = Generate(context, operation);
 
-        Assert.Contains("ALTER TABLE [app].[Item] ALTER COLUMN [Amount]", sql, StringComparison.Ordinal);
-        Assert.Contains("DROP CONSTRAINT", sql, StringComparison.Ordinal);
-        Assert.Contains("ADD DEFAULT 0 FOR [Amount]", sql, StringComparison.Ordinal);
-        Assert.Contains("WHERE s.name = N'app'", sql, StringComparison.Ordinal);
-        Assert.Contains("t.name = N'Item'", sql, StringComparison.Ordinal);
-        Assert.Contains("c.name = N'Amount'", sql, StringComparison.Ordinal);
+        Assert.Contains("ALTER TABLE [app].[Item] ALTER COLUMN [Amount] integer NOT NULL;", sql, StringComparison.Ordinal);
+        Assert.Contains("ALTER TABLE [app].[Item] ALTER COLUMN [Amount] SET DEFAULT 0;", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("default_constraints", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("DROP CONSTRAINT", sql, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]
