@@ -86,6 +86,18 @@ public sealed class TypeLiteralAndParameterTests
 
     [Theory]
     [MemberData(nameof(Modes))]
+    public void Numeric_mapping_accepts_integral_clr_values_for_literals(KingbaseCompatibilityMode mode)
+    {
+        using var context = new TestContext(TestSupport.Options(mode));
+        var mapping = context.GetService<IRelationalTypeMappingSource>().FindMapping(typeof(decimal))!;
+
+        var literal = mapping.GenerateSqlLiteral(0);
+
+        Assert.Equal("0", literal);
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
     public void Provider_parameter_types_are_mode_specific(KingbaseCompatibilityMode mode)
     {
         using var context = new TestContext(TestSupport.Options(mode));

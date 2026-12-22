@@ -148,6 +148,12 @@ internal sealed class KingbaseTypeMapping : RelationalTypeMapping
 
         var providerValue = converted
             ?? throw new InvalidOperationException("The value converter returned null for a non-null SQL literal.");
+        if (_spec.Base == "numeric"
+            && providerValue is sbyte or byte or short or ushort or int or uint or long or ulong or float or double)
+        {
+            providerValue = Convert.ToDecimal(providerValue, CultureInfo.InvariantCulture);
+        }
+
         ValidateProviderValue(providerValue, normalizeInstant: false);
         return _spec.Base switch
         {
