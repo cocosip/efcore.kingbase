@@ -100,10 +100,11 @@ internal sealed class KingbaseHistoryRepository : HistoryRepository
     public override IMigrationsDatabaseLock AcquireDatabaseLock()
     {
         PrepareLock();
-        var parameters = CreateLockParameters();
-        BuildLockCommand("SELECT pg_advisory_lock(@kingbase_migration_lock)").ExecuteScalar(parameters);
+        var acquireCommand = BuildLockCommand("SELECT pg_advisory_lock({0})");
+        var parameters = CreateLockParameters(acquireCommand.ParameterValues);
+        acquireCommand.RelationalCommand.ExecuteScalar(parameters);
         return new KingbaseMigrationDatabaseLock(
-            BuildLockCommand("SELECT pg_advisory_unlock(@kingbase_migration_lock)"),
+            BuildLockCommand("SELECT pg_advisory_unlock({0})").RelationalCommand,
             parameters,
             this);
     }
@@ -112,12 +113,13 @@ internal sealed class KingbaseHistoryRepository : HistoryRepository
         CancellationToken cancellationToken = default)
     {
         await PrepareLockAsync(cancellationToken).ConfigureAwait(false);
-        var parameters = CreateLockParameters();
-        await BuildLockCommand("SELECT pg_advisory_lock(@kingbase_migration_lock)")
+        var acquireCommand = BuildLockCommand("SELECT pg_advisory_lock({0})");
+        var parameters = CreateLockParameters(acquireCommand.ParameterValues);
+        await acquireCommand.RelationalCommand
             .ExecuteScalarAsync(parameters, cancellationToken)
             .ConfigureAwait(false);
         return new KingbaseMigrationDatabaseLock(
-            BuildLockCommand("SELECT pg_advisory_unlock(@kingbase_migration_lock)"),
+            BuildLockCommand("SELECT pg_advisory_unlock({0})").RelationalCommand,
             parameters,
             this);
     }
@@ -153,17 +155,17 @@ internal sealed class KingbaseHistoryRepository : HistoryRepository
         await _guard.ValidateCurrentSchemaAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private RelationalCommandParameterObject CreateLockParameters()
+    private RelationalCommandParameterObject CreateLockParameters(IReadOnlyDictionary<string, object?> parameterValues)
         => new(
             Dependencies.Connection,
-            new Dictionary<string, object?> { ["@kingbase_migration_lock"] = MigrationLockKey },
+            parameterValues,
             null,
             Dependencies.CurrentContext.Context,
             Dependencies.CommandLogger,
             CommandSource.Migrations);
 
-    private IRelationalCommand BuildLockCommand(string sql)
-        => Dependencies.RawSqlCommandBuilder.Build(sql);
+    private RawSqlCommand BuildLockCommand(string sql)
+        => Dependencies.RawSqlCommandBuilder.Build(sql, new object?[] { MigrationLockKey });
 
     private string StringLiteral(string value)
         => _typeMappingSource.FindMapping(typeof(string))!.GenerateSqlLiteral(value);
