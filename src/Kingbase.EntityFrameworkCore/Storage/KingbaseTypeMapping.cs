@@ -58,7 +58,10 @@ internal sealed class KingbaseTypeMapping : RelationalTypeMapping
             throw new InvalidOperationException("Kingbase parameters must be KingbaseConnector.KingbaseParameter instances.");
         }
 
-        kingbaseParameter.KingbaseDbType = _spec.Base switch
+        kingbaseParameter.KingbaseDbType = _mode == KingbaseCompatibilityMode.SqlServer
+            && _spec.Base == "timestamp without time zone"
+                ? KingbaseConnector.KingbaseDbType.SqlServerDateTime2
+                : _spec.Base switch
         {
             "boolean" => KingbaseConnector.KingbaseDbType.Boolean,
             "smallint" => KingbaseConnector.KingbaseDbType.Smallint,
@@ -235,7 +238,7 @@ internal sealed class KingbaseTypeMapping : RelationalTypeMapping
             KingbaseCompatibilityMode.MySql =>
                 "'" + escapedQuotes.Replace("\\", "\\\\", StringComparison.Ordinal) + "'",
             KingbaseCompatibilityMode.SqlServer =>
-                "N'" + escapedQuotes + "'",
+                "'" + escapedQuotes + "'",
             _ => "'" + escapedQuotes + "'"
         };
     }

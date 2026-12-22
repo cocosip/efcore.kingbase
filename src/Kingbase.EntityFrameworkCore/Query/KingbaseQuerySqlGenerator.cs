@@ -59,6 +59,52 @@ internal sealed class KingbaseQuerySqlGenerator : QuerySqlGenerator
         return base.VisitSqlBinary(sqlBinary);
     }
 
+    protected override Expression VisitUpdate(UpdateExpression updateExpression)
+    {
+        if (_mode != KingbaseCompatibilityMode.SqlServer)
+        {
+            return base.VisitUpdate(updateExpression);
+        }
+
+        var selectExpression = updateExpression.SelectExpression;
+        if (selectExpression is null
+            || selectExpression.Offset is not null
+            || selectExpression.Limit is not null
+            || selectExpression.Having is not null
+            || selectExpression.Orderings.Count != 0
+            || selectExpression.GroupBy.Count != 0
+            || selectExpression.Projection.Count != 0
+            || selectExpression.Tables.Count != 1)
+        {
+            return base.VisitUpdate(updateExpression);
+        }
+
+        var helper = Dependencies.SqlGenerationHelper;
+        Sql.Append("UPDATE ").Append(helper.DelimitIdentifier(updateExpression.Table.Alias)).AppendLine();
+        Sql.Append("SET ");
+        for (var index = 0; index < updateExpression.ColumnValueSetters.Count; index++)
+        {
+            if (index > 0)
+            {
+                Sql.Append(",").AppendLine();
+            }
+
+            var (column, value) = updateExpression.ColumnValueSetters[index];
+            Sql.Append(helper.DelimitIdentifier(column.Name)).Append(" = ");
+            Visit(value);
+        }
+
+        Sql.AppendLine().Append("FROM ");
+        Visit(selectExpression.Tables[0]);
+        if (selectExpression.Predicate is not null)
+        {
+            Sql.AppendLine().Append("WHERE ");
+            Visit(selectExpression.Predicate);
+        }
+
+        return updateExpression;
+    }
+
     protected override void GenerateLimitOffset(SelectExpression selectExpression)
     {
         if (_mode is KingbaseCompatibilityMode.Oracle or KingbaseCompatibilityMode.SqlServer)

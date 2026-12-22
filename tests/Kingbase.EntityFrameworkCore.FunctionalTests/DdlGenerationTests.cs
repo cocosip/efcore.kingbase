@@ -63,7 +63,7 @@ public sealed class DdlGenerationTests
         var script = context.Database.GenerateCreateScript();
 
         Assert.Contains("\"Id\" integer", script, StringComparison.Ordinal);
-        Assert.Contains("\"Active\" number(1)", script, StringComparison.Ordinal);
+        Assert.Contains("\"Active\" boolean", script, StringComparison.Ordinal);
         Assert.Contains("\"Name\" varchar2(100)", script, StringComparison.Ordinal);
         Assert.Contains("\"Payload\" blob", script, StringComparison.Ordinal);
         Assert.Contains("\"Uid\" char(36)", script, StringComparison.Ordinal);

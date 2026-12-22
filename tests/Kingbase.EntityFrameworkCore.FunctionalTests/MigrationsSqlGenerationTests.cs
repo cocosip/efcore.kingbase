@@ -429,14 +429,14 @@ public sealed class MigrationsSqlGenerationTests
     }
 
     [Fact]
-    public void SqlServer_history_guards_use_unicode_string_literals()
+    public void SqlServer_history_guards_use_plain_string_literals_against_history_columns()
     {
         using var context = Create(KingbaseCompatibilityMode.SqlServer, schema: "应用");
         var history = context.GetService<IHistoryRepository>();
 
         var begin = history.GetBeginIfNotExistsScript("迁移");
 
-        Assert.Contains("N'迁移'", begin, StringComparison.Ordinal);
+        Assert.Contains("'迁移'", begin, StringComparison.Ordinal);
         Assert.Contains("[应用].[__EFMigrationsHistory]", begin, StringComparison.Ordinal);
     }
 

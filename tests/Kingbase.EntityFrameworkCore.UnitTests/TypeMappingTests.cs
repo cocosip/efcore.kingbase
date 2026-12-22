@@ -36,7 +36,7 @@ public sealed class TypeMappingTests
         using var context = new TestContext(TestSupport.Options(KingbaseCompatibilityMode.Oracle));
         var source = context.GetService<IRelationalTypeMappingSource>();
 
-        Assert.Equal("number(1)", source.FindMapping(typeof(bool))!.StoreType);
+        Assert.Equal("boolean", source.FindMapping(typeof(bool))!.StoreType);
         Assert.Equal("integer", source.FindMapping(typeof(int))!.StoreType);
         Assert.Equal("bigint", source.FindMapping(typeof(long))!.StoreType);
         Assert.Equal("number(20,0)", source.FindMapping(typeof(ulong))!.StoreType);

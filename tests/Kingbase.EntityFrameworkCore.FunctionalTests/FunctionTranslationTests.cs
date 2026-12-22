@@ -10,7 +10,7 @@ public sealed class FunctionTranslationTests
         yield return new object[] { KingbaseCompatibilityMode.PostgreSql, "MAKE_INTERVAL", "TIMEZONE", "STRPOS" };
         yield return new object[] { KingbaseCompatibilityMode.Oracle, "ADD_MONTHS", "NUMTODSINTERVAL", "INSTR" };
         yield return new object[] { KingbaseCompatibilityMode.MySql, "TIMESTAMPADD", "LOCATE", "CAST(" };
-        yield return new object[] { KingbaseCompatibilityMode.SqlServer, "DATEADD", "CHARINDEX", "SUBSTRING" };
+        yield return new object[] { KingbaseCompatibilityMode.SqlServer, "DATEADD", "STRPOS", "SUBSTRING" };
     }
 
     [Theory]
@@ -95,7 +95,7 @@ public sealed class FunctionTranslationTests
         var sql = context.Entities.Where(entity => string.IsNullOrEmpty(entity.Name)).ToQueryString();
 
         Assert.Contains("LEN(", sql, StringComparison.Ordinal);
-        Assert.Contains("+ N'.'", sql, StringComparison.Ordinal);
+        Assert.Contains("+ '.'", sql, StringComparison.Ordinal);
         Assert.Contains("- 1", sql, StringComparison.Ordinal);
     }
 }

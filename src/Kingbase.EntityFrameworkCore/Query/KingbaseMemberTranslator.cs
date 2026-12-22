@@ -85,11 +85,11 @@ internal sealed class KingbaseMemberTranslator : IMemberTranslator
         return _mode switch
         {
             KingbaseCompatibilityMode.PostgreSql => ExtractPostgreSql(operand, part),
-            KingbaseCompatibilityMode.MySql => Function(part.ToUpperInvariant(), [operand], typeof(int)),
+            KingbaseCompatibilityMode.MySql => ExtractPostgreSql(operand, part),
             KingbaseCompatibilityMode.Oracle => ExtractOracle(operand, part),
             KingbaseCompatibilityMode.SqlServer => _sqlExpressionFactory.Function(
                 "DATEPART",
-                [_sqlExpressionFactory.Constant(part), operand],
+                [_sqlExpressionFactory.Fragment(part), operand],
                 nullable: true,
                 argumentsPropagateNullability: [false, true],
                 typeof(int),

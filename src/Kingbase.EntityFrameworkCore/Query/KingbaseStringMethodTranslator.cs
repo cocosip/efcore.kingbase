@@ -191,7 +191,7 @@ internal sealed class KingbaseStringMethodTranslator : IMethodCallTranslator
             KingbaseCompatibilityMode.PostgreSql => Function("STRPOS", [instance, pattern], typeof(int), _intMapping),
             KingbaseCompatibilityMode.MySql => Function("LOCATE", [pattern, instance], typeof(int), _intMapping),
             KingbaseCompatibilityMode.Oracle => Function("INSTR", [instance, pattern], typeof(int), _intMapping),
-            KingbaseCompatibilityMode.SqlServer => Function("CHARINDEX", [pattern, instance], typeof(int), _intMapping),
+            KingbaseCompatibilityMode.SqlServer => Function("STRPOS", [instance, pattern], typeof(int), _intMapping),
             _ => throw new NotSupportedException($"Unsupported compatibility mode '{_mode}'.")
         };
 

@@ -112,7 +112,7 @@ public sealed class QueryGenerationTests
     }
 
     [Fact]
-    public void SqlServer_query_uses_brackets_charindex_and_ansi_pagination()
+    public void SqlServer_query_uses_brackets_strpos_and_ansi_pagination()
     {
         using var context = Create(KingbaseCompatibilityMode.SqlServer);
         var sql = context.Entities
@@ -121,7 +121,7 @@ public sealed class QueryGenerationTests
             .ToQueryString();
 
         Assert.Contains("[Entities]", sql, StringComparison.Ordinal);
-        Assert.Contains("CHARINDEX", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("STRPOS", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("OFFSET 0 ROWS FETCH NEXT", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("ORDER BY (SELECT 1)", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("LIMIT", sql, StringComparison.OrdinalIgnoreCase);

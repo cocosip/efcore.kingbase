@@ -232,6 +232,11 @@ internal sealed class KingbaseTypeMappingSource : RelationalTypeMappingSource
         if (clrType == typeof(bool))
         {
             RequireNoFacets(info, "Oracle boolean");
+            if (explicitSpec is null || explicitSpec.Value.Base == "boolean")
+            {
+                return CreateMapping(typeof(bool), new KingbaseStoreType("boolean", "boolean"), DbType.Boolean);
+            }
+
             if (explicitSpec is { } boolSpec
                 && boolSpec.Base is not ("boolean" or "numeric"))
             {
@@ -914,7 +919,9 @@ internal sealed class KingbaseTypeMappingSource : RelationalTypeMappingSource
         KingbaseStoreType.ValidateTemporalPrecision(precision, nameof(info));
         var store = new KingbaseStoreType(
             "timestamp without time zone",
-            precision is null ? "timestamp without time zone" : $"timestamp({precision}) without time zone",
+            _mode == KingbaseCompatibilityMode.SqlServer
+                ? precision is null ? "datetime2" : $"datetime2({precision})"
+                : precision is null ? "timestamp without time zone" : $"timestamp({precision}) without time zone",
             Precision: precision);
         return CreateMapping(typeof(DateTime), store, DbType.DateTime2, precision: precision);
     }

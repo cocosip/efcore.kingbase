@@ -80,10 +80,7 @@ public sealed class TypeLiteralAndParameterTests
         }
         else
         {
-            Assert.StartsWith(
-                mode == KingbaseCompatibilityMode.SqlServer ? "N'" : "'",
-                literal,
-                StringComparison.Ordinal);
+            Assert.StartsWith("'", literal, StringComparison.Ordinal);
         }
     }
 
@@ -108,8 +105,8 @@ public sealed class TypeLiteralAndParameterTests
 
         if (mode == KingbaseCompatibilityMode.Oracle)
         {
-            Assert.Equal(KingbaseDbType.Numeric, boolean.KingbaseDbType);
-            Assert.Equal(1m, boolean.Value);
+            Assert.Equal(KingbaseDbType.Boolean, boolean.KingbaseDbType);
+            Assert.Equal(true, boolean.Value);
             Assert.Equal(KingbaseDbType.Integer, integer.KingbaseDbType);
             Assert.Equal(1, integer.Value);
             Assert.Equal(KingbaseDbType.Clob, text.KingbaseDbType);
