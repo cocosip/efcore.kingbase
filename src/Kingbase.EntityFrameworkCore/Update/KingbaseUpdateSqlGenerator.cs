@@ -42,7 +42,8 @@ internal sealed class KingbaseUpdateSqlGenerator : UpdateSqlGenerator
         int commandPosition,
         out bool requiresTransaction)
     {
-        if (_mode is KingbaseCompatibilityMode.Oracle or KingbaseCompatibilityMode.MySql)
+        if (_mode is KingbaseCompatibilityMode.Oracle or KingbaseCompatibilityMode.MySql
+            || command.Table is null)
         {
             var reads = command.ColumnModifications.Where(modification => modification.IsRead).ToList();
             if (reads.Count == 0)
@@ -71,7 +72,8 @@ internal sealed class KingbaseUpdateSqlGenerator : UpdateSqlGenerator
         int commandPosition,
         out bool requiresTransaction)
     {
-        if (_mode is KingbaseCompatibilityMode.Oracle or KingbaseCompatibilityMode.MySql)
+        if (_mode is KingbaseCompatibilityMode.Oracle or KingbaseCompatibilityMode.MySql
+            || command.Table is null)
         {
             var reads = command.ColumnModifications.Where(modification => modification.IsRead).ToList();
             if (reads.Count == 0)

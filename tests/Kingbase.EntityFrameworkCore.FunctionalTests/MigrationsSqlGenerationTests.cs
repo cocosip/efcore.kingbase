@@ -645,8 +645,10 @@ public sealed class MigrationsSqlGenerationTests
         Assert.Contains("seed", insert, StringComparison.Ordinal);
         Assert.Contains("UPDATE " + expectedTable, update, StringComparison.Ordinal);
         Assert.Contains("WHERE", update, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("RETURNING", update, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("DELETE FROM " + expectedTable, delete, StringComparison.Ordinal);
         Assert.Contains("WHERE", delete, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("RETURNING", delete, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]
