@@ -1,7 +1,10 @@
 using System;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Xunit;
 
 namespace Kingbase.EntityFrameworkCore.LiveTests;
@@ -190,6 +193,73 @@ public sealed class LiveProviderTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => context.Database.EnsureCreatedAsync());
         Assert.Throws<NotSupportedException>(() => context.Database.EnsureDeleted());
+    }
+
+    [LiveTheory]
+    [MemberData(nameof(Modes))]
+    public async Task Migration_lock_serializes_two_contexts_and_releases_on_dispose(KingbaseCompatibilityMode mode)
+    {
+        var (first, _) = LiveTestSupport.CreateContext(mode);
+        await using var firstContext = first;
+        var (second, _) = LiveTestSupport.CreateContext(mode);
+        await using var secondContext = second;
+
+        await firstContext.Database.OpenConnectionAsync();
+        await secondContext.Database.OpenConnectionAsync();
+        try
+        {
+            var firstHistory = firstContext.GetService<IHistoryRepository>();
+            var secondHistory = secondContext.GetService<IHistoryRepository>();
+            using var firstLock = firstHistory.AcquireDatabaseLock();
+            using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            var waiting = secondHistory.AcquireDatabaseLockAsync(cancellation.Token);
+
+            await Task.Delay(300);
+            Assert.False(waiting.IsCompleted);
+
+            firstLock.Dispose();
+            var secondLock = await waiting.WaitAsync(TimeSpan.FromSeconds(15));
+            secondLock.Dispose();
+        }
+        finally
+        {
+            await firstContext.Database.CloseConnectionAsync();
+            await secondContext.Database.CloseConnectionAsync();
+        }
+    }
+
+    [LiveTheory]
+    [MemberData(nameof(Modes))]
+    public async Task Migration_lock_wait_honors_cancellation_and_context_recovers(KingbaseCompatibilityMode mode)
+    {
+        var (first, _) = LiveTestSupport.CreateContext(mode);
+        await using var firstContext = first;
+        var (second, _) = LiveTestSupport.CreateContext(mode);
+        await using var secondContext = second;
+
+        await firstContext.Database.OpenConnectionAsync();
+        await secondContext.Database.OpenConnectionAsync();
+        try
+        {
+            var firstHistory = firstContext.GetService<IHistoryRepository>();
+            var secondHistory = secondContext.GetService<IHistoryRepository>();
+            using var firstLock = firstHistory.AcquireDatabaseLock();
+            using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                () => secondHistory.AcquireDatabaseLockAsync(cancellation.Token));
+
+            firstLock.Dispose();
+            using var retryCancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var secondLock = await secondHistory.AcquireDatabaseLockAsync(retryCancellation.Token)
+                .WaitAsync(TimeSpan.FromSeconds(10));
+            secondLock.Dispose();
+        }
+        finally
+        {
+            await firstContext.Database.CloseConnectionAsync();
+            await secondContext.Database.CloseConnectionAsync();
+        }
     }
 
     private static LiveEntity NewEntity(string name, Guid uid)
