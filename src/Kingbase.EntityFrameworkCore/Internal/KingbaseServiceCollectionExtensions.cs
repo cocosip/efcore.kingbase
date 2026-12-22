@@ -69,6 +69,10 @@ internal static class KingbaseServiceCollectionExtensions
                 provider => new KingbaseQuerySqlGeneratorFactory(
                     provider.GetRequiredService<QuerySqlGeneratorDependencies>(),
                     mode))
+            .TryAdd<IQueryCompilationContextFactory>(
+                provider => new KingbaseQueryCompilationContextFactory(
+                    provider.GetRequiredService<QueryCompilationContextDependencies>(),
+                    provider.GetRequiredService<RelationalQueryCompilationContextDependencies>()))
             .TryAdd<IModelCacheKeyFactory>(
                 provider => new KingbaseModelCacheKeyFactory(
                     provider.GetRequiredService<ModelCacheKeyFactoryDependencies>(),

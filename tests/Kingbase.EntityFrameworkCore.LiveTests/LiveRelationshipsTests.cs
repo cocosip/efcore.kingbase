@@ -233,6 +233,15 @@ public sealed class LiveRelationshipsTests
                 .ToListAsync();
             Assert.Equal(new[] { "Two" }, filtered[0].Books.Select(book => book.Title));
             Assert.Equal(new[] { "Three" }, filtered[1].Books.Select(book => book.Title));
+
+            context.ChangeTracker.Clear();
+            var withAuthor = await context.Books
+                .Include(book => book.Author)
+                .ThenInclude(author => author.Books)
+                .SingleAsync(book => book.Title == "Three");
+            Assert.Equal("Bob", withAuthor.Author.Name);
+            Assert.Single(withAuthor.Author.Books);
+            Assert.Same(withAuthor, withAuthor.Author.Books[0]);
         }
         finally
         {
@@ -240,7 +249,7 @@ public sealed class LiveRelationshipsTests
         }
     }
 
-    [LiveTheory(Skip = "BLOCKED by KingbaseConnector: EF Core 10 split queries keep the root reader open while opening child readers on the same connection; KingbaseConnection.BeginExecution throws 'A Kingbase command or Reader already owns this connection.' No public driver buffering/multiple-reader capability is available (EV-062, EV-078).")]
+    [LiveTheory]
     [MemberData(nameof(Modes))]
     public async Task Split_query_with_collection_include_executes_like_single_query(KingbaseCompatibilityMode mode)
     {
@@ -270,6 +279,16 @@ public sealed class LiveRelationshipsTests
 
             Assert.Single(split);
             Assert.Equal(new[] { "One", "Two" }, split[0].Books.Select(book => book.Title).OrderBy(title => title));
+
+            context.ChangeTracker.Clear();
+            var splitSync = context.Authors
+                .AsNoTracking()
+                .Include(value => value.Books)
+                .AsSplitQuery()
+                .ToList();
+
+            Assert.Single(splitSync);
+            Assert.Equal(new[] { "One", "Two" }, splitSync[0].Books.Select(book => book.Title).OrderBy(title => title));
         }
         finally
         {
