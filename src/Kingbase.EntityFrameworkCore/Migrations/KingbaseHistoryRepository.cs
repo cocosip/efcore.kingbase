@@ -123,8 +123,8 @@ internal sealed class KingbaseHistoryRepository : HistoryRepository
         => _mode switch
         {
             KingbaseCompatibilityMode.PostgreSql => "    END IF;\nEND\n$EF$;\n",
-            KingbaseCompatibilityMode.Oracle => "]';\n    END IF;\nEND;\n/\n",
-            KingbaseCompatibilityMode.SqlServer => "END;\n",
+            KingbaseCompatibilityMode.Oracle => "]';\n    END IF;\nEND\n$EF$;\n",
+            KingbaseCompatibilityMode.SqlServer => "    END;\nEND\n$EF$;\n",
             KingbaseCompatibilityMode.MySql =>
                 "    END IF;\nEND$$\nDELIMITER ;\nCALL __ef_kingbase_idempotent();\nDROP PROCEDURE __ef_kingbase_idempotent;\n",
             _ => throw new NotSupportedException($"Unsupported compatibility mode '{_mode}'.")
@@ -171,12 +171,12 @@ internal sealed class KingbaseHistoryRepository : HistoryRepository
             KingbaseCompatibilityMode.PostgreSql =>
                 "DO $EF$\nBEGIN\n    IF " + condition + " THEN\n",
             KingbaseCompatibilityMode.Oracle =>
-                "DECLARE\n    v_count NUMBER;\nBEGIN\n"
+                "DO $EF$\nDECLARE\n    v_count NUMBER;\nBEGIN\n"
                 + $"    SELECT COUNT(*) INTO v_count FROM {table} WHERE {migrationColumn} = {id};\n"
                 + "    IF v_count " + (exists ? "> 0" : "= 0") + " THEN\n"
                 + "        EXECUTE IMMEDIATE q'[\n",
             KingbaseCompatibilityMode.SqlServer =>
-                "IF " + condition + "\nBEGIN\n",
+                "DO $EF$\nBEGIN\n    IF " + condition + "\n    BEGIN\n",
             KingbaseCompatibilityMode.MySql =>
                 "DROP PROCEDURE IF EXISTS __ef_kingbase_idempotent;\nDELIMITER $$\n"
                 + "CREATE PROCEDURE __ef_kingbase_idempotent()\nBEGIN\n"

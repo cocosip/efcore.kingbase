@@ -516,6 +516,12 @@ public sealed class MigrationsSqlGenerationTests
         Assert.Contains("20240101_Test", notApplied, StringComparison.Ordinal);
         Assert.NotEqual(notApplied, alreadyApplied);
         Assert.False(string.IsNullOrWhiteSpace(end));
+        if (mode != KingbaseCompatibilityMode.MySql)
+        {
+            Assert.Contains("DO $EF$", notApplied, StringComparison.Ordinal);
+            Assert.Contains("$EF$;", end, StringComparison.Ordinal);
+        }
+
         if (mode == KingbaseCompatibilityMode.Oracle)
         {
             Assert.Contains("EXECUTE IMMEDIATE q'[", notApplied, StringComparison.Ordinal);
