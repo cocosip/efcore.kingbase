@@ -607,6 +607,128 @@ public sealed class LiveProviderTests
         }
     }
 
+    [LiveTheory(Skip = "Open provider work: Oracle TimeAddHours materializes 23:30 instead of 01:30; SQLServer math/temporal projection still fails SQLSTATE 42883. Remove this skip once EV-065 follow-up fixes pass.")]
+    [MemberData(nameof(Modes))]
+    public async Task Query_math_rounding_and_temporal_function_semantics(KingbaseCompatibilityMode mode)
+    {
+        var (context, _) = LiveTestSupport.CreateContext(mode);
+        await using var _ = context;
+        await context.CreateAsync();
+        try
+        {
+            var amounts = new[] { 2.5m, 3.5m, -2.5m, -3.5m };
+            var counts = new[] { 4ul, 9ul, 4ul, 9ul };
+            var createdAt = new DateTime(2024, 2, 29, 23, 30, 0, DateTimeKind.Unspecified);
+            var updatedAt = new DateTimeOffset(2024, 2, 29, 23, 30, 15, TimeSpan.FromHours(8));
+            for (var index = 0; index < amounts.Length; index++)
+            {
+                var entity = NewEntity("row" + index, Guid.NewGuid());
+                entity.Amount = amounts[index];
+                entity.Count = counts[index];
+                entity.CreatedAt = createdAt;
+                entity.UpdatedAt = updatedAt;
+                entity.Day = new DateOnly(2024, 2, 29);
+                entity.Time = new TimeOnly(23, 30, 0);
+                context.Entities.Add(entity);
+            }
+            await context.SaveChangesAsync();
+
+            var rows = await context.Entities
+                .OrderBy(entity => entity.Id)
+                .Select(entity => new
+                {
+                    entity.Amount,
+                    Abs = Math.Abs(entity.Amount),
+                    Ceiling = Math.Ceiling(entity.Amount),
+                    Floor = Math.Floor(entity.Amount),
+                    Truncated = Math.Truncate(entity.Amount),
+                    Rounded = Math.Round(entity.Amount),
+                    RoundedFraction = Math.Round(entity.Amount + 0.1m),
+                    Sqrt = Math.Sqrt((double)entity.Count),
+                    Power = Math.Pow((double)entity.Count, 2.0),
+                    entity.CreatedAt.Year,
+                    entity.CreatedAt.Month,
+                    entity.CreatedAt.Day,
+                    entity.CreatedAt.Hour,
+                    entity.CreatedAt.Minute,
+                    entity.CreatedAt.Second,
+                    DayYear = entity.Day.Year,
+                    DayMonth = entity.Day.Month,
+                    DayDay = entity.Day.Day,
+                    TimeHour = entity.Time.Hour,
+                    TimeMinute = entity.Time.Minute,
+                    TimeSecond = entity.Time.Second,
+                    OffsetYear = entity.UpdatedAt!.Value.Year,
+                    OffsetMonth = entity.UpdatedAt!.Value.Month,
+                    OffsetDay = entity.UpdatedAt!.Value.Day,
+                    OffsetHour = entity.UpdatedAt!.Value.Hour,
+                    OffsetMinute = entity.UpdatedAt!.Value.Minute,
+                    OffsetSecond = entity.UpdatedAt!.Value.Second,
+                    AddYears = entity.CreatedAt.AddYears(1),
+                    AddMonths = entity.CreatedAt.AddMonths(1),
+                    AddDays = entity.CreatedAt.AddDays(1),
+                    AddHours = entity.CreatedAt.AddHours(2),
+                    AddMinutes = entity.CreatedAt.AddMinutes(-30),
+                    AddSeconds = entity.CreatedAt.AddSeconds(30),
+                    DateAddYears = entity.Day.AddYears(1),
+                    DateAddMonths = entity.Day.AddMonths(1),
+                    DateAddDays = entity.Day.AddDays(1),
+                    TimeAddHours = entity.Time.AddHours(2),
+                    TimeAddMinutes = entity.Time.AddMinutes(20),
+                    OffsetAddHours = entity.UpdatedAt!.Value.AddHours(2)
+                })
+                .ToListAsync();
+
+            Assert.Equal(4, rows.Count);
+            Assert.Equal(new[] { 3m, 4m, -2m, -3m }, rows.Select(row => row.Ceiling));
+            Assert.Equal(new[] { 2m, 3m, -3m, -4m }, rows.Select(row => row.Floor));
+            Assert.Equal(new[] { 2m, 3m, -2m, -3m }, rows.Select(row => row.Truncated));
+            Assert.Equal(new[] { 2m, 4m, -2m, -4m }, rows.Select(row => row.Rounded));
+            Assert.Equal(new[] { 3m, 4m, -2m, -3m }, rows.Select(row => row.RoundedFraction));
+            Assert.Equal(new[] { 2.5m, 3.5m, 2.5m, 3.5m }, rows.Select(row => row.Abs));
+            Assert.Equal(new[] { 2.0, 3.0, 2.0, 3.0 }, rows.Select(row => row.Sqrt));
+            Assert.Equal(new[] { 16.0, 81.0, 16.0, 81.0 }, rows.Select(row => row.Power));
+
+            foreach (var row in rows)
+            {
+                Assert.Equal(2024, row.Year);
+                Assert.Equal(2, row.Month);
+                Assert.Equal(29, row.Day);
+                Assert.Equal(23, row.Hour);
+                Assert.Equal(30, row.Minute);
+                Assert.Equal(0, row.Second);
+                Assert.Equal(2024, row.DayYear);
+                Assert.Equal(2, row.DayMonth);
+                Assert.Equal(29, row.DayDay);
+                Assert.Equal(23, row.TimeHour);
+                Assert.Equal(30, row.TimeMinute);
+                Assert.Equal(0, row.TimeSecond);
+                Assert.Equal(2024, row.OffsetYear);
+                Assert.Equal(2, row.OffsetMonth);
+                Assert.Equal(29, row.OffsetDay);
+                Assert.Equal(15, row.OffsetHour);
+                Assert.Equal(30, row.OffsetMinute);
+                Assert.Equal(15, row.OffsetSecond);
+                Assert.Equal(new DateTime(2025, 2, 28, 23, 30, 0, DateTimeKind.Unspecified), row.AddYears);
+                Assert.Equal(new DateTime(2024, 3, 29, 23, 30, 0, DateTimeKind.Unspecified), row.AddMonths);
+                Assert.Equal(new DateTime(2024, 3, 1, 23, 30, 0, DateTimeKind.Unspecified), row.AddDays);
+                Assert.Equal(new DateTime(2024, 3, 1, 1, 30, 0, DateTimeKind.Unspecified), row.AddHours);
+                Assert.Equal(new DateTime(2024, 2, 29, 23, 0, 0, DateTimeKind.Unspecified), row.AddMinutes);
+                Assert.Equal(new DateTime(2024, 2, 29, 23, 30, 30, DateTimeKind.Unspecified), row.AddSeconds);
+                Assert.Equal(new DateOnly(2025, 2, 28), row.DateAddYears);
+                Assert.Equal(new DateOnly(2024, 3, 29), row.DateAddMonths);
+                Assert.Equal(new DateOnly(2024, 3, 1), row.DateAddDays);
+                Assert.Equal(new TimeOnly(1, 30, 0), row.TimeAddHours);
+                Assert.Equal(new TimeOnly(23, 50, 0), row.TimeAddMinutes);
+                Assert.Equal(new DateTimeOffset(2024, 2, 29, 17, 30, 15, TimeSpan.Zero), row.OffsetAddHours);
+            }
+        }
+        finally
+        {
+            await context.CleanupAsync();
+        }
+    }
+
     private static LiveEntity NewEntity(string name, Guid uid)
         => new()
         {

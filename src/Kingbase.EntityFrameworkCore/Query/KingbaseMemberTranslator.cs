@@ -146,9 +146,9 @@ internal sealed class KingbaseMemberTranslator : IMemberTranslator
         => _mode switch
         {
             KingbaseCompatibilityMode.PostgreSql => Function("TIMEZONE", [_sqlExpressionFactory.Constant("UTC"), value], typeof(DateTime)),
-            KingbaseCompatibilityMode.Oracle => Function("SYS_EXTRACT_UTC", [value], typeof(DateTime)),
+            KingbaseCompatibilityMode.Oracle => Function("TIMEZONE", [_sqlExpressionFactory.Constant("UTC"), value], typeof(DateTime)),
             KingbaseCompatibilityMode.MySql => value,
-            KingbaseCompatibilityMode.SqlServer => Function("SWITCHOFFSET", [value, _sqlExpressionFactory.Constant("+00:00")], typeof(DateTimeOffset)),
+            KingbaseCompatibilityMode.SqlServer => Function("TIMEZONE", [_sqlExpressionFactory.Constant("UTC"), value], typeof(DateTime)),
             _ => throw new NotSupportedException($"Unsupported compatibility mode '{_mode}'.")
         };
 

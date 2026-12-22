@@ -8,7 +8,7 @@ public sealed class FunctionTranslationTests
     public static IEnumerable<object[]> Modes()
     {
         yield return new object[] { KingbaseCompatibilityMode.PostgreSql, "MAKE_INTERVAL", "TIMEZONE", "STRPOS" };
-        yield return new object[] { KingbaseCompatibilityMode.Oracle, "ADD_MONTHS", "NUMTODSINTERVAL", "INSTR" };
+        yield return new object[] { KingbaseCompatibilityMode.Oracle, "NUMTOYMINTERVAL", "NUMTODSINTERVAL", "INSTR" };
         yield return new object[] { KingbaseCompatibilityMode.MySql, "TIMESTAMPADD", "LOCATE", "CAST(" };
         yield return new object[] { KingbaseCompatibilityMode.SqlServer, "DATEADD", "STRPOS", "SUBSTRING" };
     }

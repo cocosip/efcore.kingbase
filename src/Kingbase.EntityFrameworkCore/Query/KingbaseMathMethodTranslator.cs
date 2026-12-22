@@ -114,10 +114,10 @@ internal sealed class KingbaseMathMethodTranslator : IMethodCallTranslator
         => _mode switch
         {
             KingbaseCompatibilityMode.MySql => _sqlExpressionFactory.Function(
-                "TRUNCATE",
-                [value, _sqlExpressionFactory.Constant(0)],
+                "TRUNC",
+                [value],
                 nullable: true,
-                argumentsPropagateNullability: [true, false],
+                argumentsPropagateNullability: [true],
                 mapping.ClrType,
                 mapping),
             KingbaseCompatibilityMode.SqlServer => _sqlExpressionFactory.Function(
