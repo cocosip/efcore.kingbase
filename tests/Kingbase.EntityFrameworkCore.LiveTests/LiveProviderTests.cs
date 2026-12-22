@@ -384,6 +384,88 @@ public sealed class LiveProviderTests
         }
     }
 
+    [LiveTheory]
+    [MemberData(nameof(Modes))]
+    public async Task Query_joins_set_operations_all_and_parameterized_raw_sql(KingbaseCompatibilityMode mode)
+    {
+        var (context, tableName) = LiveTestSupport.CreateContext(mode);
+        await using var _ = context;
+        await context.CreateAsync();
+        try
+        {
+            var first = NewEntity("alpha", Guid.NewGuid());
+            first.Amount = 10m;
+            var second = NewEntity("beta", Guid.NewGuid());
+            second.Amount = 20m;
+            var third = NewEntity("gamma", Guid.NewGuid());
+            third.Amount = 30m;
+            context.Entities.AddRange(first, second, third);
+            await context.SaveChangesAsync();
+
+            var joined = await (
+                    from entity in context.Entities
+                    join other in context.Entities on entity.Active equals other.Active
+                    where entity.Amount >= 20m
+                    orderby entity.Amount, other.Amount
+                    select entity.Name + ":" + other.Name)
+                .ToListAsync();
+            Assert.Equal(
+                new[]
+                {
+                    "beta:alpha", "beta:beta", "beta:gamma",
+                    "gamma:alpha", "gamma:beta", "gamma:gamma"
+                },
+                joined);
+
+            var allWithinLimit = await context.Entities
+                .Where(entity => context.Entities.All(other => other.Amount <= 30m))
+                .OrderBy(entity => entity.Name)
+                .Select(entity => entity.Name)
+                .ToListAsync();
+            Assert.Equal(new[] { "alpha", "beta", "gamma" }, allWithinLimit);
+
+            var allSmaller = await context.Entities
+                .Where(entity => context.Entities.All(other => other.Amount <= entity.Amount))
+                .Select(entity => entity.Name)
+                .ToListAsync();
+            Assert.Equal(new[] { "gamma" }, allSmaller);
+
+            var high = context.Entities.Where(entity => entity.Amount >= 20m).Select(entity => entity.Name);
+            var low = context.Entities.Where(entity => entity.Amount <= 20m).Select(entity => entity.Name);
+            Assert.Equal(new[] { "alpha", "beta", "gamma" }, await high.Union(low).OrderBy(name => name).ToListAsync());
+            Assert.Equal(new[] { "alpha", "beta", "beta", "gamma" }, await high.Concat(low).OrderBy(name => name).ToListAsync());
+            Assert.Equal(new[] { "gamma" }, await high.Except(low).OrderBy(name => name).ToListAsync());
+            Assert.Equal(new[] { "beta" }, await high.Intersect(low).OrderBy(name => name).ToListAsync());
+
+            var helper = context.GetService<ISqlGenerationHelper>();
+            var quotedTable = helper.DelimitIdentifier(tableName, context.Schema);
+            var amountColumn = helper.DelimitIdentifier("Amount");
+            var idColumn = helper.DelimitIdentifier("Id");
+            var valueAlias = helper.DelimitIdentifier("Value");
+            var rawSelectSql = "SELECT * FROM " + quotedTable + " WHERE " + amountColumn + " >= {0}";
+            var rawNames = await context.Entities
+                .FromSqlRaw(rawSelectSql, 20m)
+                .OrderBy(entity => entity.Amount)
+                .Select(entity => entity.Name)
+                .ToListAsync();
+            Assert.Equal(new[] { "beta", "gamma" }, rawNames);
+
+            var rawMaxSql = "SELECT MAX(" + amountColumn + ") AS " + valueAlias
+                + " FROM " + quotedTable + " WHERE " + amountColumn + " >= {0}";
+            var rawMax = await context.Database.SqlQueryRaw<decimal>(rawMaxSql, 15m).SingleAsync();
+            Assert.Equal(30m, rawMax);
+
+            var rawDeleteSql = "DELETE FROM " + quotedTable + " WHERE " + idColumn + " = {0}";
+            var deleted = await context.Database.ExecuteSqlRawAsync(rawDeleteSql, first.Id);
+            Assert.Equal(1, deleted);
+            Assert.False(await context.Entities.AnyAsync(entity => entity.Id == first.Id));
+        }
+        finally
+        {
+            await context.CleanupAsync();
+        }
+    }
+
     private static LiveEntity NewEntity(string name, Guid uid)
         => new()
         {
