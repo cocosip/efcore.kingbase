@@ -27,11 +27,11 @@ internal sealed class KingbaseValueGeneratorSelector : RelationalValueGeneratorS
         _schema = schema;
     }
 
-    public override bool TryCreate(IProperty property, ITypeBase typeBase, out ValueGenerator? valueGenerator)
+    public override ValueGenerator Create(IProperty property, ITypeBase typeBase)
     {
         if (property.FindAnnotation(KingbaseAnnotationNames.HiLoSequenceName)?.Value is not string sequenceName)
         {
-            return base.TryCreate(property, typeBase, out valueGenerator);
+            return base.Create(property, typeBase);
         }
 
         if (_schema is null)
@@ -50,7 +50,7 @@ internal sealed class KingbaseValueGeneratorSelector : RelationalValueGeneratorS
             + quoted.ToString().Replace("'", "''", StringComparison.Ordinal)
             + "')";
         var accessor = new KingbaseSequenceAccessor(_connection, sql);
-        valueGenerator = clrType switch
+        return clrType switch
         {
             Type type when type == typeof(sbyte) => new KingbaseHiLoValueGenerator<sbyte>(accessor, blockSize),
             Type type when type == typeof(byte) => new KingbaseHiLoValueGenerator<byte>(accessor, blockSize),
@@ -62,7 +62,6 @@ internal sealed class KingbaseValueGeneratorSelector : RelationalValueGeneratorS
             _ => throw new NotSupportedException(
                 $"Kingbase HiLo does not support CLR key type '{property.ClrType.Name}'.")
         };
-        return true;
     }
 }
 

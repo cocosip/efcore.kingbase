@@ -19,16 +19,14 @@ Keep implementation progress, offline evidence and live-server evidence distinct
 
 ### Current baseline
 
-- This branch is `efcore/9.0`: develop EF Core 9 work here. `efcore/10.0` remains the
-  maintenance/release branch for EF Core 10 and `master` remains the stable snapshot. Start
-  EF Core 8 work on a separate `efcore/8.0` branch when directed; do not merge branches every
-  round.
+- This branch is `efcore/8.0`: develop EF Core 8 work here. `efcore/10.0` and `efcore/9.0`
+  remain the maintenance/release branches for their versions and `master` remains the stable
+  snapshot; do not merge branches every round.
 - Version branches are `efcore/10.0`, `efcore/9.0` and `efcore/8.0`. Each is a self-contained
   tree with its own provider, tests, docs, version and evidence.
-- Delivery order is EF Core 10 -> EF Core 9 -> EF Core 8; the EF Core 9 branch is active while
-  EF Core 8 remains planned on its own branch.
-- The active EF Core 9 delivery scope is the 41 P0 features across all four modes. The 16
-  P1/P2 features promoted for EF Core 10.0.0 are not active EF Core 9 scope unless the branch
+- Delivery order is EF Core 10 -> EF Core 9 -> EF Core 8; the EF Core 8 branch is now active.
+- The active EF Core 8 delivery scope is the 41 P0 features across all four modes. The 16
+  P1/P2 features promoted for EF Core 10.0.0 are not active EF Core 8 scope unless the branch
   matrix/progress is explicitly updated first.
 - The first stable target is P0 for KingbaseES V9 in all four concrete compatibility modes:
   `PostgreSql`, `Oracle`, `MySql` and `SqlServer`.
@@ -332,8 +330,8 @@ dotnet test Kingbase.EntityFrameworkCore.slnx -c Release --no-build
 dotnet pack src/Kingbase.EntityFrameworkCore/Kingbase.EntityFrameworkCore.csproj -c Release -o artifacts/release
 ```
 
-- Develop on `efcore/9.0` for EF Core 9; do not merge into `master` or other version branches
-  every round. `efcore/10.0` is the maintenance/release branch for EF Core 10 and `master`
+- Develop on `efcore/8.0` for EF Core 8; do not merge into `master` or other version branches
+  every round. `efcore/10.0` and `efcore/9.0` remain maintenance/release branches and `master`
   remains the stable snapshot.
 - Before finalizing: inspect `git status`/diff, rerun the narrowest relevant check and the
   required build/tests, review any test skips and evidence, and report only verified results.

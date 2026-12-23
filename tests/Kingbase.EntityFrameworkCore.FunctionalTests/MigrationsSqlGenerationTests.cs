@@ -504,17 +504,14 @@ public sealed class MigrationsSqlGenerationTests
     }
 
     [Fact]
-    public async Task History_lock_requires_schema_opt_in_before_connecting()
+    public void History_script_generation_requires_schema_opt_in_before_connecting()
     {
         using var context = Create(KingbaseCompatibilityMode.PostgreSql, schema: null);
         var history = context.GetService<IHistoryRepository>();
 
-        var syncException = Assert.Throws<InvalidOperationException>(() => history.AcquireDatabaseLock());
-        var asyncException = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => history.AcquireDatabaseLockAsync());
+        var exception = Assert.Throws<InvalidOperationException>(() => history.GetCreateIfNotExistsScript());
 
-        Assert.Contains("EnableKingbaseSchemaManagement", syncException.Message, StringComparison.Ordinal);
-        Assert.Contains("EnableKingbaseSchemaManagement", asyncException.Message, StringComparison.Ordinal);
+        Assert.Contains("EnableKingbaseSchemaManagement", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

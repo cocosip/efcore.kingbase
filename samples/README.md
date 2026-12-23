@@ -1,6 +1,6 @@
-# Kingbase EF Core 10 samples
+# Kingbase EF Core 8 samples (work in progress)
 
-These standalone console projects are manual end-to-end flow probes. They target the EF Core 10
+These standalone console projects are manual end-to-end flow probes. They target the EF Core 8
 provider tree in this repository and are intentionally **not** part of
 `Kingbase.EntityFrameworkCore.slnx`, the unit/functional/specification suites or CI. Run them
 locally when checking that realistic entity models, types, features and `dotnet ef` workflows
@@ -73,7 +73,7 @@ server represents empty strings as NULL.
 ## Migration validation
 
 `KingbaseProviderValidation` validates the real `dotnet ef` flow for a two-step migration. It
-requires PowerShell 7 and an EF Core 9 `dotnet-ef` global/local tool (`dotnet tool install --global dotnet-ef --version 9.0.0`).
+requires PowerShell 7 and an EF Core 8 `dotnet-ef` global/local tool (`dotnet tool install --global dotnet-ef --version 8.0.0`).
 
 ```powershell
 ./samples/KingbaseProviderValidation/Run-Migrations.ps1 -Mode All -GenerateOnly

@@ -71,7 +71,7 @@ internal sealed class KingbaseMathMethodTranslator : IMethodCallTranslator
         var fraction = Abs(_sqlExpressionFactory.Subtract(value, truncated), mapping);
         var integerPart = Abs(truncated, mapping);
         var two = _sqlExpressionFactory.Constant(2m, mapping);
-        var remainder = _mode is KingbaseCompatibilityMode.Oracle or KingbaseCompatibilityMode.SqlServer
+        SqlExpression remainder = _mode is KingbaseCompatibilityMode.Oracle or KingbaseCompatibilityMode.SqlServer
             ? _sqlExpressionFactory.Function(
                 "MOD",
                 [integerPart, two],

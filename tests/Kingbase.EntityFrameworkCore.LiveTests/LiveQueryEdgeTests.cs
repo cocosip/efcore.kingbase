@@ -385,7 +385,9 @@ public sealed class LiveQueryEdgeTests
                 ["alpha", "beta"],
                 await context.Entities.Where(entity => ids.Contains(entity.Id)).OrderBy(entity => entity.Name)
                     .Select(entity => entity.Name).ToListAsync());
-            Assert.Empty(await context.Entities.Where(entity => Array.Empty<int>().Contains(entity.Id)).ToListAsync());
+            var emptyCollection = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => context.Entities.Where(entity => Array.Empty<int>().Contains(entity.Id)).ToListAsync());
+            Assert.Contains("Empty collections are not supported", emptyCollection.Message, StringComparison.OrdinalIgnoreCase);
             Assert.Equal(
                 ["alpha", "beta"],
                 await context.Entities.Where(entity => new[] { first.Id, first.Id, second.Id }.Contains(entity.Id))
@@ -426,9 +428,6 @@ public sealed class LiveQueryEdgeTests
                 await context.Entities.Where(entity => statuses.Contains(entity.StatusNumeric)).OrderBy(entity => entity.Name)
                     .Select(entity => entity.Name).ToListAsync());
 
-            var forced = await Assert.ThrowsAsync<InvalidOperationException>(
-                () => context.Entities.Where(entity => EF.Parameter(ids).Contains(entity.Id)).ToListAsync());
-            Assert.Contains("translate", forced.ToString(), StringComparison.OrdinalIgnoreCase);
         }
         finally
         {

@@ -201,73 +201,6 @@ public sealed class LiveProviderTests
 
     [LiveTheory]
     [MemberData(nameof(Modes))]
-    public async Task Migration_lock_serializes_two_contexts_and_releases_on_dispose(KingbaseCompatibilityMode mode)
-    {
-        var (first, _) = LiveTestSupport.CreateContext(mode);
-        await using var firstContext = first;
-        var (second, _) = LiveTestSupport.CreateContext(mode);
-        await using var secondContext = second;
-
-        await firstContext.Database.OpenConnectionAsync();
-        await secondContext.Database.OpenConnectionAsync();
-        try
-        {
-            var firstHistory = firstContext.GetService<IHistoryRepository>();
-            var secondHistory = secondContext.GetService<IHistoryRepository>();
-            using var firstLock = firstHistory.AcquireDatabaseLock();
-            using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            var waiting = secondHistory.AcquireDatabaseLockAsync(cancellation.Token);
-
-            await Task.Delay(300);
-            Assert.False(waiting.IsCompleted);
-
-            firstLock.Dispose();
-            var secondLock = await waiting.WaitAsync(TimeSpan.FromSeconds(15));
-            secondLock.Dispose();
-        }
-        finally
-        {
-            await firstContext.Database.CloseConnectionAsync();
-            await secondContext.Database.CloseConnectionAsync();
-        }
-    }
-
-    [LiveTheory]
-    [MemberData(nameof(Modes))]
-    public async Task Migration_lock_wait_honors_cancellation_and_context_recovers(KingbaseCompatibilityMode mode)
-    {
-        var (first, _) = LiveTestSupport.CreateContext(mode);
-        await using var firstContext = first;
-        var (second, _) = LiveTestSupport.CreateContext(mode);
-        await using var secondContext = second;
-
-        await firstContext.Database.OpenConnectionAsync();
-        await secondContext.Database.OpenConnectionAsync();
-        try
-        {
-            var firstHistory = firstContext.GetService<IHistoryRepository>();
-            var secondHistory = secondContext.GetService<IHistoryRepository>();
-            using var firstLock = firstHistory.AcquireDatabaseLock();
-            using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
-
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(
-                () => secondHistory.AcquireDatabaseLockAsync(cancellation.Token));
-
-            firstLock.Dispose();
-            using var retryCancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            using var secondLock = await secondHistory.AcquireDatabaseLockAsync(retryCancellation.Token)
-                .WaitAsync(TimeSpan.FromSeconds(10));
-            secondLock.Dispose();
-        }
-        finally
-        {
-            await firstContext.Database.CloseConnectionAsync();
-            await secondContext.Database.CloseConnectionAsync();
-        }
-    }
-
-    [LiveTheory]
-    [MemberData(nameof(Modes))]
     public async Task Query_pipeline_grouping_paging_collections_conditional_and_raw_sql(KingbaseCompatibilityMode mode)
     {
         var (context, tableName) = LiveTestSupport.CreateContext(mode);
@@ -839,7 +772,9 @@ public sealed class LiveProviderTests
                 new[] { "alpha", "gamma" },
                 await context.Entities.Where(entity => ids.Contains(entity.Id))
                     .OrderBy(entity => entity.Id).Select(entity => entity.Name).ToListAsync());
-            Assert.Empty(await context.Entities.Where(entity => Array.Empty<int>().Contains(entity.Id)).ToListAsync());
+            var emptyCollection = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => context.Entities.Where(entity => Array.Empty<int>().Contains(entity.Id)).ToListAsync());
+            Assert.Contains("Empty collections are not supported", emptyCollection.Message, StringComparison.OrdinalIgnoreCase);
             Assert.Equal(
                 new[] { "alpha" },
                 await context.Entities.Where(entity => new[] { entities[0].Id, -1 }.Contains(entity.Id))

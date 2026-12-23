@@ -1,5 +1,9 @@
 # Kingbase Entity Framework Core Provider Design
 
+> **EF Core 8 branch work in progress (`efcore/8.0`)**: EF8 port notes and branch-specific
+> differences are still being finalized; the EF9 branch text below is retained as design input
+> until the EF8 rewrite is completed. See [development-progress.md](development-progress.md).
+
 | Field | Value |
 | --- | --- |
 | Status | Execution baseline; scope amended by the user to include all four Kingbase compatibility modes together |

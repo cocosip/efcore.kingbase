@@ -12,14 +12,14 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Kingbase.EntityFrameworkCore.ToolingConsumer.Migrations
 {
     [DbContext(typeof(ToolingContext))]
-    [Migration("20261223082832_Initial")]
+    [Migration("20261223091910_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "9.0.0");
+            modelBuilder.HasAnnotation("ProductVersion", "8.0.0");
 
             modelBuilder.Entity("Kingbase.EntityFrameworkCore.ToolingConsumer.ToolingItem", b =>
                 {

@@ -1,5 +1,9 @@
 # Kingbase EF Core Feature Matrix
 
+> **EF Core 8 branch work in progress (`efcore/8.0`)**: active scope is 41 P0 features across
+> four modes. The EF9 scope text below is being ported to EF8; P1/P2 and EF10-only features are
+> not EF8 scope. See [development-progress.md](development-progress.md) for branch evidence.
+
 | Field | Value |
 | --- | --- |
 | Status | EF Core 9 branch baseline: 41 P0 features active across all four compatibility modes; 16 P1/P2 features remain promoted only for EF Core 10.0.0 and are not active EF Core 9 scope |

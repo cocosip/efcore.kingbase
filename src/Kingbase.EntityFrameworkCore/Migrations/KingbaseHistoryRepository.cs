@@ -1,7 +1,6 @@
 using System.Globalization;
 using Kingbase.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -9,8 +8,6 @@ namespace Kingbase.EntityFrameworkCore.Migrations;
 
 internal sealed class KingbaseHistoryRepository : HistoryRepository
 {
-    private const long MigrationLockKey = 0x4B494E4742415345L;
-
     private readonly KingbaseSchemaGuard _guard;
     private readonly KingbaseCompatibilityMode _mode;
     private readonly string? _schema;
@@ -29,8 +26,6 @@ internal sealed class KingbaseHistoryRepository : HistoryRepository
         _schema = schema;
         _typeMappingSource = typeMappingSource;
     }
-
-    public override LockReleaseBehavior LockReleaseBehavior => LockReleaseBehavior.Connection;
 
     protected override string? TableSchema
     {
@@ -86,33 +81,6 @@ internal sealed class KingbaseHistoryRepository : HistoryRepository
         return base.GetCreateScript();
     }
 
-    public override IMigrationsDatabaseLock AcquireDatabaseLock()
-    {
-        PrepareLock();
-        var acquireCommand = BuildLockCommand("SELECT pg_advisory_lock({0})");
-        var parameters = CreateLockParameters(acquireCommand.ParameterValues);
-        acquireCommand.RelationalCommand.ExecuteScalar(parameters);
-        return new KingbaseMigrationDatabaseLock(
-            BuildLockCommand("SELECT pg_advisory_unlock({0})").RelationalCommand,
-            parameters,
-            this);
-    }
-
-    public override async Task<IMigrationsDatabaseLock> AcquireDatabaseLockAsync(
-        CancellationToken cancellationToken = default)
-    {
-        await PrepareLockAsync(cancellationToken).ConfigureAwait(false);
-        var acquireCommand = BuildLockCommand("SELECT pg_advisory_lock({0})");
-        var parameters = CreateLockParameters(acquireCommand.ParameterValues);
-        await acquireCommand.RelationalCommand
-            .ExecuteScalarAsync(parameters, cancellationToken)
-            .ConfigureAwait(false);
-        return new KingbaseMigrationDatabaseLock(
-            BuildLockCommand("SELECT pg_advisory_unlock({0})").RelationalCommand,
-            parameters,
-            this);
-    }
-
     public override string GetBeginIfNotExistsScript(string migrationId)
         => BeginIdempotentScript(migrationId, exists: false);
 
@@ -129,32 +97,6 @@ internal sealed class KingbaseHistoryRepository : HistoryRepository
                 "    END IF;\nEND$$\nDELIMITER ;\nCALL __ef_kingbase_idempotent();\nDROP PROCEDURE __ef_kingbase_idempotent;\n",
             _ => throw new NotSupportedException($"Unsupported compatibility mode '{_mode}'.")
         };
-
-    private void PrepareLock()
-    {
-        _guard.RequireSchemaForDdl();
-        _ = TableSchema;
-        _guard.ValidateCurrentSchema();
-    }
-
-    private async Task PrepareLockAsync(CancellationToken cancellationToken)
-    {
-        _guard.RequireSchemaForDdl();
-        _ = TableSchema;
-        await _guard.ValidateCurrentSchemaAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    private RelationalCommandParameterObject CreateLockParameters(IReadOnlyDictionary<string, object?> parameterValues)
-        => new(
-            Dependencies.Connection,
-            parameterValues,
-            null,
-            Dependencies.CurrentContext.Context,
-            Dependencies.CommandLogger,
-            CommandSource.Migrations);
-
-    private RawSqlCommand BuildLockCommand(string sql)
-        => Dependencies.RawSqlCommandBuilder.Build(sql, new object?[] { MigrationLockKey });
 
     private string StringLiteral(string value)
         => _typeMappingSource.FindMapping(typeof(string))!.GenerateSqlLiteral(value);

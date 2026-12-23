@@ -1,5 +1,10 @@
 # Kingbase EF Core Provider — EF Core 9 Branch
 
+> **EF Core 8 work in progress (`efcore/8.0`)**: this branch is being ported from the EF9
+> baseline. The authoritative current status, gates and evidence are in
+> [development-progress.md](docs/development-progress.md); the EF9 text below is still pending
+> the full EF8 documentation rewrite.
+
 This repository branch (`efcore/9.0`) develops the EF Core 9 provider for KingbaseES V9 using
 the public API of the managed `KingbaseConnector` ADO.NET driver. All four concrete
 compatibility modes are delivered together in one provider tree and package:

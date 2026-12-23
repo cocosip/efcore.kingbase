@@ -189,9 +189,6 @@ public sealed class LiveSchemaGuardTests
         Assert.Contains(foreignSchema, scriptException.Message, StringComparison.OrdinalIgnoreCase);
         var existsException = await Assert.ThrowsAsync<InvalidOperationException>(() => history.ExistsAsync());
         Assert.Contains(foreignSchema, existsException.Message, StringComparison.OrdinalIgnoreCase);
-        var lockException = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => history.AcquireDatabaseLockAsync());
-        Assert.Contains(foreignSchema, lockException.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(ConnectionState.Closed, context.Database.GetDbConnection().State);
         var creator = context.GetService<IRelationalDatabaseCreator>();
         Assert.False(await creator.HasTablesAsync());

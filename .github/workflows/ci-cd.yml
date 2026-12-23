@@ -52,7 +52,7 @@ jobs:
         shell: pwsh
         run: |
           dotnet pack src/Kingbase.EntityFrameworkCore/Kingbase.EntityFrameworkCore.csproj -c Release --no-build -o artifacts/release
-          python eng/verify_package.py artifacts/release/Sharp.Kingbase.EntityFrameworkCore.9.0.0.nupkg
+          python eng/verify_package.py artifacts/release/Sharp.Kingbase.EntityFrameworkCore.8.0.0.nupkg
           python -m unittest discover -s eng -p "test_*.py" -v
 
       - name: Run isolated local-package consumer
@@ -65,7 +65,7 @@ jobs:
           KINGBASE_TOOLING_ALLOW_OFFLINE: "1"
           KINGBASE_TOOLING_MODE: PostgreSql
         run: |
-          dotnet tool install --global dotnet-ef --version 9.0.0
+          dotnet tool install --global dotnet-ef --version 8.0.0
           dotnet build tests/Kingbase.EntityFrameworkCore.ToolingConsumer/Kingbase.EntityFrameworkCore.ToolingConsumer.csproj -c Release
           dotnet ef migrations script --project tests/Kingbase.EntityFrameworkCore.ToolingConsumer/Kingbase.EntityFrameworkCore.ToolingConsumer.csproj --startup-project tests/Kingbase.EntityFrameworkCore.ToolingConsumer/Kingbase.EntityFrameworkCore.ToolingConsumer.csproj --configuration Release --no-build --idempotent -o artifacts/tooling-script.sql
 
@@ -118,7 +118,7 @@ jobs:
         shell: pwsh
         run: |
           dotnet pack src/Kingbase.EntityFrameworkCore/Kingbase.EntityFrameworkCore.csproj -c Release --no-build -o artifacts/release
-          python eng/verify_package.py artifacts/release/Sharp.Kingbase.EntityFrameworkCore.9.0.0.nupkg
+          python eng/verify_package.py artifacts/release/Sharp.Kingbase.EntityFrameworkCore.8.0.0.nupkg
           python -m unittest discover -s eng -p "test_*.py" -v
 
       - name: Run isolated local-package consumer
@@ -131,7 +131,7 @@ jobs:
           KINGBASE_TOOLING_ALLOW_OFFLINE: "1"
           KINGBASE_TOOLING_MODE: PostgreSql
         run: |
-          dotnet tool install --global dotnet-ef --version 9.0.0
+          dotnet tool install --global dotnet-ef --version 8.0.0
           dotnet build tests/Kingbase.EntityFrameworkCore.ToolingConsumer/Kingbase.EntityFrameworkCore.ToolingConsumer.csproj -c Release
           dotnet ef migrations script --project tests/Kingbase.EntityFrameworkCore.ToolingConsumer/Kingbase.EntityFrameworkCore.ToolingConsumer.csproj --startup-project tests/Kingbase.EntityFrameworkCore.ToolingConsumer/Kingbase.EntityFrameworkCore.ToolingConsumer.csproj --configuration Release --no-build --idempotent -o artifacts/tooling-script.sql
 

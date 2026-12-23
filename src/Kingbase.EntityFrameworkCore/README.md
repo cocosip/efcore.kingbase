@@ -1,5 +1,9 @@
 # Sharp.Kingbase.EntityFrameworkCore
 
+> **EF Core 8 work in progress (`efcore/8.0`)**: this package README is still being ported from
+> the EF9 branch; see repository [development-progress.md](../../docs/development-progress.md)
+> for current EF8 verification status.
+
 Entity Framework Core 9 provider for KingbaseES V9 through the managed `KingbaseConnector`
 ADO.NET driver's public API. All four concrete compatibility modes are delivered together in
 this one package:

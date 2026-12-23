@@ -237,18 +237,6 @@ public sealed class QueryGenerationTests
     }
 
     [Fact]
-    public void Forced_collection_parameter_mode_fails_instead_of_emitting_native_array_sql()
-    {
-        using var context = Create(KingbaseCompatibilityMode.PostgreSql);
-        var ids = new[] { 1, 2, 3 };
-
-        var exception = Assert.ThrowsAny<InvalidOperationException>(() =>
-            context.Entities.Where(entity => EF.Parameter(ids).Contains(entity.Id)).ToQueryString());
-
-        Assert.Contains("translate", exception.Message, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
     public void SqlServer_single_argument_substring_uses_character_length_instead_of_int_max()
     {
         using var context = Create(KingbaseCompatibilityMode.SqlServer);

@@ -52,8 +52,7 @@ public sealed class PrimitiveCollectionTests
         Assert.DoesNotContain("ANY(", sql, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("= ANY", sql, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("ARRAY[", sql, StringComparison.OrdinalIgnoreCase);
-        // EF Core 9 inlines DateOnly/DateTimeOffset collection constants with typed CAST literals on
-        // SQL Server; parameters themselves must stay uncast and collections must not become arrays.
+        // Parameters themselves must stay uncast and collections must not become arrays.
         Assert.DoesNotContain("CAST(@", sql, StringComparison.OrdinalIgnoreCase);
         if (mode == KingbaseCompatibilityMode.MySql)
         {
@@ -65,18 +64,4 @@ public sealed class PrimitiveCollectionTests
         }
     }
 
-    [Theory]
-    [MemberData(nameof(Modes))]
-    public void Forced_collection_array_parameter_is_rejected_for_every_mode(KingbaseCompatibilityMode mode)
-    {
-        using var context = new QueryContext(new DbContextOptionsBuilder<QueryContext>()
-            .UseKingbase(ConnectionString, mode)
-            .Options);
-        var ids = new[] { 1, 2 };
-
-        var exception = Assert.Throws<InvalidOperationException>(() =>
-            context.Entities.Where(entity => EF.Parameter(ids).Contains(entity.Id)).ToQueryString());
-
-        Assert.Contains("translated", exception.Message, StringComparison.OrdinalIgnoreCase);
-    }
 }
