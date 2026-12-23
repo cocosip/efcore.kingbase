@@ -523,6 +523,53 @@ public sealed class LiveProviderTests
                 NewEntity("abcABCxyz", Guid.NewGuid()));
             await context.SaveChangesAsync();
 
+            if (mode == KingbaseCompatibilityMode.Oracle)
+            {
+                await AssertOracle_string_translation_rejections(context);
+
+                var oracleRows = await context.Entities
+                    .OrderBy(entity => entity.Id)
+                    .Select(entity => new
+                    {
+                        entity.Name,
+                        Upper = entity.Name.ToUpper(),
+                        Lower = entity.Name.ToLower(),
+                        Index = entity.Name.IndexOf("b"),
+                        HasB = entity.Name.Contains("bc"),
+                        Starts = entity.Name.StartsWith("  A"),
+                        Ends = entity.Name.EndsWith("  "),
+                        Length = entity.Name.Length,
+                        Empty = string.IsNullOrEmpty(entity.Name),
+                        NullUpper = entity.Code!.ToUpper(),
+                        NullEmpty = string.IsNullOrEmpty(entity.Code)
+                    })
+                    .ToListAsync();
+                Assert.Equal(3, oracleRows.Count);
+                Assert.Equal("  ABC DEF  ", oracleRows[0].Upper);
+                Assert.Equal("  abc def  ", oracleRows[0].Lower);
+                Assert.Equal(3, oracleRows[0].Index);
+                Assert.True(oracleRows[0].HasB);
+                Assert.True(oracleRows[0].Starts);
+                Assert.True(oracleRows[0].Ends);
+                Assert.Equal(11, oracleRows[0].Length);
+                Assert.False(oracleRows[0].Empty);
+                Assert.Equal(1, oracleRows[2].Index);
+                Assert.Equal(9, oracleRows[2].Length);
+                foreach (var row in oracleRows)
+                {
+                    Assert.Null(row.NullUpper);
+                    Assert.True(row.NullEmpty);
+                }
+
+                var oracleMatchingNames = await context.Entities
+                    .Where(entity => entity.Name.ToLower().Contains("abc"))
+                    .OrderBy(entity => entity.Name)
+                    .Select(entity => entity.Name)
+                    .ToListAsync();
+                Assert.Equal(new[] { "  Abc Def  ", "abcABCxyz" }, oracleMatchingNames);
+                return;
+            }
+
             var rows = await context.Entities
                 .OrderBy(entity => entity.Id)
                 .Select(entity => new
@@ -606,6 +653,23 @@ public sealed class LiveProviderTests
         finally
         {
             await context.CleanupAsync();
+        }
+    }
+
+    private static async Task AssertOracle_string_translation_rejections(LiveContext context)
+    {
+        foreach (var rejected in new Func<Task>[]
+        {
+            () => context.Entities.Where(entity => entity.Name.Trim() == "x").ToListAsync(),
+            () => context.Entities.Where(entity => entity.Name.TrimStart() == "x").ToListAsync(),
+            () => context.Entities.Where(entity => entity.Name.TrimEnd() == "x").ToListAsync(),
+            () => context.Entities.Where(entity => entity.Name.Replace("l", "L") == "x").ToListAsync(),
+            () => context.Entities.Where(entity => entity.Name.Substring(1) == "x").ToListAsync(),
+            () => context.Entities.Where(entity => entity.Name.Substring(1, 2) == "x").ToListAsync()
+        })
+        {
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(rejected);
+            Assert.Contains("could not be translated", exception.Message, StringComparison.OrdinalIgnoreCase);
         }
     }
 
@@ -1233,44 +1297,69 @@ public sealed class LiveProviderTests
             await context.SaveChangesAsync();
             context.ChangeTracker.Clear();
 
-            var rows = await context.Entities.AsNoTracking().OrderBy(entity => entity.Id)
-                .Select(entity => new
-                {
-                    entity.Name,
-                    Length = entity.Name.Length,
-                    Upper = entity.Name.ToUpper(),
-                    Lower = entity.Name.ToLower(),
-                    Trimmed = entity.Name.Trim(),
-                    TrimStart = entity.Name.TrimStart(),
-                    TrimEnd = entity.Name.TrimEnd()
-                })
-                .ToListAsync();
-            Assert.Equal(names.Length, rows.Count);
-            if (includeEmpty)
+            if (mode == KingbaseCompatibilityMode.Oracle)
             {
-                Assert.Equal("", rows[0].Name);
-                Assert.Equal(0, rows[0].Length);
-                Assert.Equal("", rows[0].Upper);
-                Assert.Equal("", rows[0].Trimmed);
+                await AssertOracle_string_translation_rejections(context);
+                var oracleRows = await context.Entities.AsNoTracking().OrderBy(entity => entity.Id)
+                    .Select(entity => new
+                    {
+                        entity.Name,
+                        Length = entity.Name.Length,
+                        Upper = entity.Name.ToUpper(),
+                        Lower = entity.Name.ToLower()
+                    })
+                    .ToListAsync();
+                Assert.Equal(names.Length, oracleRows.Count);
+                Assert.Equal("   ", oracleRows[offset].Name);
+                Assert.Equal(3, oracleRows[offset].Length);
+                Assert.Equal("   ", oracleRows[offset].Upper);
+                Assert.Equal("中文", oracleRows[offset + 1].Name);
+                Assert.Equal(2, oracleRows[offset + 1].Length);
+                Assert.Equal("中文", oracleRows[offset + 1].Upper);
+                Assert.Equal("中文", oracleRows[offset + 1].Lower);
+                Assert.Equal(special, oracleRows[offset + 2].Name);
+                Assert.Equal(special.Length, oracleRows[offset + 2].Length);
+            }
+            else
+            {
+                var rows = await context.Entities.AsNoTracking().OrderBy(entity => entity.Id)
+                    .Select(entity => new
+                    {
+                        entity.Name,
+                        Length = entity.Name.Length,
+                        Upper = entity.Name.ToUpper(),
+                        Lower = entity.Name.ToLower(),
+                        Trimmed = entity.Name.Trim(),
+                        TrimStart = entity.Name.TrimStart(),
+                        TrimEnd = entity.Name.TrimEnd()
+                    })
+                    .ToListAsync();
+                Assert.Equal(names.Length, rows.Count);
+                if (includeEmpty)
+                {
+                    Assert.Equal("", rows[0].Name);
+                    Assert.Equal(0, rows[0].Length);
+                    Assert.Equal("", rows[0].Upper);
+                    Assert.Equal("", rows[0].Trimmed);
+                }
+
+                Assert.Equal("   ", rows[offset].Name);
+                Assert.Equal(3, rows[offset].Length);
+                Assert.Equal("   ", rows[offset].Upper);
+                Assert.Equal("", rows[offset].Trimmed);
+                Assert.Equal("", rows[offset].TrimStart);
+                Assert.Equal("", rows[offset].TrimEnd);
+                Assert.Equal("中文", rows[offset + 1].Name);
+                Assert.Equal(2, rows[offset + 1].Length);
+                Assert.Equal("中文", rows[offset + 1].Upper);
+                Assert.Equal("中文", rows[offset + 1].Lower);
+                Assert.Equal("中文", rows[offset + 1].Trimmed);
+                Assert.Equal(special, rows[offset + 2].Name);
+                Assert.Equal(special.Length, rows[offset + 2].Length);
+                Assert.Equal(special, rows[offset + 2].Trimmed);
             }
 
-            Assert.Equal("   ", rows[offset].Name);
-            Assert.Equal(3, rows[offset].Length);
-            Assert.Equal("   ", rows[offset].Upper);
-            var expectedTrim = mode == KingbaseCompatibilityMode.Oracle ? null : "";
-            Assert.Equal(expectedTrim, rows[offset].Trimmed);
-            Assert.Equal(expectedTrim, rows[offset].TrimStart);
-            Assert.Equal(expectedTrim, rows[offset].TrimEnd);
-            Assert.Equal("中文", rows[offset + 1].Name);
-            Assert.Equal(2, rows[offset + 1].Length);
-            Assert.Equal("中文", rows[offset + 1].Upper);
-            Assert.Equal("中文", rows[offset + 1].Lower);
-            Assert.Equal("中文", rows[offset + 1].Trimmed);
-            Assert.Equal(special, rows[offset + 2].Name);
-            Assert.Equal(special.Length, rows[offset + 2].Length);
-            Assert.Equal(special, rows[offset + 2].Trimmed);
-
-            if (includeEmpty && mode != KingbaseCompatibilityMode.SqlServer)
+            if (includeEmpty)
             {
                 Assert.Equal(
                     new[] { "" },
@@ -1304,10 +1393,20 @@ public sealed class LiveProviderTests
                 new[] { "中文" },
                 await context.Entities.Where(entity => entity.Name.Contains("中"))
                     .Select(entity => entity.Name).ToListAsync());
-            Assert.Equal(
-                new[] { "100pct_quote\\slash" },
-                await context.Entities.Where(entity => entity.Name == special)
-                    .Select(entity => entity.Name.Replace("%", "pct")).ToListAsync());
+            if (mode == KingbaseCompatibilityMode.Oracle)
+            {
+                Assert.Equal(
+                    new[] { special },
+                    await context.Entities.Where(entity => entity.Name == special)
+                        .Select(entity => entity.Name).ToListAsync());
+            }
+            else
+            {
+                Assert.Equal(
+                    new[] { "100pct_quote\\slash" },
+                    await context.Entities.Where(entity => entity.Name == special)
+                        .Select(entity => entity.Name.Replace("%", "pct")).ToListAsync());
+            }
         }
         finally
         {

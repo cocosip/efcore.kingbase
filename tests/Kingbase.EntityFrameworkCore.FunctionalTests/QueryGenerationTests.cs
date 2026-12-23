@@ -249,14 +249,14 @@ public sealed class QueryGenerationTests
     }
 
     [Fact]
-    public void SqlServer_single_argument_substring_uses_a_sentinel_length_instead_of_int_max()
+    public void SqlServer_single_argument_substring_uses_character_length_instead_of_int_max()
     {
         using var context = Create(KingbaseCompatibilityMode.SqlServer);
 
         var sql = context.Entities.Select(entity => entity.Name.Substring(1)).ToQueryString();
 
         Assert.Contains("SUBSTRING", sql, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("LEN(", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("CHAR_LENGTH(", sql, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("2147483647", sql, StringComparison.Ordinal);
     }
 
@@ -283,6 +283,20 @@ public sealed class QueryGenerationTests
         Assert.Contains("IS NOT NULL", notNullSql, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("= NULL", nullSql, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("= NULL", notNullSql, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void SqlServer_string_equality_checks_character_length_for_trailing_spaces()
+    {
+        using var context = Create(KingbaseCompatibilityMode.SqlServer);
+
+        var equalSql = context.Entities.Where(entity => entity.Name == "a ").ToQueryString();
+        var notEqualSql = context.Entities.Where(entity => entity.Name != "a ").ToQueryString();
+
+        Assert.Contains("CHAR_LENGTH(", equalSql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(" = CHAR_LENGTH(", equalSql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("NOT (", notEqualSql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("CHAR_LENGTH(", notEqualSql, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]

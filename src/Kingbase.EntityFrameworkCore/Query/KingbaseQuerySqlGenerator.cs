@@ -43,6 +43,37 @@ internal sealed class KingbaseQuerySqlGenerator : QuerySqlGenerator
 
     protected override Expression VisitSqlBinary(SqlBinaryExpression sqlBinary)
     {
+        if (_mode == KingbaseCompatibilityMode.SqlServer
+            && sqlBinary.Type == typeof(bool)
+            && sqlBinary.OperatorType is ExpressionType.Equal or ExpressionType.NotEqual
+            && (sqlBinary.Left.Type == typeof(string) || sqlBinary.Right.Type == typeof(string)))
+        {
+            // SQL Server-style comparisons ignore trailing spaces, while .NET string equality does not.
+            // KingbaseES SQL Server mode supports CHAR_LENGTH (which preserves trailing spaces), so
+            // require equal lengths as well to keep 'a' and 'a ' distinct in either direction.
+            var negated = sqlBinary.OperatorType == ExpressionType.NotEqual;
+            if (negated)
+            {
+                Sql.Append("NOT (");
+            }
+
+            Sql.Append("((");
+            Visit(sqlBinary.Left);
+            Sql.Append(") = (");
+            Visit(sqlBinary.Right);
+            Sql.Append(") AND CHAR_LENGTH((");
+            Visit(sqlBinary.Left);
+            Sql.Append(")) = CHAR_LENGTH((");
+            Visit(sqlBinary.Right);
+            Sql.Append(")))");
+            if (negated)
+            {
+                Sql.Append(")");
+            }
+
+            return sqlBinary;
+        }
+
         if (sqlBinary.OperatorType == ExpressionType.Add
             && sqlBinary.Type == typeof(string)
             && _mode != KingbaseCompatibilityMode.SqlServer)

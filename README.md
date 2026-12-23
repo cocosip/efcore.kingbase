@@ -19,10 +19,12 @@ The design, feature contract and evidence ledger are the project's source of tru
 The provider tree, type profiles, query/update/migration SQL generation, schema guard, design-time
 services and offline test suites are implemented on `efcore/10.0`. Offline checks and dedicated
 live runs against developer KingbaseES V009R001C010 instances in all four compatibility modes are
-recorded in the progress ledger (latest full live suite EV-080: 80 passed, 0 skipped on
-`KingbaseConnector` `0.2.1`). Only `W-QRY-05` is accepted so far; the remaining P0 rows stay
-unticked until their full acceptance evidence exists. A mode is never claimed complete from
-another mode's evidence.
+recorded in the progress ledger (EV-088: all 41 P0 feature rows accepted; 818 offline and 163
+full live tests passed, 0 skipped on `KingbaseConnector` `0.2.1`). Mode-specific applicability is
+recorded in the matrix, design and progress ledger: Oracle rejects empty-producing string
+transforms because the server represents empty strings as NULL, and SQL Server compensates for
+trailing-space comparisons while rejecting stored computed columns before DDL. A mode is never
+claimed complete from another mode's evidence.
 
 While EF Core 10 is the only active version, `master` and `efcore/10.0` are kept synchronized
 with the same tree. EF Core 11 work will start on a separate branch; `efcore/10.0` will then

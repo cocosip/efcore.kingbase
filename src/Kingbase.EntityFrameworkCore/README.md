@@ -60,10 +60,18 @@ The advertised translation list is intentionally bounded; anything outside it (i
 unlisted rounding overloads and culture-sensitive comparisons) must fall through to EF's
 translation error rather than client-side evaluation:
 
-- Strings: `Length`, `Contains(string)`, `StartsWith(string)`, `EndsWith(string)`, `ToUpper()`,
-  `ToLower()`, `Trim()`, `TrimStart()`, `TrimEnd()`, `Substring(int)` / `Substring(int, int)`,
-  `Replace(string, string)`, `IndexOf(string)`, `string.IsNullOrEmpty(string)`, and EF's
-  `EF.Functions.Like` baseline.
+- Strings (`PostgreSql`, `MySql`, `SqlServer`): `Length`, `Contains(string)`, `StartsWith(string)`,
+  `EndsWith(string)`, `ToUpper()`, `ToLower()`, `Trim()`, `TrimStart()`, `TrimEnd()`,
+  `Substring(int)` / `Substring(int, int)`, `Replace(string, string)`, `IndexOf(string)`,
+  `string.IsNullOrEmpty(string)`, and EF's `EF.Functions.Like` baseline. In `SqlServer` mode
+  length uses `CHAR_LENGTH` and string equality/inequality adds a `CHAR_LENGTH` guard so
+  trailing spaces remain significant as in .NET.
+- Strings (`Oracle`): `Length`, `Contains(string)`, `StartsWith(string)`, `EndsWith(string)`,
+  `ToUpper()`, `ToLower()`, `IndexOf(string)`, `string.IsNullOrEmpty(string)`, and
+  `EF.Functions.Like` only. KingbaseES Oracle compatibility mode represents empty strings as
+  NULL, so `Trim`/`TrimStart`/`TrimEnd`/`Substring`/`Replace` are intentionally untranslated
+  and fail with EF's standard translation error in SQL predicates; this avoids silently
+  returning NULL where .NET returns `""`.
 - Math: `Math.Abs`, `Ceiling`, `Floor`, `Truncate`, `Pow`, `Sqrt`, and single-argument
   `Math.Round(decimal)` / `decimal.Round(decimal)` with .NET midpoint-to-even handling. Other
   `Round` overloads (floating-point or scale/midpoint overloads) are not advertised.
@@ -75,7 +83,9 @@ translation error rather than client-side evaluation:
 
 Mode-specific SQL shapes are generated for these translations, but live semantic acceptance
 remains gated by the evidence ledger in the repository; SQL shape checks alone are not live
-proof.
+proof. Stored computed columns are supported in `PostgreSql`, `Oracle` and `MySql` modes;
+the declared KingbaseES V9 `SqlServer` profile has no stored computed-column DDL, so models
+configured with `HasComputedColumnSql` are rejected before any DDL in `SqlServer` mode.
 
 Binary SQL literals use each mode's hex syntax (`decode(...,'hex')`, `hextoraw(...)`, `X'...'`,
 or `0x...`). In P0, non-finite `float`/`double` SQL literals (defaults/seed data) are emitted

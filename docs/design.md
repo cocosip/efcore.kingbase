@@ -678,6 +678,19 @@ Details:
   profile; otherwise they fail translation.
 - String matching uses the server's collation/case semantics. The provider does not emulate
   .NET culture or ordinal comparison in memory. LIKE wildcard escaping is generated and tested.
+- KingbaseES V9 Oracle compatibility mode collapses every empty string expression to NULL.
+  The provider therefore leaves `Trim`, `TrimStart`, `TrimEnd`, `Replace` and both `Substring`
+  overloads untranslated in Oracle mode (they can produce `""` in .NET but would silently
+  become NULL in server SQL). SQL predicates using them raise EF's standard translation error;
+  EF's permitted top-level client projection is not a server translation. The Oracle advertised
+  list is `Length`, `Contains`, `StartsWith`, `EndsWith`, `ToUpper`, `ToLower`,
+  `IndexOf(string)`, `string.IsNullOrEmpty` and `EF.Functions.Like`.
+- KingbaseES V9 SQL Server compatibility mode ignores trailing spaces in string equality and
+  `LEN` trims them, while SQL predicates must follow .NET string semantics. The provider uses
+  `CHAR_LENGTH` (which counts trailing spaces in this mode) for length, suffix and
+  `IsNullOrEmpty`, and guards generated string equality/inequality with a `CHAR_LENGTH`
+  comparison so inputs such as `"a"` and `"a "` remain distinct. Live tests cover these
+  comparisons and string functions.
 - Rounding must account for .NET midpoint modes and the difference between floating-point and
   numeric server operations. A method whose .NET rounding contract cannot be reproduced is not
   advertised.
@@ -695,6 +708,11 @@ Details:
   same command/connection/transaction, preferably `INSERT ... RETURNING`. If the declared
   server build requires the documented fallback, it uses a follow-up read on the same
   connection and transaction, never a new connection or a global `lastval()` assumption.
+- Stored computed-column DDL is not supported by the declared KingbaseES V9 SQL Server
+  compatibility profile (AS/PERSISTED and GENERATED forms fail with SQLSTATE 42601). In
+  `SqlServer` mode the provider rejects computed columns before any DDL in model validation,
+  script generation and `EnsureCreated`; it does not emulate them with client-side maintenance
+  or triggers. Other modes execute stored computed columns live.
 - Updates and deletes use original values in predicates. A concurrency token is part of the
   `WHERE` predicate; zero affected rows or a concurrency mismatch produces EF's standard
   `DbUpdateConcurrencyException`. Supported tokens are explicitly configured application
@@ -975,9 +993,19 @@ PostgreSQL behavior.
 - **Oracle mode (P0, `MODE-01`):** evaluate Oracle-style quoting/case, type names and mappings
   on Kingbase (for example numeric/text/temporal types), NULL/empty-string semantics,
   pagination, generated-value readback, sequences/identity, DDL/migration locking and
-  function translations. These are verification items, not assumed capabilities.
-- **MySQL mode (P0, `MODE-02`) and SQL Server mode (P0, `MODE-03`):** each requires the same
-  independent gate and is scheduled with the rest of P0 in the same provider tree.
+  function translations. These are verification items, not assumed capabilities. The declared
+  V9 Oracle-mode profile represents empty strings as NULL (a required text column rejects an
+  empty value with SQLSTATE 23502, and `TRIM('   ')`/`SUBSTR('abc',1,0)` return NULL), so
+  string-returning transforms that can produce an empty result are not advertised in Oracle
+  mode and fail translation in SQL predicates instead of returning NULL.
+- **MySQL mode (P0, `MODE-02`):** requires the same independent gate and is scheduled with the
+  rest of P0 in the same provider tree.
+- **SQL Server mode (P0, `MODE-03`):** requires the same independent gate. On the declared V9
+  profile, string equality/ordering ignores trailing spaces and `LEN` trims them; the provider
+  compensates with `CHAR_LENGTH`-based length and equality SQL as described in §6.5. Stored
+  computed-column DDL is unavailable on the declared server profile (probed `AS`, `PERSISTED`,
+  `STORED`, `VIRTUAL` and `GENERATED ... AS` forms all fail with SQLSTATE 42601); computed
+  columns are rejected before DDL rather than emulated or inherited from another mode.
 - All modes use `KingbaseConnector`'s PG-wire transport, but protocol equality is not SQL
   dialect equivalence. Provider SQL generation and validation must still be mode-specific.
 
