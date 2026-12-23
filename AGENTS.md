@@ -258,10 +258,16 @@ tests/
   Kingbase.EntityFrameworkCore.PackageConsumer/   # standalone, local nupkg only
   Kingbase.EntityFrameworkCore.ToolingConsumer/   # standalone, dotnet ef CLI
   Kingbase.EntityFrameworkCore.LiveTests/         # standalone, opt-in
+samples/
+  KingbaseProviderFeatureProbe/                   # standalone manual flow probe
+  KingbaseProviderValidation/                    # standalone manual dotnet ef migration flow
+  Shared/
 ```
 
-- `PackageConsumer`, `ToolingConsumer` and `LiveTests` stay outside the default solution so
-  ordinary builds/tests never require credentials, a live server or a prior pack.
+- `PackageConsumer`, `ToolingConsumer`, `LiveTests` and `samples/*` stay outside the default
+  solution and CI so ordinary builds/tests never require credentials, a live server or a prior
+  pack. Samples are run manually for end-to-end flow checks and are not acceptance-gate
+  replacements.
 - `TestUtilities` is test-only and must not flow into the provider package.
 - The default solution covers provider + unit/functional/specification tests.
 - `artifacts/`, `bin/`, `obj/`, logs/TRX/nupkgs are ignored; keep raw evidence there only.
@@ -288,6 +294,10 @@ Test layers and boundaries (design §10):
   no unexpected files; runs a minimal smoke flow. Pack success alone is not consumer proof.
 - **ToolingConsumer:** isolated clean directory, packed provider only, runs real `dotnet ef`
   scaffold/migrations add/script/database update and compiles generated code on the profile.
+- **Manual samples (`samples/`):** standalone feature probe with rich entity shapes and a
+  `dotnet ef` migration validation runner; outside the default solution and CI, using the
+  `LiveTests` User Secrets and `kfs_` test-owned tables in the authorized schema. They verify
+  flows and types manually and never replace the feature, live, package or tooling gates.
 - Do not claim a live gate, hosted CI gate or tooling gate without actual evidence. Offline-only
   completion stays unticked in the feature cells; record exact missing live checks in Notes.
 

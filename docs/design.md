@@ -266,11 +266,16 @@ tests/
   Kingbase.EntityFrameworkCore.ToolingConsumer/   # standalone, dotnet ef CLI
   Kingbase.EntityFrameworkCore.LiveTests/        # standalone, opt-in
   TestUtilities/
+samples/
+  KingbaseProviderFeatureProbe/                   # manual flow probe, outside solution/CI
+  KingbaseProviderValidation/                    # manual dotnet ef migration validation
+  Shared/
 ```
 
-`LiveTests`, `PackageConsumer` and `ToolingConsumer` are intentionally outside the default
-solution so an ordinary solution run never requires database credentials, a real server or a
-previous pack. `TestUtilities` is test-only and must not flow into the provider package.
+`LiveTests`, `PackageConsumer`, `ToolingConsumer` and `samples/*` are intentionally outside the
+default solution (samples are also outside CI) so an ordinary solution run never requires
+database credentials, a real server or a previous pack. `TestUtilities` is test-only and must
+not flow into the provider package.
 
 ### 4.2 Layer responsibilities
 
@@ -1021,6 +1026,7 @@ PostgreSQL behavior.
 | Package consumer | `Kingbase.EntityFrameworkCore.PackageConsumer` | Standalone project restores the packed provider nupkg from a local feed plus public NuGet dependencies only, verifies package metadata/assets and executes a minimal CRUD/script scenario. No provider `ProjectReference`. |
 | Tooling consumer | `Kingbase.EntityFrameworkCore.ToolingConsumer` | Standalone project runs `dotnet ef migrations add/script/database update` and `dbcontext scaffold` against the packed provider package. |
 | Live | `Kingbase.EntityFrameworkCore.LiveTests` | Opt-in, real KingbaseES V9 PostgreSQL-mode server tests for capabilities whose semantics depend on the server. Not in the default solution. |
+| Manual samples | `samples/KingbaseProviderFeatureProbe`, `samples/KingbaseProviderValidation` | Standalone manual end-to-end probes with rich entity/types scenarios and real `dotnet ef` migration generation/apply/rollback flows. Not in the default solution or CI; verify current branch flows and are not a substitute for feature/live/package/tooling gates. |
 
 ### 10.2 Live database acceptance
 
@@ -1066,9 +1072,9 @@ PostgreSQL behavior.
   solution in Release with warnings as errors, run default offline tests on the branch target
   runtime, pack a validation version, inspect package contents/dependency ranges and run
   package-format checks.
-- Live tests and standalone consumers are not part of ordinary branch CI unless the repository
-  has the authorized environment/feed. Their acceptance evidence is recorded by task/gate in
-  the [progress tracker](development-progress.md).
+- Live tests, standalone consumers and manual samples are not part of ordinary branch CI unless
+  the repository has the authorized environment/feed. Their acceptance evidence is recorded by
+  task/gate in the [progress tracker](development-progress.md).
 - On a stable version tag, validate that `Version` is stable SemVer, the tag is `v<Version>`,
   and the tagged commit belongs to the matching `efcore/<major>.0` branch; run the release
   verification, the isolated PackageConsumer and upload the verified package. A separate job

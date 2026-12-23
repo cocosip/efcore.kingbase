@@ -59,6 +59,25 @@ offline SQL/contract checks separate from live evidence:
 - `tests/Kingbase.EntityFrameworkCore.LiveTests` is opt-in. Without
   `KINGBASE_RUN_LIVE_TESTS=1`, tests skip and no secrets are loaded.
 
+## Manual samples (outside the solution and CI)
+
+`samples/KingbaseProviderFeatureProbe` and `samples/KingbaseProviderValidation` are standalone
+manual flow probes with rich entity/type scenarios and a real two-step `dotnet ef` migration
+apply/rollback loop. They are intentionally not in `Kingbase.EntityFrameworkCore.slnx` or CI;
+run them locally against authorized databases using the same User Secrets as `LiveTests`:
+
+```powershell
+dotnet run --project samples/KingbaseProviderFeatureProbe -c Release -- --list
+dotnet run --project samples/KingbaseProviderFeatureProbe -c Release -- --dry-run --mode all
+dotnet run --project samples/KingbaseProviderFeatureProbe -c Release -- --mode all
+./samples/KingbaseProviderValidation/Run-Migrations.ps1 -Mode All -GenerateOnly
+./samples/KingbaseProviderValidation/Run-Migrations.ps1 -Mode All
+```
+
+They create only uniquely prefixed `kfs_` tables in the configured schema, verify cleanup and
+never create or drop a database, schema or user. See [samples/README.md](samples/README.md) for
+scenario/type coverage, mode-applicability notes and workspace output details.
+
 The broader EF Core relational `ModelBuilderTest` suites are not included yet: their shared
 fixtures exercise P1 primitive/owned collection storage that P0 intentionally rejects.
 
