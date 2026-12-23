@@ -22,19 +22,22 @@ EF Core 10.0.0 are not active EF Core 9 scope; EF Core 10 named query filters ar
 in EF Core 9. Promoted P1/P2 tests and the EF Core 10 NativeAOT sample are not carried on this
 branch.
 
-Verified on this branch (branch-local evidence `EV-901`..`EV-905`):
+Verified on this branch (branch-local evidence `EV-901`..`EV-907`; all 41 P0 rows accepted):
 
 - Release build 0 warnings / 0 errors; offline 135 unit + 182 functional + 508 relational
   specification = **825 passed**, 0 skipped on `net9.0`.
-- Full opt-in live suite **161 passed**, 0 skipped on KingbaseES V009R001C010 across
+- Full opt-in live suite **165 passed**, 0 skipped (including the new four-mode metadata
+  reverse-engineering test) on KingbaseES V009R001C010 across
   `PostgreSql`, `Oracle`, `MySql` and `SqlServer` modes with provider 9.0.0, EF Core 9.0.0,
   `KingbaseConnector` 0.2.1, .NET SDK 10.0.403.
 - Manual samples: feature probe dry-run and live 44/44 across all modes; two-step `dotnet ef`
   migration validation add/script/apply/upgrade/rollback/reapply/rollback-to-zero/cleanup
   passed all four modes with `dotnet-ef` 9.0.0.
 - Fresh 9.0.0 package verified (`net9.0`, 3 dependencies, 4 modes); 11 script self-tests and
-  isolated `PackageConsumer` passed all four modes; `ToolingConsumer` offline build/script and
-  PostgreSQL-mode live `database update`/rollback passed.
+  isolated `PackageConsumer` passed all four modes; isolated packed-package `ToolingConsumer`
+  temp projects passed build, `migrations add`, idempotent `migrations script`, `database
+  update`, `dbcontext scaffold` with explicit `UseKingbase` mode, sanitized generated-code
+  compile, `database update 0` and schema cleanup in all four modes.
 
 EF Core 9 port differences and mode limits are recorded in [docs/design.md](docs/design.md)
 §8.3 and in the package README: EF Core 9 has no named-query-filter overloads; its precompiled
@@ -133,5 +136,4 @@ feature matrix/progress is explicitly updated to promote an item on EF Core 9.
 ## Release status
 
 No push, tag or package publication is performed by local build/test/pack success. Hosted CI
-and the full packed-package four-mode tooling/scaffold gate remain open; see
-[development-progress.md](docs/development-progress.md).
+and the stable release decision remain open; see [development-progress.md](docs/development-progress.md).
