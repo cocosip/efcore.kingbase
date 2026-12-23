@@ -46,7 +46,7 @@ internal sealed class KingbaseQuerySqlGenerator : QuerySqlGenerator
         if (_mode == KingbaseCompatibilityMode.SqlServer
             && sqlBinary.Type == typeof(bool)
             && sqlBinary.OperatorType is ExpressionType.Equal or ExpressionType.NotEqual
-            && (sqlBinary.Left.Type == typeof(string) || sqlBinary.Right.Type == typeof(string)))
+            && (IsSqlString(sqlBinary.Left) || IsSqlString(sqlBinary.Right)))
         {
             // SQL Server-style comparisons ignore trailing spaces, while .NET string equality does not.
             // KingbaseES SQL Server mode supports CHAR_LENGTH (which preserves trailing spaces), so
@@ -76,6 +76,8 @@ internal sealed class KingbaseQuerySqlGenerator : QuerySqlGenerator
 
         if (sqlBinary.OperatorType == ExpressionType.Add
             && sqlBinary.Type == typeof(string)
+            && IsSqlString(sqlBinary.Left)
+            && IsSqlString(sqlBinary.Right)
             && _mode != KingbaseCompatibilityMode.SqlServer)
         {
             if (_mode == KingbaseCompatibilityMode.MySql)
@@ -124,6 +126,11 @@ internal sealed class KingbaseQuerySqlGenerator : QuerySqlGenerator
 
         return base.VisitSqlBinary(sqlBinary);
     }
+
+    private static bool IsSqlString(SqlExpression expression)
+        => expression.Type == typeof(string)
+            && (expression.TypeMapping is not Storage.KingbaseNativeTypeMapping native
+                || native.Kind is not (Storage.KingbaseNativeKind.Json or Storage.KingbaseNativeKind.Jsonb));
 
     protected override Expression VisitSqlUnary(SqlUnaryExpression sqlUnaryExpression)
     {

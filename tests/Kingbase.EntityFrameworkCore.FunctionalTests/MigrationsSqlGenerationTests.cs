@@ -401,16 +401,17 @@ public sealed class MigrationsSqlGenerationTests
     }
 
     [Fact]
-    public void Unsupported_schema_and_sequence_operations_fail_before_any_commands()
+    public void Unsupported_schema_operations_fail_and_scoped_sequence_operations_are_emitted()
     {
         using var context = Create(KingbaseCompatibilityMode.PostgreSql);
 
         Assert.Equal(string.Empty, Generate(
             context,
             new EnsureSchemaOperation { Name = "app" }));
-        Assert.Throws<NotSupportedException>(() => Generate(
-            context,
-            new CreateSequenceOperation { Name = "seq" }));
+        Assert.Contains(
+            "\"app\".\"seq\"",
+            Generate(context, new CreateSequenceOperation { Name = "seq", ClrType = typeof(long), IncrementBy = 1 }),
+            StringComparison.Ordinal);
         Assert.Throws<InvalidOperationException>(() => Generate(
             context,
             new DropTableOperation { Name = "Other", Schema = "other" }));

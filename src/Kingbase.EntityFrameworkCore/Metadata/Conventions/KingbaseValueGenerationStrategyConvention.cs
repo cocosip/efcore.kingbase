@@ -21,7 +21,8 @@ internal sealed class KingbaseValueGenerationStrategyConvention : IModelFinalizi
             {
                 if (property.GetValueGenerationStrategy() is not null
                     || property.ValueGenerated != ValueGenerated.OnAdd
-                    || property.IsForeignKey())
+                    || property.FindAnnotation(KingbaseAnnotationNames.HiLoSequenceName) is not null
+                    || (property.IsForeignKey() && !entityType.GetMappingFragments().Any()))
                 {
                     continue;
                 }
@@ -49,4 +50,3 @@ internal sealed class KingbaseValueGenerationStrategyConvention : IModelFinalizi
             || type == typeof(long);
     }
 }
-

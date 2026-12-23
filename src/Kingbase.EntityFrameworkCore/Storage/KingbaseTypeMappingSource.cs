@@ -1,4 +1,5 @@
 using System.Data;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -19,11 +20,24 @@ internal sealed class KingbaseTypeMappingSource : RelationalTypeMappingSource
         _mode = mode;
     }
 
+    [UnconditionalSuppressMessage(
+        "Trimming",
+        "IL2072",
+        Justification = "EF's mapping-info contract supplies model CLR types; native mappings inspect only enum/array metadata.")]
     protected override RelationalTypeMapping? FindMapping(in RelationalTypeMappingInfo mappingInfo)
     {
         var clrType = mappingInfo.ClrType is { } declared
             ? Nullable.GetUnderlyingType(declared) ?? declared
             : null;
+
+        if (clrType is not null && !string.IsNullOrWhiteSpace(mappingInfo.StoreTypeName))
+        {
+            var nativeMapping = TryCreateNativeMapping(clrType, mappingInfo.StoreTypeName.Trim());
+            if (nativeMapping is not null)
+            {
+                return nativeMapping;
+            }
+        }
 
         KingbaseStoreType? explicitSpec = null;
         if (!string.IsNullOrWhiteSpace(mappingInfo.StoreTypeName))
@@ -89,6 +103,8 @@ internal sealed class KingbaseTypeMappingSource : RelationalTypeMappingSource
         };
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2067",
+        Justification = "EF's unannotated FindMapping base contract supplies mapped CLR types; collection detection only inspects implemented interfaces.")]
     public override RelationalTypeMapping? FindMapping(
         Type type,
         IModel model,
@@ -98,6 +114,8 @@ internal sealed class KingbaseTypeMappingSource : RelationalTypeMappingSource
         return collection ?? base.FindMapping(type, model, elementMapping);
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2067",
+        Justification = "EF's unannotated FindMapping base contract supplies mapped CLR types; collection detection only inspects implemented interfaces.")]
     public override RelationalTypeMapping? FindMapping(Type type)
     {
         var collection = TryCreateCollectionMapping(type, model: null, elementMapping: null);
@@ -105,6 +123,7 @@ internal sealed class KingbaseTypeMappingSource : RelationalTypeMappingSource
     }
 
     private RelationalTypeMapping? TryCreateCollectionMapping(
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.Interfaces)]
         Type type,
         IModel? model,
         CoreTypeMapping? elementMapping)
@@ -223,6 +242,244 @@ internal sealed class KingbaseTypeMappingSource : RelationalTypeMappingSource
             var type when type == typeof(TimeSpan) => CreateTimeSpan(spec, info),
             _ => throw new NotSupportedException($"The store type '{spec.StoreType}' is not supported.")
         };
+    }
+
+    private RelationalTypeMapping? TryCreateNativeMapping(
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)]
+        Type clrType,
+        string storeType)
+    {
+        var normalized = storeType.ToLowerInvariant();
+        if (normalized is "json" or "jsonb")
+        {
+            if (clrType != typeof(string))
+            {
+                throw new NotSupportedException(
+                    $"The store type '{storeType}' is supported only for string properties.");
+            }
+
+            return KingbaseNativeTypeMapping.Create(
+                clrType,
+                normalized,
+                DbType.String,
+                normalized == "json" ? KingbaseNativeKind.Json : KingbaseNativeKind.Jsonb,
+                normalized,
+                _mode);
+        }
+
+        if (normalized is "int4range" or "int8range" or "numrange" or "tsrange" or "tstzrange" or "daterange")
+        {
+            if (clrType != typeof(KingbaseConnector.KingbaseRange))
+            {
+                throw new NotSupportedException(
+                    $"The range store type '{storeType}' requires KingbaseConnector.KingbaseRange.");
+            }
+
+            return KingbaseNativeTypeMapping.Create(
+                clrType,
+                normalized,
+                null,
+                KingbaseNativeKind.Range,
+                normalized,
+                _mode);
+        }
+
+        if (TryParseArrayStoreType(normalized, out var elementClrType, out var canonicalStore, out var catalogType))
+        {
+            if (!clrType.IsArray || clrType.GetArrayRank() != 1 || clrType.GetElementType() != elementClrType)
+            {
+                throw new NotSupportedException(
+                    $"The array store type '{storeType}' requires a one-dimensional '{elementClrType.Name}[]' property.");
+            }
+
+            var ddlStoreType = _mode == KingbaseCompatibilityMode.SqlServer
+                ? "_" + catalogType
+                : canonicalStore + "[]";
+            return KingbaseNativeTypeMapping.Create(
+                clrType,
+                ddlStoreType,
+                null,
+                KingbaseNativeKind.Array,
+                "_" + catalogType,
+                _mode);
+        }
+
+        if (TryParseQuotedTypeName(storeType, out var schema, out var name))
+        {
+            var registryName = schema is null ? name : schema + "." + name;
+            if (clrType.IsEnum)
+            {
+                return KingbaseNativeTypeMapping.Create(
+                    clrType,
+                    storeType,
+                    null,
+                    KingbaseNativeKind.Enum,
+                    registryName,
+                    _mode);
+            }
+
+            if (IsBaselineClrType(clrType))
+            {
+                var inner = FindMapping(new RelationalTypeMappingInfo(type: clrType))
+                    ?? throw new NotSupportedException(
+                        $"No baseline mapping exists for domain store type '{storeType}' and CLR type '{clrType.Name}'.");
+                return KingbaseNativeTypeMapping.Create(
+                    clrType,
+                    storeType,
+                    inner.DbType,
+                    KingbaseNativeKind.Domain,
+                    storeType,
+                    _mode,
+                    inner);
+            }
+
+            return KingbaseNativeTypeMapping.Create(
+                clrType,
+                storeType,
+                null,
+                KingbaseNativeKind.Composite,
+                registryName,
+                _mode);
+        }
+
+        return null;
+    }
+
+    private static bool IsBaselineClrType(Type clrType)
+        => clrType == typeof(bool)
+            || clrType == typeof(sbyte)
+            || clrType == typeof(byte)
+            || clrType == typeof(short)
+            || clrType == typeof(ushort)
+            || clrType == typeof(int)
+            || clrType == typeof(uint)
+            || clrType == typeof(long)
+            || clrType == typeof(ulong)
+            || clrType == typeof(decimal)
+            || clrType == typeof(float)
+            || clrType == typeof(double)
+            || clrType == typeof(string)
+            || clrType == typeof(byte[])
+            || clrType == typeof(Guid)
+            || clrType == typeof(DateOnly)
+            || clrType == typeof(TimeOnly)
+            || clrType == typeof(DateTime)
+            || clrType == typeof(DateTimeOffset)
+            || clrType == typeof(TimeSpan);
+
+    private static bool TryParseQuotedTypeName(string storeType, out string? schema, out string name)
+    {
+        schema = null;
+        name = string.Empty;
+        var index = 0;
+        if (!TryReadQuotedIdentifier(storeType, ref index, out var first))
+        {
+            return false;
+        }
+
+        if (index == storeType.Length)
+        {
+            name = first;
+            return true;
+        }
+
+        if (storeType[index] != '.')
+        {
+            return false;
+        }
+
+        index++;
+        if (!TryReadQuotedIdentifier(storeType, ref index, out var second) || index != storeType.Length)
+        {
+            return false;
+        }
+
+        schema = first;
+        name = second;
+        return true;
+    }
+
+    private static bool TryReadQuotedIdentifier(string text, ref int index, out string identifier)
+    {
+        identifier = string.Empty;
+        if (index >= text.Length || text[index] != '"')
+        {
+            return false;
+        }
+
+        index++;
+        var builder = new System.Text.StringBuilder();
+        while (index < text.Length)
+        {
+            if (text[index] == '"')
+            {
+                if (index + 1 < text.Length && text[index + 1] == '"')
+                {
+                    builder.Append('"');
+                    index += 2;
+                    continue;
+                }
+
+                index++;
+                identifier = builder.ToString();
+                return identifier.Length > 0;
+            }
+
+            builder.Append(text[index++]);
+        }
+
+        return false;
+    }
+
+    private static bool TryParseArrayStoreType(
+        string storeType,
+        out Type elementClrType,
+        out string canonicalStore,
+        out string catalogType)
+    {
+        elementClrType = null!;
+        canonicalStore = string.Empty;
+        catalogType = string.Empty;
+        string elementName;
+        if (storeType.EndsWith("[]", StringComparison.Ordinal))
+        {
+            elementName = storeType[..^2].Trim();
+        }
+        else if (storeType.StartsWith("_", StringComparison.Ordinal))
+        {
+            elementName = storeType[1..];
+        }
+        else
+        {
+            return false;
+        }
+
+        var definition = elementName switch
+        {
+            "smallint" or "int2" => (typeof(short), "smallint", "int2"),
+            "integer" or "int" or "int4" => (typeof(int), "integer", "int4"),
+            "bigint" or "int8" => (typeof(long), "bigint", "int8"),
+            "boolean" or "bool" => (typeof(bool), "boolean", "bool"),
+            "text" => (typeof(string), "text", "text"),
+            "character varying" or "varchar" => (typeof(string), "character varying", "varchar"),
+            "real" or "float4" => (typeof(float), "real", "float4"),
+            "double precision" or "float8" => (typeof(double), "double precision", "float8"),
+            "numeric" => (typeof(decimal), "numeric", "numeric"),
+            "uuid" => (typeof(Guid), "uuid", "uuid"),
+            "date" => (typeof(DateOnly), "date", "date"),
+            "time without time zone" or "time" => (typeof(TimeOnly), "time without time zone", "time"),
+            "timestamp without time zone" or "timestamp" => (typeof(DateTime), "timestamp without time zone", "timestamp"),
+            "timestamp with time zone" or "timestamptz" => (typeof(DateTimeOffset), "timestamp with time zone", "timestamptz"),
+            "interval" => (typeof(TimeSpan), "interval", "interval"),
+            _ => default
+        };
+        if (definition.Item1 is null)
+        {
+            return false;
+        }
+
+        (elementClrType, canonicalStore, catalogType) = definition;
+        return true;
     }
 
     private RelationalTypeMapping? FindOracleMapping(
@@ -431,7 +688,8 @@ internal sealed class KingbaseTypeMappingSource : RelationalTypeMappingSource
             new ValueConverter<TModel, decimal>(toProvider, fromProvider));
     }
 
-    private RelationalTypeMapping CreateOracleNativeInteger<TModel, TProvider>(
+    private RelationalTypeMapping CreateOracleNativeInteger<TModel,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] TProvider>(
         in RelationalTypeMappingInfo info,
         KingbaseStoreType? explicitSpec,
         string storeType,
@@ -626,7 +884,8 @@ internal sealed class KingbaseTypeMappingSource : RelationalTypeMappingSource
         return CreateMapping(typeof(long), new KingbaseStoreType("bigint", "bigint"), DbType.Int64);
     }
 
-    private RelationalTypeMapping CreateUnsignedOrSmallInteger<TModel, TProvider>(
+    private RelationalTypeMapping CreateUnsignedOrSmallInteger<TModel,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] TProvider>(
         KingbaseStoreType? explicitSpec,
         in RelationalTypeMappingInfo info,
         string storeBase,
@@ -721,6 +980,7 @@ internal sealed class KingbaseTypeMappingSource : RelationalTypeMappingSource
     private RelationalTypeMapping CreateFloating(
         KingbaseStoreType? explicitSpec,
         in RelationalTypeMappingInfo info,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)]
         Type clrType,
         DbType dbType,
         string storeBase)
@@ -1006,6 +1266,7 @@ internal sealed class KingbaseTypeMappingSource : RelationalTypeMappingSource
     }
 
     private RelationalTypeMapping CreateMapping(
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)]
         Type clrType,
         KingbaseStoreType spec,
         DbType dbType,
@@ -1015,7 +1276,8 @@ internal sealed class KingbaseTypeMappingSource : RelationalTypeMappingSource
         bool fixedLength = false,
         bool unicode = false)
     {
-        return new KingbaseTypeMapping(
+        return KingbaseTypeMapping.Create(
+            _mode,
             clrType,
             spec,
             dbType,
@@ -1023,7 +1285,6 @@ internal sealed class KingbaseTypeMappingSource : RelationalTypeMappingSource
             precision,
             scale,
             fixedLength,
-            unicode,
-            _mode);
+            unicode);
     }
 }

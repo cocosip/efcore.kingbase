@@ -15,8 +15,8 @@ internal sealed class KingbaseConventionSetBuilder : RelationalConventionSetBuil
     public override ConventionSet CreateConventionSet()
     {
         var conventionSet = base.CreateConventionSet();
+        conventionSet.ModelFinalizingConventions.Add(new KingbaseHiLoConvention());
         conventionSet.ModelFinalizingConventions.Add(new KingbaseValueGenerationStrategyConvention());
         return conventionSet;
     }
 }
-

@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Reflection;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -12,7 +13,10 @@ namespace Kingbase.EntityFrameworkCore.Storage;
 /// </summary>
 internal sealed class KingbasePrimitiveCollectionMapping : RelationalTypeMapping
 {
-    public KingbasePrimitiveCollectionMapping(Type clrType, RelationalTypeMapping elementTypeMapping)
+    public KingbasePrimitiveCollectionMapping(
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)]
+        Type clrType,
+        RelationalTypeMapping elementTypeMapping)
         : base(
             new RelationalTypeMappingParameters(
                 new CoreTypeMappingParameters(clrType, elementMapping: elementTypeMapping),

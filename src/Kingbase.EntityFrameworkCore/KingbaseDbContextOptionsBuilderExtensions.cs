@@ -107,6 +107,69 @@ public static class KingbaseDbContextOptionsBuilderExtensions
             schema);
 
     /// <summary>
+    ///     Enables opt-in multi-row modification batching with the given maximum number of commands per batch.
+    ///     The compiler-level default remains one command per batch unless this method is called.
+    /// </summary>
+    public static DbContextOptionsBuilder EnableKingbaseBatching(
+        this DbContextOptionsBuilder optionsBuilder,
+        int maxBatchSize = 1000)
+    {
+        ArgumentNullException.ThrowIfNull(optionsBuilder);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxBatchSize, 2);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxBatchSize, 1000);
+#pragma warning disable EF1001 // RelationalOptionsExtension.MaxBatchSize is EF's extension option; this API is the provider's batching opt-in.
+        var extension = (KingbaseOptionsExtension)GetOrCreateExtension(optionsBuilder).WithMaxBatchSize(maxBatchSize);
+#pragma warning restore EF1001
+        ((IDbContextOptionsBuilderInfrastructure)optionsBuilder).AddOrUpdateExtension(extension);
+        return optionsBuilder;
+    }
+
+    /// <summary>
+    ///     Enables opt-in multi-row modification batching with the given maximum number of commands per batch.
+    /// </summary>
+    public static DbContextOptionsBuilder<TContext> EnableKingbaseBatching<TContext>(
+        this DbContextOptionsBuilder<TContext> optionsBuilder,
+        int maxBatchSize = 1000)
+        where TContext : DbContext
+        => (DbContextOptionsBuilder<TContext>)EnableKingbaseBatching(
+            (DbContextOptionsBuilder)optionsBuilder,
+            maxBatchSize);
+
+    /// <summary>
+    ///     Enables an opt-in retrying execution strategy for transient server-aborted transactions.
+    ///     Only SQLSTATE <c>40001</c> (serialization failure) and <c>40P01</c> (deadlock) are
+    ///     retried; cancellation, connection-loss/unknown commit outcomes, DDL/migrations and
+    ///     all other errors propagate without replay.
+    /// </summary>
+    public static DbContextOptionsBuilder EnableKingbaseRetryOnFailure(
+        this DbContextOptionsBuilder optionsBuilder,
+        int maxRetryCount = 5,
+        TimeSpan? maxRetryDelay = null)
+    {
+        ArgumentNullException.ThrowIfNull(optionsBuilder);
+        var delay = maxRetryDelay ?? TimeSpan.FromSeconds(30);
+#pragma warning disable EF1001 // Retry strategy configuration lives in the provider's relational options extension.
+        var extension = (KingbaseOptionsExtension)GetOrCreateExtension(optionsBuilder)
+            .WithRetryOnFailure(maxRetryCount, delay);
+#pragma warning restore EF1001
+        ((IDbContextOptionsBuilderInfrastructure)optionsBuilder).AddOrUpdateExtension(extension);
+        return optionsBuilder;
+    }
+
+    /// <summary>
+    ///     Enables an opt-in retrying execution strategy for transient server-aborted transactions.
+    /// </summary>
+    public static DbContextOptionsBuilder<TContext> EnableKingbaseRetryOnFailure<TContext>(
+        this DbContextOptionsBuilder<TContext> optionsBuilder,
+        int maxRetryCount = 5,
+        TimeSpan? maxRetryDelay = null)
+        where TContext : DbContext
+        => (DbContextOptionsBuilder<TContext>)EnableKingbaseRetryOnFailure(
+            (DbContextOptionsBuilder)optionsBuilder,
+            maxRetryCount,
+            maxRetryDelay);
+
+    /// <summary>
     ///     Returns <see langword="true" /> only when the context is configured with the Kingbase provider.
     /// </summary>
     public static bool IsKingbase(this DatabaseFacade databaseFacade)

@@ -4,15 +4,25 @@ using Microsoft.EntityFrameworkCore.Update;
 
 namespace Kingbase.EntityFrameworkCore.Update;
 
-internal sealed class KingbaseModificationCommandBatch : SingularModificationCommandBatch
+internal sealed class KingbaseModificationCommandBatch : AffectedCountModificationCommandBatch
 {
-    public KingbaseModificationCommandBatch(ModificationCommandBatchFactoryDependencies dependencies)
-        : base(dependencies)
+    public KingbaseModificationCommandBatch(
+        ModificationCommandBatchFactoryDependencies dependencies,
+        int maxBatchSize = 1)
+        : base(dependencies, maxBatchSize)
     {
     }
 
+    internal new int MaxBatchSize => base.MaxBatchSize;
+
     protected override void AddParameters(IReadOnlyModificationCommand modificationCommand)
     {
+        if (modificationCommand.StoreStoredProcedure is not null)
+        {
+            base.AddParameters(modificationCommand);
+            return;
+        }
+
         foreach (var columnModification in modificationCommand.ColumnModifications)
         {
             // EF emits `WHERE "column" IS NULL` when a nullable concurrency token's original value is

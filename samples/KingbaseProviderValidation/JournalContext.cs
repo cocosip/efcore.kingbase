@@ -79,6 +79,14 @@ internal sealed record MigrationProfile(Mode Mode, string Prefix, int Revision)
 {
     internal static MigrationProfile Parse(string[] args)
     {
+        if (!args.Contains("--mode", StringComparer.Ordinal)
+            && Environment.GetEnvironmentVariable("KINGBASE_SAMPLE_MODE") is { Length: > 0 } environmentMode
+            && Environment.GetEnvironmentVariable("KINGBASE_SAMPLE_PREFIX") is { Length: > 0 } environmentPrefix)
+        {
+            // dotnet ef migrations bundle does not forward design-time `--` arguments.
+            args = ["--mode", environmentMode, "--prefix", environmentPrefix];
+        }
+
         Mode? mode = null;
         string? prefix = null;
         var revision = 2;

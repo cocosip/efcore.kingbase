@@ -115,19 +115,16 @@ internal sealed class KingbaseDatabaseModelFactory : IDatabaseModelFactory
         ReadPrimaryAndUniqueConstraints(connection, requestedSchemas, tables);
         ReadIndexes(connection, mode, requestedSchemas, tables);
         ReadForeignKeys(connection, requestedSchemas, tables);
+        ReadCheckConstraints(connection, requestedSchemas, tables);
+        ReadSequences(connection, requestedSchemas, model);
 
         foreach (var table in tables.Values)
         {
-            if (table.PrimaryKey is null)
-            {
-                _reporter.WriteWarning(
-                    $"Table '{table.Schema}.{table.Name}' has no primary key and was skipped because keyless mappings are outside P0.");
-                continue;
-            }
-
             model.Tables.Add(table);
             table.Database = model;
-            var keyColumns = new HashSet<string>(table.PrimaryKey.Columns.Select(column => column.Name), StringComparer.Ordinal);
+            var keyColumns = table.PrimaryKey is null
+                ? new HashSet<string>(StringComparer.Ordinal)
+                : new HashSet<string>(table.PrimaryKey.Columns.Select(column => column.Name), StringComparer.Ordinal);
             foreach (var column in table.Columns.ToList())
             {
                 var metadata = columnInfo[(table, column.Name)];
@@ -145,7 +142,7 @@ internal sealed class KingbaseDatabaseModelFactory : IDatabaseModelFactory
             }
         }
 
-        foreach (var table in tables.Values.Where(table => table.PrimaryKey is not null))
+        foreach (var table in tables.Values)
         {
             foreach (var index in table.Indexes.ToList())
             {
@@ -168,11 +165,11 @@ internal sealed class KingbaseDatabaseModelFactory : IDatabaseModelFactory
     {
         using var command = connection.CreateCommand();
         command.CommandText =
-            "SELECT n.nspname, c.relname, d.description "
+            "SELECT n.nspname, c.relname, d.description, c.relkind::text "
             + "FROM pg_catalog.pg_class c "
             + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
             + "LEFT JOIN pg_catalog.pg_description d ON d.objoid = c.oid AND d.objsubid = 0 "
-            + "WHERE c.relkind IN ('r', 'p') AND n.nspname IN (" + AddSchemaParameters(command, schemas) + ") "
+            + "WHERE c.relkind IN ('r', 'p', 'v') AND n.nspname IN (" + AddSchemaParameters(command, schemas) + ") "
             + "ORDER BY n.nspname, c.relname";
         using var reader = command.ExecuteReader();
         while (reader.Read())
@@ -184,11 +181,20 @@ internal sealed class KingbaseDatabaseModelFactory : IDatabaseModelFactory
                 continue;
             }
 
-            tables[(schema, name)] = new DatabaseTable
+            var comment = GetNullableString(reader, 2);
+            var relkind = reader.GetString(3);
+            tables[(schema, name)] = relkind == "v"
+                ? new DatabaseView
+                {
+                    Schema = schema,
+                    Name = name,
+                    Comment = comment
+                }
+                : new DatabaseTable
             {
                 Schema = schema,
                 Name = name,
-                Comment = GetNullableString(reader, 2)
+                Comment = comment
             };
         }
     }
@@ -211,7 +217,7 @@ internal sealed class KingbaseDatabaseModelFactory : IDatabaseModelFactory
             + "LEFT JOIN pg_catalog.pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum "
             + "LEFT JOIN pg_catalog.pg_description d ON d.objoid = a.attrelid AND d.objsubid = a.attnum "
             + "WHERE n.nspname IN (" + AddSchemaParameters(command, schemas) + ") "
-            + "AND c.relkind IN ('r', 'p') AND a.attnum > 0 AND NOT a.attisdropped "
+            + "AND c.relkind IN ('r', 'p', 'v') AND a.attnum > 0 AND NOT a.attisdropped "
             + "ORDER BY n.nspname, c.relname, a.attnum";
         using var reader = command.ExecuteReader();
         while (reader.Read())
@@ -364,7 +370,7 @@ internal sealed class KingbaseDatabaseModelFactory : IDatabaseModelFactory
         }
     }
 
-    private static void ReadIndexes(
+    private void ReadIndexes(
         DbConnection connection,
         KingbaseCompatibilityMode mode,
         IReadOnlyList<string> schemas,
@@ -372,17 +378,24 @@ internal sealed class KingbaseDatabaseModelFactory : IDatabaseModelFactory
     {
         using var command = connection.CreateCommand();
         command.CommandText =
-            "SELECT n.nspname, t.relname, i.relname, ix.indisunique, a.attname, k.ord, ix.indpred IS NOT NULL "
+            "SELECT n.nspname, t.relname, i.relname, ix.indisunique, a.attname, k.ord, "
+            + "pg_catalog.pg_get_indexdef(ix.indexrelid, k.ord::int, true), "
+            + "pg_catalog.pg_get_expr(ix.indpred, ix.indrelid), "
+            + "am.amname, ix.indnkeyatts, ix.indnatts, "
+            + "CASE WHEN opt.val IS NULL THEN false ELSE (opt.val & 1) <> 0 END "
             + "FROM pg_catalog.pg_index ix "
             + "JOIN pg_catalog.pg_class t ON t.oid = ix.indrelid "
             + "JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace "
             + "JOIN pg_catalog.pg_class i ON i.oid = ix.indexrelid "
+            + "JOIN pg_catalog.pg_am am ON am.oid = i.relam "
             + "JOIN LATERAL unnest(ix.indkey) WITH ORDINALITY AS k(attnum, ord) ON true "
-            + "JOIN pg_catalog.pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum "
+            + "LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum AND k.attnum <> 0 "
+            + "LEFT JOIN LATERAL unnest(ix.indoption) WITH ORDINALITY AS opt(val, ord) ON opt.ord = k.ord "
             + "WHERE NOT ix.indisprimary AND k.ord <= ix.indnkeyatts "
             + "AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint con WHERE con.conindid = ix.indexrelid) "
             + "AND n.nspname IN (" + AddSchemaParameters(command, schemas) + ") "
             + "ORDER BY n.nspname, t.relname, i.relname, k.ord";
+        var unsupportedIndexes = new HashSet<string>(StringComparer.Ordinal);
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
@@ -390,46 +403,89 @@ internal sealed class KingbaseDatabaseModelFactory : IDatabaseModelFactory
             var tableName = reader.GetString(1);
             var indexName = reader.GetString(2);
             var isUnique = reader.GetBoolean(3);
-            var columnName = reader.GetString(4);
-            var isFiltered = reader.GetBoolean(6);
+            var columnName = GetNullableString(reader, 4);
+            var keyDefinition = reader.GetString(6);
+            var filter = GetNullableString(reader, 7);
+            var accessMethod = reader.GetString(8);
+            var keyColumnCount = Convert.ToInt32(reader.GetValue(9), CultureInfo.InvariantCulture);
+            var totalColumnCount = Convert.ToInt32(reader.GetValue(10), CultureInfo.InvariantCulture);
+            var isDescending = reader.GetBoolean(11);
             if (!tables.TryGetValue((schema, tableName), out var table))
             {
                 continue;
             }
 
-            if (isFiltered)
+            if (table is DatabaseView)
             {
+                continue;
+            }
+
+            string? unsupportedReason = null;
+            if (columnName is null)
+            {
+                unsupportedReason = $"expression key '{keyDefinition}'";
+            }
+            else if (!string.Equals(accessMethod, "btree", StringComparison.Ordinal))
+            {
+                unsupportedReason = $"access method '{accessMethod}'";
+            }
+            else if (totalColumnCount > keyColumnCount)
+            {
+                unsupportedReason = "included (non-key) columns";
+            }
+
+            if (unsupportedReason is not null)
+            {
+                if (unsupportedIndexes.Add(schema + "." + tableName + "." + indexName))
+                {
+                    _reporter.WriteWarning(
+                        $"Index '{schema}.{tableName}.{indexName}' uses unsupported {unsupportedReason} and was skipped.");
+                }
+
                 continue;
             }
 
             var column = table.Columns.FirstOrDefault(value => value.Name == columnName);
             if (column is null)
             {
+                if (unsupportedIndexes.Add(schema + "." + tableName + "." + indexName))
+                {
+                    _reporter.WriteWarning(
+                        $"Index '{schema}.{tableName}.{indexName}' references column '{columnName}' that was not scaffolded and was skipped.");
+                }
+
                 continue;
             }
 
             var index = table.Indexes.FirstOrDefault(value => value.Name == indexName);
             if (index is null)
             {
-                index = new DatabaseIndex { Table = table, Name = indexName, IsUnique = isUnique };
+                index = new DatabaseIndex
+                {
+                    Table = table,
+                    Name = indexName,
+                    IsUnique = isUnique,
+                    Filter = filter
+                };
                 table.Indexes.Add(index);
             }
 
             if (!index.Columns.Contains(column))
             {
                 index.Columns.Add(column);
+                index.IsDescending.Add(isDescending);
             }
         }
     }
 
-    private static void ReadForeignKeys(
+    private void ReadForeignKeys(
         DbConnection connection,
         IReadOnlyList<string> schemas,
         Dictionary<(string Schema, string Name), DatabaseTable> tables)
     {
         using var command = connection.CreateCommand();
         command.CommandText =
-            "SELECT n.nspname, t.relname, c.conname, rn.nspname, rt.relname, a.attname, ra.attname, c.confdeltype, k.ord "
+            "SELECT n.nspname, t.relname, c.conname, rn.nspname, rt.relname, a.attname, ra.attname, c.confdeltype, c.confupdtype, k.ord "
             + "FROM pg_catalog.pg_constraint c "
             + "JOIN pg_catalog.pg_class t ON t.oid = c.conrelid "
             + "JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace "
@@ -452,6 +508,7 @@ internal sealed class KingbaseDatabaseModelFactory : IDatabaseModelFactory
             var columnName = reader.GetString(5);
             var principalColumnName = reader.GetString(6);
             var deleteAction = reader.GetString(7);
+            var updateAction = reader.GetString(8);
             if (!tables.TryGetValue((schema, tableName), out var table)
                 || !tables.TryGetValue((principalSchema, principalTableName), out var principalTable))
             {
@@ -476,6 +533,21 @@ internal sealed class KingbaseDatabaseModelFactory : IDatabaseModelFactory
                     OnDelete = MapReferentialAction(deleteAction)
                 };
                 table.ForeignKeys.Add(foreignKey);
+                if (updateAction != "a")
+                {
+                    foreignKey.AddAnnotation(
+                        "Kingbase:OnUpdate",
+                        updateAction switch
+                        {
+                            "r" => "Restrict",
+                            "c" => "Cascade",
+                            "n" => "SetNull",
+                            "d" => "SetDefault",
+                            _ => updateAction
+                        });
+                    _reporter.WriteWarning(
+                        $"Foreign key '{schema}.{tableName}.{constraintName}' uses ON UPDATE action '{updateAction}', which EF scaffolding does not model; the definition was recorded as a Kingbase:OnUpdate annotation.");
+                }
             }
 
             if (!foreignKey.Columns.Contains(column))
@@ -483,6 +555,69 @@ internal sealed class KingbaseDatabaseModelFactory : IDatabaseModelFactory
                 foreignKey.Columns.Add(column);
                 foreignKey.PrincipalColumns.Add(principalColumn);
             }
+        }
+    }
+
+    private void ReadCheckConstraints(
+        DbConnection connection,
+        IReadOnlyList<string> schemas,
+        Dictionary<(string Schema, string Name), DatabaseTable> tables)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT n.nspname, c.relname, con.conname, pg_catalog.pg_get_constraintdef(con.oid, true) "
+            + "FROM pg_catalog.pg_constraint con "
+            + "JOIN pg_catalog.pg_class c ON c.oid = con.conrelid "
+            + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+            + "WHERE con.contype = 'c' AND n.nspname IN (" + AddSchemaParameters(command, schemas) + ") "
+            + "ORDER BY n.nspname, c.relname, con.conname";
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            var schema = reader.GetString(0);
+            var tableName = reader.GetString(1);
+            var constraintName = reader.GetString(2);
+            var definition = reader.GetString(3);
+            if (!tables.TryGetValue((schema, tableName), out var table) || table is DatabaseView)
+            {
+                continue;
+            }
+
+            table.AddAnnotation("Kingbase:CheckConstraint." + constraintName, definition);
+            _reporter.WriteWarning(
+                $"Check constraint '{schema}.{tableName}.{constraintName}' is not scaffolded by EF Core; definition: {definition}");
+        }
+    }
+
+    private void ReadSequences(
+        DbConnection connection,
+        IReadOnlyList<string> schemas,
+        DatabaseModel model)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT n.nspname, c.relname, pg_catalog.format_type(s.seqtypid, NULL), "
+            + "s.seqstart, s.seqincrement, s.seqmin, s.seqmax, s.seqcycle "
+            + "FROM pg_catalog.pg_sequence s "
+            + "JOIN pg_catalog.pg_class c ON c.oid = s.seqrelid "
+            + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+            + "WHERE n.nspname IN (" + AddSchemaParameters(command, schemas) + ") "
+            + "ORDER BY n.nspname, c.relname";
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            model.Sequences.Add(new DatabaseSequence
+            {
+                Database = model,
+                Schema = reader.GetString(0),
+                Name = reader.GetString(1),
+                StoreType = reader.GetString(2),
+                StartValue = reader.GetInt64(3),
+                IncrementBy = Convert.ToInt32(reader.GetValue(4), CultureInfo.InvariantCulture),
+                MinValue = reader.GetInt64(5),
+                MaxValue = reader.GetInt64(6),
+                IsCyclic = reader.GetBoolean(7)
+            });
         }
     }
 

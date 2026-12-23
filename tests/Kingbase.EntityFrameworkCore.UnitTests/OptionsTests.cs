@@ -262,21 +262,25 @@ public sealed class OptionsTests
     }
 
     [Fact]
-    public void Max_batch_size_above_one_is_rejected()
+    public void Batching_is_opt_in_and_bounded()
     {
         using var cached = new TestContext(TestSupport.Options(KingbaseCompatibilityMode.PostgreSql));
         _ = cached.Model;
         var builder = new DbContextOptionsBuilder<TestContext>()
-            .UseKingbase(TestSupport.ConnectionString, KingbaseCompatibilityMode.PostgreSql);
-        var extension = (KingbaseOptionsExtension)TestSupport.Extension(builder.Options).WithMaxBatchSize(2);
-        ((IDbContextOptionsBuilderInfrastructure)builder).AddOrUpdateExtension(extension);
-
-        var exception = Assert.Throws<InvalidOperationException>(() =>
-        {
-            using var context = new TestContext(builder.Options);
-            _ = context.Model;
-        });
-        Assert.Contains("MaxBatchSize", exception.Message, StringComparison.Ordinal);
+            .UseKingbase(TestSupport.ConnectionString, KingbaseCompatibilityMode.PostgreSql)
+            .EnableKingbaseBatching(3);
+        using var context = new TestContext(builder.Options);
+        _ = context.Model;
+        var configured = Assert.Single(builder.Options.Extensions.OfType<KingbaseOptionsExtension>());
+        Assert.Equal(3, configured.MaxBatchSize);
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new DbContextOptionsBuilder<TestContext>()
+                .UseKingbase(TestSupport.ConnectionString, KingbaseCompatibilityMode.PostgreSql)
+                .EnableKingbaseBatching(1));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new DbContextOptionsBuilder<TestContext>()
+                .UseKingbase(TestSupport.ConnectionString, KingbaseCompatibilityMode.PostgreSql)
+                .EnableKingbaseBatching(1001));
     }
 
     [Fact]

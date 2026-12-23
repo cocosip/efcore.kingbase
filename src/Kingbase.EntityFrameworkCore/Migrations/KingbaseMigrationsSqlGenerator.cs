@@ -139,6 +139,18 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
             case DropCheckConstraintOperation value:
                 value.Schema = Scope(value.Schema, scope);
                 return;
+            case CreateSequenceOperation value:
+                value.Schema = Scope(value.Schema, scope);
+                return;
+            case AlterSequenceOperation value:
+                value.Schema = Scope(value.Schema, scope);
+                return;
+            case DropSequenceOperation value:
+                value.Schema = Scope(value.Schema, scope);
+                return;
+            case RestartSequenceOperation value:
+                value.Schema = Scope(value.Schema, scope);
+                return;
             case InsertDataOperation value:
                 _originalSchemas[value] = value.Schema;
                 value.Schema = Scope(value.Schema, scope);

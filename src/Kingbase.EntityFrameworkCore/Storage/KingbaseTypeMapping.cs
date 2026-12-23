@@ -1,16 +1,23 @@
 using System.Data;
 using System.Data.Common;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Kingbase.EntityFrameworkCore.Storage;
 
-internal sealed class KingbaseTypeMapping : RelationalTypeMapping
+/// <summary>
+///     Base relational type mapping for KingbaseES; concrete per-mode types are emitted by compiled models.
+/// </summary>
+public abstract class KingbaseTypeMapping : RelationalTypeMapping
 {
     private readonly KingbaseStoreType _spec;
     private readonly KingbaseCompatibilityMode _mode;
 
-    public KingbaseTypeMapping(
+    internal KingbaseCompatibilityMode Mode => _mode;
+
+    private protected KingbaseTypeMapping(
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)]
         Type clrType,
         KingbaseStoreType spec,
         DbType dbType,
@@ -36,7 +43,7 @@ internal sealed class KingbaseTypeMapping : RelationalTypeMapping
     {
     }
 
-    private KingbaseTypeMapping(
+    private protected KingbaseTypeMapping(
         RelationalTypeMappingParameters parameters,
         KingbaseStoreType spec,
         KingbaseCompatibilityMode mode)
@@ -46,9 +53,42 @@ internal sealed class KingbaseTypeMapping : RelationalTypeMapping
         _mode = mode;
     }
 
+    /// <inheritdoc />
     protected override RelationalTypeMapping Clone(RelationalTypeMappingParameters parameters)
-        => new KingbaseTypeMapping(parameters, _spec, _mode);
+    {
+        var spec = KingbaseStoreType.TryParse(parameters.StoreType, out var parsed) ? parsed : _spec;
+        return CloneCore(parameters, spec);
+    }
 
+    private protected abstract RelationalTypeMapping CloneCore(
+        RelationalTypeMappingParameters parameters,
+        KingbaseStoreType spec);
+
+    internal static KingbaseTypeMapping Create(
+        KingbaseCompatibilityMode mode,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)]
+        Type clrType,
+        KingbaseStoreType spec,
+        DbType dbType,
+        int? size = null,
+        int? precision = null,
+        int? scale = null,
+        bool fixedLength = false,
+        bool unicode = false)
+        => mode switch
+        {
+            KingbaseCompatibilityMode.PostgreSql => new KingbasePostgreSqlTypeMapping(
+                clrType, spec, dbType, size, precision, scale, fixedLength, unicode),
+            KingbaseCompatibilityMode.Oracle => new KingbaseOracleTypeMapping(
+                clrType, spec, dbType, size, precision, scale, fixedLength, unicode),
+            KingbaseCompatibilityMode.MySql => new KingbaseMySqlTypeMapping(
+                clrType, spec, dbType, size, precision, scale, fixedLength, unicode),
+            KingbaseCompatibilityMode.SqlServer => new KingbaseSqlServerTypeMapping(
+                clrType, spec, dbType, size, precision, scale, fixedLength, unicode),
+            _ => throw new NotSupportedException($"Unsupported compatibility mode '{mode}'.")
+        };
+
+    /// <inheritdoc />
     protected override void ConfigureParameter(DbParameter parameter)
     {
         base.ConfigureParameter(parameter);
@@ -96,6 +136,7 @@ internal sealed class KingbaseTypeMapping : RelationalTypeMapping
         }
     }
 
+    /// <inheritdoc />
     public override DbParameter CreateParameter(
         DbCommand command,
         string name,
@@ -138,6 +179,7 @@ internal sealed class KingbaseTypeMapping : RelationalTypeMapping
         return parameter;
     }
 
+    /// <inheritdoc />
     protected override string GenerateNonNullSqlLiteral(object value)
     {
         object? converted = value;

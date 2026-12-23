@@ -117,3 +117,25 @@ splitting, keyless/query-only mappings, sequences, compiled models/lazy proxies,
 `xmin`/rowversion, stored-procedure writes, `HasDbFunction` and custom diagnostics sources.
 
 Do not push, tag, publish packages or enable hosted CI/publishing without explicit authorization.
+
+## Promoted EF Core 10 APIs and limits (2026-12-23)
+
+Public opt-ins: `EnableKingbaseBatching(maxBatchSize)`,
+`EnableKingbaseRetryOnFailure(maxRetryCount, maxRetryDelay)`, `UseKingbaseHiLo(...)`,
+`UseKingbaseEnum(...)`, `UseKingbaseComposite(...)`, `UseKingbaseDomain(...)`,
+`KingbaseCopyImportAsync`, `KingbaseCopyExportAsync`, `KingbaseTextCopyImportAsync`,
+`KingbaseTextCopyExportAsync`, `CreateKingbaseLargeObjectAsync`,
+`OpenKingbaseLargeObjectAsync`, `UnlinkKingbaseLargeObjectAsync`, and
+`KingbaseDbFunctionsExtensions` (`KingbaseLeft`, `KingbaseSplitPart`, `KingbaseConcatWs`).
+
+Boundaries: retry allowlist is SQLSTATE `40001`/`40P01` only and never retries DDL/migrations;
+COPY commands are caller-supplied raw SQL; LOB streaming requires an explicit local EF
+transaction and lease disposal; enum/composite native mappings require a supplied
+`KingbaseConnection` from a `KingbaseDataSource` with the matching public `TypeMappings`
+registry; SQL Server-mode arrays use `_int4`-style DDL and CLR array parameters;
+stored-procedure mappings with non-input parameters or result columns use the provider's
+`CommandType.StoredProcedure` command path (input-only mappings keep text `CALL`); SQL Server
+CALL INOUT returns no row and MySQL SQL-language OUT functions are server-rejected while
+PL/pgSQL works; NativeAOT/precompiled queries are an experimental fixed-location compiled-model
+profile, with dynamic queries remaining JIT-only; compiled-model mode mismatch fails clearly
+at command creation before SQL executes. Detailed contracts are in `docs/design.md` §13.

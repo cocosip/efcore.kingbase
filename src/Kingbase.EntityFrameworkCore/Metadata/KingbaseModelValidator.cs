@@ -4,57 +4,56 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Conventions;
 using Kingbase.EntityFrameworkCore.Metadata.Conventions;
+using Kingbase.EntityFrameworkCore.Storage;
 
 namespace Kingbase.EntityFrameworkCore.Metadata;
 
 internal sealed class KingbaseModelValidator : RelationalModelValidator
 {
+    private readonly KingbaseCompatibilityMode _mode;
+
     public KingbaseModelValidator(
         ModelValidatorDependencies dependencies,
-        RelationalModelValidatorDependencies relationalDependencies)
+        RelationalModelValidatorDependencies relationalDependencies,
+        KingbaseCompatibilityMode mode)
         : base(dependencies, relationalDependencies)
     {
+        _mode = mode;
     }
 
     public override void Validate(IModel model, IDiagnosticsLogger<DbLoggerCategory.Model.Validation> logger)
     {
         base.Validate(model, logger);
-        ValidateKingbaseModel(model);
+        ValidateKingbaseModel(model, _mode);
     }
 
-    private static void ValidateKingbaseModel(IModel model)
+    private static void ValidateKingbaseModel(IModel model, KingbaseCompatibilityMode mode)
     {
         foreach (var entityType in model.GetEntityTypes())
         {
-            if (entityType.FindPrimaryKey() is null)
-            {
-                throw new InvalidOperationException(
-                    $"Entity type '{entityType.DisplayName()}' is keyless. Keyless/query-only mappings are P1 and are not supported in P0.");
-            }
-
-            var strategy = entityType.GetMappingStrategy();
-            if (strategy is not null
-                && !string.Equals(strategy, RelationalAnnotationNames.TphMappingStrategy, StringComparison.Ordinal))
-            {
-                throw new NotSupportedException(
-                    $"Entity type '{entityType.DisplayName()}' uses mapping strategy '{strategy}'. Only TPH inheritance is supported in P0.");
-            }
-
-            if (entityType.GetMappingFragments().Any())
-            {
-                throw new NotSupportedException(
-                    $"Entity type '{entityType.DisplayName()}' is split across multiple tables. Entity splitting is not supported in P0.");
-            }
-
             foreach (var property in entityType.GetProperties())
             {
+                var mappingMode = property.GetTypeMapping() switch
+                {
+                    KingbaseTypeMapping mapping => mapping.Mode,
+                    KingbaseNativeTypeMapping native => native.Mode,
+                    _ => (KingbaseCompatibilityMode?)null
+                };
+                if (mappingMode is { } actual && actual != mode)
+                {
+                    throw new InvalidOperationException(
+                        $"Type mapping for property '{entityType.DisplayName()}.{property.Name}' was generated for "
+                        + $"Kingbase compatibility mode '{actual}', but options select '{mode}'. "
+                        + "Regenerate the compiled model for the configured mode.");
+                }
+
                 if (property.ClrType == typeof(byte[])
                     && property.IsConcurrencyToken
                     && property.ValueGenerated == ValueGenerated.OnAddOrUpdate
                     && string.IsNullOrEmpty(property.GetComputedColumnSql()))
                 {
                     throw new NotSupportedException(
-                        $"Property '{entityType.DisplayName()}.{property.Name}' is a rowversion/concurrency token. Provider-generated rowversion columns are not supported in P0; use an application-managed concurrency token instead.");
+                        $"Property '{entityType.DisplayName()}.{property.Name}' is a rowversion/concurrency token. Provider-generated rowversion columns are not supported; use an application-managed concurrency token instead.");
                 }
             }
 

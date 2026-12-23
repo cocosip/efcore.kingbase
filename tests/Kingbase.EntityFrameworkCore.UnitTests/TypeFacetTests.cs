@@ -132,7 +132,7 @@ public sealed class TypeFacetTests
     [MemberData(nameof(Modes))]
     public void Explicit_unsupported_store_types_are_rejected(KingbaseCompatibilityMode mode)
         => AssertModelRejected(mode, builder =>
-            builder.Entity<TestEntity>().Property(value => value.Name).HasColumnType("json"));
+            builder.Entity<TestEntity>().Property(value => value.Name).HasColumnType("geography"));
 
     [Theory]
     [MemberData(nameof(Modes))]

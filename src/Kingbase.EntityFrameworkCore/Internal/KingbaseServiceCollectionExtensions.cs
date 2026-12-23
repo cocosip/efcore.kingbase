@@ -16,6 +16,8 @@ using Microsoft.EntityFrameworkCore.Query;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.EntityFrameworkCore.Update;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.EntityFrameworkCore.ValueGeneration;
+using Kingbase.EntityFrameworkCore.ValueGeneration;
 
 namespace Kingbase.EntityFrameworkCore.Internal;
 
@@ -47,6 +49,11 @@ internal static class KingbaseServiceCollectionExtensions
                 provider => new KingbaseUpdateSqlGenerator(
                     provider.GetRequiredService<UpdateSqlGeneratorDependencies>()))
             .TryAdd<IModificationCommandBatchFactory, KingbaseModificationCommandBatchFactory>()
+            .TryAdd<IRelationalCommandBuilderFactory>(
+                provider => new KingbaseRelationalCommandBuilderFactory(
+                    provider.GetRequiredService<RelationalCommandBuilderDependencies>(),
+                    mode))
+            .TryAdd<IExecutionStrategyFactory, KingbaseExecutionStrategyFactory>()
             .TryAdd<IRelationalDatabaseCreator>(
                 provider => new KingbaseDatabaseCreator(
                     provider.GetRequiredService<RelationalDatabaseCreatorDependencies>(),
@@ -57,6 +64,7 @@ internal static class KingbaseServiceCollectionExtensions
                     provider.GetRequiredService<MigrationsSqlGeneratorDependencies>(),
                     new KingbaseSchemaGuard(provider.GetRequiredService<IRelationalConnection>(), mode, schema),
                     mode))
+            .TryAdd<IMigrationCommandExecutor, KingbaseMigrationCommandExecutor>()
             .TryAdd<IHistoryRepository>(
                 provider => new KingbaseHistoryRepository(
                     provider.GetRequiredService<HistoryRepositoryDependencies>(),
@@ -86,7 +94,13 @@ internal static class KingbaseServiceCollectionExtensions
                     provider.GetRequiredService<RelationalMemberTranslatorProviderDependencies>(),
                     provider.GetRequiredService<IRelationalTypeMappingSource>(),
                     mode))
-            .TryAdd<IProviderConventionSetBuilder, KingbaseConventionSetBuilder>();
+            .TryAdd<IProviderConventionSetBuilder, KingbaseConventionSetBuilder>()
+            .TryAdd<IValueGeneratorSelector>(
+                provider => new KingbaseValueGeneratorSelector(
+                    provider.GetRequiredService<ValueGeneratorSelectorDependencies>(),
+                    provider.GetRequiredService<IRelationalConnection>(),
+                    provider.GetRequiredService<ISqlGenerationHelper>(),
+                    schema));
 
         if (designTime)
         {
@@ -94,7 +108,11 @@ internal static class KingbaseServiceCollectionExtensions
         }
         else
         {
-            builder.TryAdd<IModelValidator, KingbaseModelValidator>();
+            builder.TryAdd<IModelValidator>(
+                provider => new KingbaseModelValidator(
+                    provider.GetRequiredService<ModelValidatorDependencies>(),
+                    provider.GetRequiredService<RelationalModelValidatorDependencies>(),
+                    mode));
         }
 
         builder.TryAddCoreServices();

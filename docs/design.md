@@ -1163,3 +1163,108 @@ EF Core official guidance:
 - Per-version [EF Core 8 what's new](https://learn.microsoft.com/ef/core/what-is-new/ef-core-8.0/whatsnew),
   [EF Core 9 what's new](https://learn.microsoft.com/ef/core/what-is-new/ef-core-9.0/whatsnew) and
   [EF Core 10 what's new](https://learn.microsoft.com/ef/core/what-is-new/ef-core-10.0/whatsnew)
+
+## 12. Active P1/P2 Promotion (EF Core 10.0.0)
+
+By user decision on 2026-12-23, every P1 and P2 feature in the matrix is active EF Core 10.0.0
+scope in all four concrete compatibility modes. The four accepted mode limitations recorded in
+§9 (SQL Server stored computed columns rejected before DDL, Oracle empty-string semantics and
+untranslated empty-producing string transforms, SQL Server trailing-space compensation, and
+PostgreSQL-only non-finite floating literals) remain declared profile limits and must be stated in
+the release notes.
+
+Design rules for the promoted features:
+
+- Reuse EF Core 10 relational/public extension points for TPT/TPC/entity splitting, keyless and
+  query-only mappings, named filters, seeding callbacks, compiled models/proxies and migration
+  bundles; add provider SQL/DDL only where the mode dialect differs, with clear pre-execution
+  rejection for unsupported server/profile shapes.
+- Retry and ambient transactions are explicit opt-ins. Retry uses bounded attempts/delay and an
+  explicit KingbaseES SQLSTATE allowlist; cancellation, unknown commit outcomes, migrations/DDL
+  and non-allowlisted failures never retry. Ambient support is single-resource only; distributed
+  transactions remain unsupported.
+- Modification batching is opt-in and preserves generated-value readback, concurrency checks,
+  failure rollback and single-command default behavior.
+- Sequences, advanced reverse engineering, native type families, stored-procedure writes, COPY/LOB
+  paths and UDF/TVF mappings each require their own public contract and live evidence per mode.
+  No family is advertised from another mode's evidence; unsupported server/profile families fail
+  clearly before execution rather than guessing or silently degrading.
+- Manual samples remain outside the default solution and CI; feature acceptance still requires
+  unit/functional/specification tests plus live tests on all four modes.
+
+## 13. Promoted Feature Implementation Contracts (EF Core 10.0.0)
+
+- **MOD-04/MOD-05/QRY-08:** TPT, TPC, entity splitting, keyless view/query-only mappings and
+  EF 10 named filters use EF relational metadata/conventions. Keyless and view entities are
+  read-only for `SaveChanges`, excluded from joined-table write batching, and provider DDL never
+  creates view internals. Live coverage includes named-filter disabling/dynamic values, TPT/TPC,
+  entity splitting and keyless views in all modes.
+- **UPD-05:** `EnableKingbaseBatching(maxBatchSize)` is opt-in (2..1000); default remains one
+  modification command per batch. The batch preserves affected-row/read-back and rollback on a
+  failing batch. `MaxBatchSize <= 0` or `> 1000` is rejected.
+- **TXN-04:** `EnableKingbaseRetryOnFailure(maxRetryCount, maxRetryDelay)` is opt-in. Only
+  SQLSTATE `40001`/`40P01` are retryable; cancellation, connection loss (`08006`), other
+  SQLSTATEs, timeout exceptions and migration/DDL commands are never replayed. Unknown commit
+  outcomes are never replayed.
+- **TXN-05:** Ambient `TransactionScope` is honored through the driver's single-resource
+  enlistment/transaction pipeline. Distributed/two-phase transactions remain unsupported.
+- **ADV-01:** `UseKingbaseHiLo` creates a model sequence convention and sequence-backed
+  non-temporary generator. Sequence migration operations are schema-scoped; raw migration SQL
+  and unsupported schema scopes use the schema guard. `nextval('"schema"."sequence"')` is used
+  on all four modes.
+- **QRY-09:** The bounded NativeAOT profile is `samples/KingbaseNativeAotValidation` (outside
+  the default solution). It uses EF 10.0.16 Design/Tasks plus Roslyn 5.0.0 workspaces, official
+  `PublishAot=true`/`InterceptorsNamespaces` settings, non-sealed entities, and a constant query
+  at a fixed source location. Per-mode publish bakes the compiled model; results are compared
+  with the regular query on the JIT build. CS9270, IL2026/IL3050/IL2104/IL3053 and
+  EF1002/EF1003 are suppressed only in that standalone experimental sample. Dynamic/JIT-only
+  query shapes remain outside the NativeAOT profile.
+- **ADV-02:** Lazy proxies are opt-in via `UseLazyLoadingProxies()` on non-sealed entities with
+  virtual navigations; live loading/collection probes pass all modes. Compiled-model mode
+  validation is performed when the compiled model is supplied in `CoreOptionsExtension.Model`
+  and when a relational command targets a context model whose type mappings were generated
+  for another Kingbase compatibility mode. The command-time check runs before command
+  creation/opening/execution, so an auto-discovered compiled model generated for one mode
+  fails clearly before a precompiled query can execute.
+- **ADV-03:** Reverse engineering reads views as `DatabaseView` (keyless), reports and skips
+  expression indexes rather than guessing, preserves representable filtered/descending indexes,
+  records check constraints and non-default FK `ON UPDATE` as metadata annotations with
+  warnings, and reads sequences. Provider DDL does not create views, enum, composite or domain
+  types.
+- **ADV-04:** Explicit native mappings: `json`/`jsonb` for `string`; range types for
+  `KingbaseRange`; one-dimensional baseline primitive arrays via `.HasColumnType("integer[]")` etc.;
+  `UseKingbaseEnum`, `UseKingbaseComposite` and `UseKingbaseDomain`. Enum/composite types
+  require a supplied `KingbaseConnection` from a `KingbaseDataSource` whose public
+  `TypeMappings` registry maps the exact schema-qualified server type. Domain mappings use the
+  underlying baseline provider type. Arrays use the driver catalog type name (`_int4` etc.) for
+  typed parameters; SQL Server-mode DDL emits that catalog name because server syntax rejects
+  `integer[]` there. JSON mappings are excluded from SQL Server trailing-space `CHAR_LENGTH`
+  rewriting. Enum/composite SQL literals are rejected; use parameters. Provider does not
+  create/drop native types/domains; they are pre-provisioned schema objects.
+- **ADV-05:** Stored-procedure insert/update/delete mappings are currently dispatched via
+  EF text commands (`CALL`) using input parameters and EF transaction ownership. The provider
+  rejects return/result columns and non-input directions before emitting a command because EF's
+  default `RelationalCommand` creates `CommandType.Text`; KingbaseConnector 0.2.1 supports
+  routine `Output`/`InputOutput` mapping only through `CommandType.StoredProcedure`. Supporting
+  output parameters/result columns is therefore a provider integration item (custom command or
+  ADO.NET execution path), not a driver defect. Server-mode boundaries: SQL Server-mode `CALL`
+  for `INOUT` procedures returns no row to map outputs; MySQL-mode SQL-language OUT functions
+  are rejected with SQLSTATE 42P13 while PL/pgSQL OUT routines work.
+- **ADV-06:** Public `KingbaseBulkExtensions` methods run binary/text COPY and large-object
+  streaming through the EF context's connection and transaction. Caller-supplied COPY commands
+  are raw SQL escape hatches. EF opens/closes only a connection it opened, preserves caller
+  state, passes cancellation, cancels incomplete COPY import, and does not swallow primary
+  errors. Large objects require an explicit healthy local `DbContext` transaction; the lease
+  owns the driver stream and EF connection lease until disposal.
+- **ADV-07:** `HasDbFunction` scalar/table-valued function mappings and provider
+  `EF.Functions.KingbaseLeft`, `KingbaseSplitPart`, `KingbaseConcatWs` translate to functions
+  and reject out-of-query evaluation. Provider DDL never creates user-defined functions.
+
+- **ADV-05 (updated 2026-12-23):** Stored-procedure mappings with output parameters,
+  input-output parameters, result columns or return values now use a provider relational
+  command that rewrites the marked EF call into `DbCommand.CommandType = StoredProcedure` with
+  routine name and stored-procedure parameter names, while input-only mappings keep the text
+  `CALL` path. EF propagates the reader result columns and DbParameter output values. Live
+  four-mode coverage includes input-only insert/update/delete plus output-parameter/result-column
+  round-trip. Known server limits: SqlServer CALL INOUT procedure returns no row; MySql
+  SQL-language OUT functions return 42P13 while PL/pgSQL OUT functions work.
