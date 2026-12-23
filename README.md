@@ -1,9 +1,8 @@
-# Kingbase EF Core Provider
+# Kingbase EF Core Provider — EF Core 9 Branch
 
-This repository develops the EF Core provider for KingbaseES V9 using the public API of the
-managed `KingbaseConnector` ADO.NET driver. The first delivery target is EF Core 10 (`net10.0`)
-on branch `efcore/10.0`, with all four concrete compatibility modes delivered together in one
-provider tree and package:
+This repository branch (`efcore/9.0`) develops the EF Core 9 provider for KingbaseES V9 using
+the public API of the managed `KingbaseConnector` ADO.NET driver. All four concrete
+compatibility modes are delivered together in one provider tree and package:
 
 `PostgreSql`, `Oracle`, `MySql`, `SqlServer`.
 
@@ -16,58 +15,75 @@ The design, feature contract and evidence ledger are the project's source of tru
 
 ## Current state
 
-The provider tree, type profiles, query/update/migration SQL generation, schema guard, design-time
-services and offline test suites are implemented on `efcore/10.0`. The EF Core 10 declared scope
-is 57 features (41 P0 + 16 promoted P1/P2), all accepted on the declared KingbaseES V009R001C010
-profiles in all four compatibility modes (EV-090..EV-099). Current HEAD verification: Release
-build 0 warnings/0 errors; 832/832 offline tests passed; 245/245 full live tests passed with 0
-skipped on `KingbaseConnector` `0.2.1` (EV-099). Mode-specific applicability is recorded in the
-matrix, design and progress ledger: Oracle rejects empty-producing string transforms because the
-server represents empty strings as NULL, SQL Server compensates for trailing-space comparisons
-and rejects stored computed columns before DDL, and the promoted feature limits are in `docs/design.md`
-§12-§13 and the package README. A mode is never claimed complete from another mode's evidence.
+`efcore/9.0` is a self-contained EF Core 9 branch targeting `net9.0`, `LangVersion` `13.0`,
+package version `9.0.0` and EF Core dependency range `[9.0.0,10.0.0)`. Its active scope is the
+**41 P0 features** across all four compatibility modes. The 16 P1/P2 features promoted for
+EF Core 10.0.0 are not active EF Core 9 scope; EF Core 10 named query filters are unavailable
+in EF Core 9. Promoted P1/P2 tests and the EF Core 10 NativeAOT sample are not carried on this
+branch.
 
-While EF Core 10 is the only active version, development stays on `efcore/10.0`; `master` remains
-the stable snapshot and receives `efcore/10.0` merges only when EF Core 10 is nearly complete and
-EF Core 9/8 work is about to start (or when explicitly directed). EF Core 11 work will start on a
-separate branch; `efcore/10.0` will then remain the maintenance and release branch for 10.0.
-Future version branches are not assets of the 10.0 package.
+Verified on this branch (branch-local evidence `EV-901`..`EV-905`):
+
+- Release build 0 warnings / 0 errors; offline 135 unit + 182 functional + 508 relational
+  specification = **825 passed**, 0 skipped on `net9.0`.
+- Full opt-in live suite **161 passed**, 0 skipped on KingbaseES V009R001C010 across
+  `PostgreSql`, `Oracle`, `MySql` and `SqlServer` modes with provider 9.0.0, EF Core 9.0.0,
+  `KingbaseConnector` 0.2.1, .NET SDK 10.0.403.
+- Manual samples: feature probe dry-run and live 44/44 across all modes; two-step `dotnet ef`
+  migration validation add/script/apply/upgrade/rollback/reapply/rollback-to-zero/cleanup
+  passed all four modes with `dotnet-ef` 9.0.0.
+- Fresh 9.0.0 package verified (`net9.0`, 3 dependencies, 4 modes); 11 script self-tests and
+  isolated `PackageConsumer` passed all four modes; `ToolingConsumer` offline build/script and
+  PostgreSQL-mode live `database update`/rollback passed.
+
+EF Core 9 port differences and mode limits are recorded in [docs/design.md](docs/design.md)
+§8.3 and in the package README: EF Core 9 has no named-query-filter overloads; its precompiled
+query internal signature differs; `RelationalCommand`/`GetColumnType` signatures differ; EF 9
+can inline temporal collection constants and MySQL mode requires the precise timestamp
+store-type cast in equality/IN lists; Oracle represents empty strings as NULL and SQL Server
+mode rejects stored computed-column DDL before DDL.
+
+## Branch model
+
+- `efcore/9.0` is the EF Core 9 branch; `efcore/10.0` remains the EF Core 10 maintenance/release
+  branch and `master` remains the stable snapshot.
+- EF Core 8 work will start on a separate `efcore/8.0` branch; no cross-branch references or
+  shared compiled provider artifacts are allowed. Evidence is branch-local and never copied
+  from EF Core 10.
 
 ## Build and test (offline)
 
-Prerequisite: an installed .NET 10 SDK (no `global.json` version pin; the file may be absent).
+Prerequisite: an installed .NET 10 SDK (no `global.json` version pin; the file may be absent)
+and a .NET 9 runtime for executing `net9.0` tests.
 
 ```powershell
 dotnet restore Kingbase.EntityFrameworkCore.slnx
 dotnet build Kingbase.EntityFrameworkCore.slnx -c Release
 dotnet test Kingbase.EntityFrameworkCore.slnx -c Release --no-build
 dotnet pack src/Kingbase.EntityFrameworkCore/Kingbase.EntityFrameworkCore.csproj -c Release -o artifacts/release
-python eng/verify_package.py artifacts/release/Sharp.Kingbase.EntityFrameworkCore.10.0.0.nupkg
+python eng/verify_package.py artifacts/release/Sharp.Kingbase.EntityFrameworkCore.9.0.0.nupkg
 python -m unittest discover -s eng -p "test_*.py" -v
 ```
 
-The default solution contains the provider, unit tests, functional tests and selected EF Core
-relational specification suites (508 tests run offline across the four modes). Test layers keep
-offline SQL/contract checks separate from live evidence:
+The default solution contains the provider, unit, functional and selected EF Core 9 relational
+specification suites. Standalone projects stay outside it:
 
-- `tests/Kingbase.EntityFrameworkCore.PackageConsumer` is a standalone local-nupkg-only consumer
-  (no provider `ProjectReference`); restore it from the local feed after packing:
-  `dotnet run --project tests/Kingbase.EntityFrameworkCore.PackageConsumer/Kingbase.EntityFrameworkCore.PackageConsumer.csproj -c Release`.
-- `tests/Kingbase.EntityFrameworkCore.ToolingConsumer` is a standalone `dotnet ef` consumer using
-  the packed package. It requires live configuration for database update/scaffold; migrations
-  add/script can be exercised offline with `KINGBASE_TOOLING_ALLOW_OFFLINE=1`. Its checked-in
-  `Initial` migration was generated in `PostgreSql` mode; generate a mode-specific migration
-  before applying migrations to another compatibility mode.
-- `tests/Kingbase.EntityFrameworkCore.LiveTests` is opt-in. Without
-  `KINGBASE_RUN_LIVE_TESTS=1`, tests skip and no secrets are loaded.
+- `tests/Kingbase.EntityFrameworkCore.PackageConsumer` is a local-nupkg-only consumer (no
+  provider `ProjectReference`): restore it from `artifacts/release` after packing and run it
+  with `-c Release`.
+- `tests/Kingbase.EntityFrameworkCore.ToolingConsumer` is a standalone `dotnet ef` consumer
+  using the packed package (checked-in `Initial` migration regenerated with `dotnet-ef` 9.0.0).
+  Offline script generation uses `KINGBASE_TOOLING_ALLOW_OFFLINE=1`; live update/scaffold
+  requires configured User Secrets.
+- `tests/Kingbase.EntityFrameworkCore.LiveTests` is opt-in; without
+  `KINGBASE_RUN_LIVE_TESTS=1`, tests skip and no secrets are loaded. Build it separately before
+  running because it is outside the default solution.
 
 ## Manual samples (outside the solution and CI)
 
 `samples/KingbaseProviderFeatureProbe` and `samples/KingbaseProviderValidation` are standalone
-manual flow probes with rich entity/type scenarios and a real two-step `dotnet ef` migration
-apply/rollback loop. `samples/KingbaseNativeAotValidation` is the experimental bounded NativeAOT
-compiled-model sample. They are intentionally not in `Kingbase.EntityFrameworkCore.slnx` or CI;
-run the first two locally against authorized databases using the same User Secrets as `LiveTests`:
+manual flow probes for the EF Core 9 branch. They are not in `Kingbase.EntityFrameworkCore.slnx`
+or CI; run them locally against authorized databases using the same User Secrets as `LiveTests`:
 
 ```powershell
 dotnet run --project samples/KingbaseProviderFeatureProbe -c Release -- --list
@@ -78,16 +94,8 @@ dotnet run --project samples/KingbaseProviderFeatureProbe -c Release -- --mode a
 ```
 
 They create only uniquely prefixed `kfs_` tables in the configured schema, verify cleanup and
-never create or drop a database, schema or user. See [samples/README.md](samples/README.md) for
-scenario/type coverage, mode-applicability notes and workspace output details.
-
-The broader EF Core relational `ModelBuilderTest` suites are not included yet: their shared
-fixtures exercise P1 primitive/owned collection storage that P0 intentionally rejects.
-
-`.github/workflows/ci-cd.yml` defines Windows + Ubuntu offline jobs and a separate release-tag
-verification job. `eng/verify_package.py` checks exact package contents/TFM/dependencies/README;
-`eng/verify_release.py` validates stable tag, version, branch and commit ancestry. Script
-self-tests include negative cases. The workflow does not publish packages.
+never create or drop a database, schema or user. See [samples/README.md](samples/README.md)
+for scenario/type coverage and mode-applicability notes.
 
 ## Live configuration
 
@@ -103,45 +111,27 @@ Kingbase:Schema                      = <pre-provisioned authorized schema>
 
 Per-mode schema override is `Kingbase:Schema:<Mode>`. The provider and tests never create or
 drop databases, schemas or users. Live tests use uniquely named test-owned tables in the
-authorized schema and clean up only those tables. Tooling uses the corresponding
-`ConnectionStrings:Kingbase<Mode>` keys (User Secrets ID `Kingbase.EntityFrameworkCore.ToolingConsumer`)
-or `KINGBASE_TOOLING_CONNECTION_STRING`, with `KINGBASE_TOOLING_MODE` selecting the explicit mode.
+authorized schema and clean up only those tables.
 
-## P0 scope summary
+## EF Core 9 scope and limits
 
-In scope: the four-mode configuration/connection safety, mode-specific SQL/type/literal/parameter
-baseline, relational model/query/update pipeline, local transactions/savepoints, schema-scoped
-DDL/`EnsureCreated`/create scripts, migrations/history/lock, and reverse engineering/tooling.
+Active P0 scope covers the four-mode configuration/connection safety, mode-specific
+SQL/type/literal/parameter baseline, relational model/query/update pipeline, local
+transactions/savepoints, schema-scoped DDL/`EnsureCreated`/create scripts, migrations/history/
+EF Core 9 migration lock, reverse engineering and tooling. Known profile limits: Oracle rejects
+empty-producing string transforms because the server represents empty strings as NULL; SQL
+Server compensates for trailing-space comparisons and rejects stored computed columns before
+DDL; non-finite floating literals are PostgreSQL-only; MySQL mode uses the precise timestamp
+cast for EF 9 inlined temporal collection constants.
 
-Permanently out of scope: driver-layer work, creating or dropping databases/schemas/users,
-implicit `xmin`/rowversion, and custom diagnostics sources. The P1/P2 features (retries,
-ambient transactions, native arrays/JSON/ranges, COPY/LOB streaming, batching, TPT/TPC, entity
-splitting, keyless/query-only mappings, sequences, compiled models/lazy proxies,
-stored-procedure writes and `HasDbFunction`) were promoted to active EF Core 10.0.0 scope on
-2026-12-23; their opt-ins/boundaries are below and in `docs/design.md` §13. Native enum/composite
-mappings require pre-provisioned types and a supplied driver connection with matching public
-`TypeMappings`; the provider never creates or drops native types, views or user-defined functions.
+Out of scope on this branch: driver-layer work, creating or dropping databases/schemas/users,
+EF Core 10 named query filters, and the 16 P1/P2 features promoted only for EF Core 10.0.0
+(retries, ambient transactions, batching, native arrays/JSON/ranges, COPY/LOB, sequences,
+compiled models/proxies, stored-procedure write mappings and `HasDbFunction`), unless the
+feature matrix/progress is explicitly updated to promote an item on EF Core 9.
 
-Do not push, tag, publish packages or enable hosted CI/publishing without explicit authorization.
+## Release status
 
-## Promoted EF Core 10 APIs and limits (2026-12-23)
-
-Public opt-ins: `EnableKingbaseBatching(maxBatchSize)`,
-`EnableKingbaseRetryOnFailure(maxRetryCount, maxRetryDelay)`, `UseKingbaseHiLo(...)`,
-`UseKingbaseEnum(...)`, `UseKingbaseComposite(...)`, `UseKingbaseDomain(...)`,
-`KingbaseCopyImportAsync`, `KingbaseCopyExportAsync`, `KingbaseTextCopyImportAsync`,
-`KingbaseTextCopyExportAsync`, `CreateKingbaseLargeObjectAsync`,
-`OpenKingbaseLargeObjectAsync`, `UnlinkKingbaseLargeObjectAsync`, and
-`KingbaseDbFunctionsExtensions` (`KingbaseLeft`, `KingbaseSplitPart`, `KingbaseConcatWs`).
-
-Boundaries: retry allowlist is SQLSTATE `40001`/`40P01` only and never retries DDL/migrations;
-COPY commands are caller-supplied raw SQL; LOB streaming requires an explicit local EF
-transaction and lease disposal; enum/composite native mappings require a supplied
-`KingbaseConnection` from a `KingbaseDataSource` with the matching public `TypeMappings`
-registry; SQL Server-mode arrays use `_int4`-style DDL and CLR array parameters;
-stored-procedure mappings with non-input parameters or result columns use the provider's
-`CommandType.StoredProcedure` command path (input-only mappings keep text `CALL`); SQL Server
-CALL INOUT returns no row and MySQL SQL-language OUT functions are server-rejected while
-PL/pgSQL works; NativeAOT/precompiled queries are an experimental fixed-location compiled-model
-profile, with dynamic queries remaining JIT-only; compiled-model mode mismatch fails clearly
-at command creation before SQL executes. Detailed contracts are in `docs/design.md` §13.
+No push, tag or package publication is performed by local build/test/pack success. Hosted CI
+and the full packed-package four-mode tooling/scaffold gate remain open; see
+[development-progress.md](docs/development-progress.md).

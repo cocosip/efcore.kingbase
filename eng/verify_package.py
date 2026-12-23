@@ -11,12 +11,12 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 EXPECTED_ID = "Sharp.Kingbase.EntityFrameworkCore"
-EXPECTED_VERSION = "10.0.0"
-EXPECTED_TFM = "net10.0"
+EXPECTED_VERSION = "9.0.0"
+EXPECTED_TFM = "net9.0"
 EXPECTED_DEPENDENCIES = {
     "KingbaseConnector": "0.2.1",
-    "Microsoft.EntityFrameworkCore": "[10.0.0,11.0.0)",
-    "Microsoft.EntityFrameworkCore.Relational": "[10.0.0,11.0.0)",
+    "Microsoft.EntityFrameworkCore": "[9.0.0,10.0.0)",
+    "Microsoft.EntityFrameworkCore.Relational": "[9.0.0,10.0.0)",
 }
 MODES = ("PostgreSql", "Oracle", "MySql", "SqlServer")
 

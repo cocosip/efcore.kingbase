@@ -1,6 +1,6 @@
 # Sharp.Kingbase.EntityFrameworkCore
 
-Entity Framework Core 10 provider for KingbaseES V9 through the managed `KingbaseConnector`
+Entity Framework Core 9 provider for KingbaseES V9 through the managed `KingbaseConnector`
 ADO.NET driver's public API. All four concrete compatibility modes are delivered together in
 this one package:
 
@@ -49,56 +49,24 @@ emitted verbatim and is not parsed for schema scope.
   execute), explicit concurrency tokens including nullable values, local transactions and
   savepoints, and set-based `ExecuteUpdate`/`ExecuteDelete` through EF's standard services.
 - `EnsureCreated`/`CreateTables`/`GenerateCreateScript`, schema-guarded DDL generation, a
-  migrations history repository, EF 9/10 migration lock and a bounded migrations SQL generator.
+  migrations history repository, EF Core 9 migration lock and a bounded migrations SQL generator.
 - Provider configuration code generation, design-time services and catalog-based reverse
   engineering for tables, columns, keys, unique constraints, ordinary indexes, identity/serial,
   defaults and computed columns.
 
-## Promoted EF Core 10 features
+## EF Core 9 scope
 
-All P1/P2 features promoted for EF Core 10.0.0 are available in this same package for all four
-compatibility modes, with mode-specific limits where declared:
+This package targets the EF Core 9 P0 baseline across all four compatibility modes. The 16
+P1/P2 features promoted for EF Core 10.0.0 are not part of the EF Core 9 support contract.
+EF Core 9 uses the single-filter query-filter API (named query filters are EF 10-only),
+expression-tree `ExecuteUpdate`/`ExecuteDelete` setters, and the EF Core 9 migration lock.
+The provider's schema guard, deterministic create script, typed parameters/literals,
+four-mode SQL generation and design-time services follow the same contracts as the other
+version lines, with branch-local evidence recorded in the repository progress ledger.
 
-- TPT/TPC inheritance, entity splitting, keyless/query-only mappings, views and EF 10 named query
-  filters; keyless/view mappings are read-only for `SaveChanges` and excluded from provider DDL.
-- `EnableKingbaseBatching(maxBatchSize)` (opt-in, 2..1000): multi-command batches preserve
-  generated-value readback, concurrency checks and rollback on failure.
-- `EnableKingbaseRetryOnFailure(maxRetryCount, maxRetryDelay)` (opt-in): only SQLSTATE
-  `40001`/`40P01` retries within the configured bounds; cancellation, connection loss (`08006`),
-  other SQLSTATEs, timeouts, unknown commit outcomes and DDL/migrations are never replayed.
-- Ambient single-resource `TransactionScope` enlistment through the driver; distributed/two-phase
-  transactions remain unsupported.
-- `UseKingbaseHiLo(...)` / sequences with schema-scoped sequence migration operations;
-  `UseSeeding`/`UseAsyncSeeding` runtime seeding callbacks; migration bundles generated and
-  executed with the packed provider.
-- Compiled models and lazy-loading proxies. A compiled model generated for one compatibility
-  mode is rejected at relational command creation when options select another mode, before SQL
-  executes. NativeAOT/precompiled queries use the experimental bounded fixed-location profile
-  (non-sealed entities, constant query); dynamic queries remain JIT-only.
-- `UseKingbaseEnum(...)`, `UseKingbaseComposite(...)`, `UseKingbaseDomain(...)`, range mappings
-  and one-dimensional primitive arrays, plus `json`/`jsonb` mappings for `string`. Enum/composite
-  mappings require pre-provisioned schema types and a supplied `KingbaseConnection` from a
-  `KingbaseDataSource` whose public `TypeMappings` registry maps the exact schema-qualified type;
-  provider DDL never creates or drops enums, composites, domains, ranges or views. Arrays use the
-  driver catalog type name (for example `_int4`), including SQL Server-mode DDL; enum/composite
-  SQL literals are rejected in favor of parameters.
-- Stored-procedure insert/update/delete mappings: input-only mappings use text `CALL`; mappings
-  with output/input-output parameters, return values or result columns use
-  `CommandType.StoredProcedure` and EF result/output propagation. SQL Server `CALL` `INOUT`
-  procedures return no row to map; MySQL SQL-language `OUT` functions return SQLSTATE 42P13
-  while PL/pgSQL `OUT` routines work; `ReturnValue` mapping is not separately tested.
-- `KingbaseCopyImportAsync`/`KingbaseCopyExportAsync` (binary COPY),
-  `KingbaseTextCopyImportAsync`/`KingbaseTextCopyExportAsync` (text COPY) and
-  `CreateKingbaseLargeObjectAsync`/`OpenKingbaseLargeObjectAsync`/`UnlinkKingbaseLargeObjectAsync`
-  (LOB streaming). COPY SQL is caller-supplied raw SQL; large objects require an explicit healthy
-  local EF transaction, and leases dispose their driver stream. EF opens/closes only connections
-  it opened, propagates cancellation and preserves the primary error.
-- `HasDbFunction` scalar/table-valued mappings and `EF.Functions.KingbaseLeft`,
-  `KingbaseSplitPart` and `KingbaseConcatWs`; provider DDL never creates user-defined functions.
-- Advanced reverse engineering reads views as keyless `DatabaseView`, sequences and
-  representable filtered/descending indexes, records check constraints and non-default foreign
-  key `ON UPDATE` metadata with warnings, and skips expression indexes with a warning rather
-  than guessing.
+EF Core 9 can inline temporal collection constants in equality/IN translation; in MySQL mode
+the provider emits the precise timestamp store-type cast accepted by KingbaseES V9 for
+multi-element `IN` lists.
 
 ### Supported query function overloads
 
@@ -147,6 +115,6 @@ and generated configuration calls `UseKingbase(connectionString, KingbaseCompati
 Embedded migrations and `GenerateCreateScript` use the same schema guard and generator; add
 `EnableKingbaseSchemaManagement(schema)` to the application context before applying DDL.
 
-This package is the EF Core 10 line (`net10.0`, version `10.0.0`). EF Core 8 and 9 are separate
+This package is the EF Core 9 line (`net9.0`, version `9.0.0`). EF Core 8 and 10 are separate
 version branches and are not assets of this package. The repository's progress ledger distinguishes
 implemented/offline-checked work from live, package and tooling acceptance.

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Microsoft.EntityFrameworkCore.Query;
 using Microsoft.EntityFrameworkCore.Query.Internal;
 
@@ -19,8 +20,14 @@ internal sealed class KingbaseQueryCompilationContext : RelationalQueryCompilati
         QueryCompilationContextDependencies dependencies,
         RelationalQueryCompilationContextDependencies relationalDependencies,
         bool async,
-        bool precompiling)
-        : base(dependencies, relationalDependencies, async, precompiling)
+        bool precompiling,
+        IReadOnlySet<string> nonNullableReferenceTypeParameters)
+        : base(
+            dependencies,
+            relationalDependencies,
+            async,
+            precompiling,
+            nonNullableReferenceTypeParameters)
     {
     }
 
@@ -46,8 +53,15 @@ internal sealed class KingbaseQueryCompilationContextFactory : RelationalQueryCo
     public override QueryCompilationContext Create(bool async)
         => new KingbaseQueryCompilationContext(_dependencies, _relationalDependencies, async);
 
-    public override QueryCompilationContext CreatePrecompiled(bool async)
-        => new KingbaseQueryCompilationContext(_dependencies, _relationalDependencies, async, precompiling: true);
+    public override QueryCompilationContext CreatePrecompiled(
+        bool async,
+        IReadOnlySet<string> nonNullableReferenceTypeParameters)
+        => new KingbaseQueryCompilationContext(
+            _dependencies,
+            _relationalDependencies,
+            async,
+            precompiling: true,
+            nonNullableReferenceTypeParameters);
 }
 #pragma warning restore EF9100
 #pragma warning restore EF1001

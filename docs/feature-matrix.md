@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Baseline feature inventory; scope amended by the user so all four compatibility modes are delivered together in P0 |
+| Status | EF Core 9 branch baseline: 41 P0 features active across all four compatibility modes; 16 P1/P2 features remain promoted only for EF Core 10.0.0 and are not active EF Core 9 scope |
 | Baseline date | 2026-12-21 |
 | Design | [Kingbase EF Core provider design](design.md) |
 | Progress and evidence | [Development progress](development-progress.md) |
@@ -15,8 +15,11 @@ priority, target mode and acceptance criteria. [Design](design.md) owns how it i
 
 The baseline contains **57 features: 41 P0, 13 P1 and 3 P2** after the user scope amendments
 promoted `MODE-01`, `MODE-02` and `MODE-03` to P0. By the user decision on 2026-12-23 all 16
-P1/P2 rows are promoted into active EF Core 10.0.0 delivery scope across all four concrete
-modes (`PostgreSql`, `Oracle`, `MySql`, `SqlServer`) in the same provider tree/package. The
+P1/P2 rows were promoted into active EF Core 10.0.0 delivery scope across all four concrete
+modes (`PostgreSql`, `Oracle`, `MySql`, `SqlServer`) in the same provider tree/package. On the
+`efcore/9.0` branch the active delivery scope is the **41 P0 rows**; the 16 P1/P2 rows are not
+promoted for EF Core 9 and must not be reported as EF Core 9 acceptance without a reviewed
+scope/progress update first. The
 PostgreSQL-specific type/DDL wording below is the PostgreSQL mode profile; each other mode
 must supply and verify its own profile, with no PostgreSQL fallback. `Auto` remains a driver
 connection policy only and is never an EF mode identity.
@@ -24,8 +27,8 @@ connection policy only and is never an EF mode identity.
 | Term | Meaning |
 | --- | --- |
 | P0 | Required for the first stable release on each EF Core line. Not complete until implemented **and** accepted with the evidence named in the row and the design gates. |
-| P1 | Promoted active for EF Core 10.0.0 delivery (user decision 2026-12-23); all four modes; requires full acceptance evidence before ticking progress. |
-| P2 | Promoted active for EF Core 10.0.0 delivery (user decision 2026-12-23); all four modes; requires explicit design/API, capability audit and acceptance evidence before ticking progress. |
+| P1 | Promoted active for EF Core 10.0.0 delivery (user decision 2026-12-23); not active EF Core 9 scope; requires full acceptance evidence before ticking progress. |
+| P2 | Promoted active for EF Core 10.0.0 delivery (user decision 2026-12-23); not active EF Core 9 scope; requires explicit design/API, capability audit and acceptance evidence before ticking progress. |
 | `PostgreSql` mode | KingbaseES V9 in PostgreSQL compatibility mode, connected with explicit `Compatibility Mode=PostgreSql` through `KingbaseConnector`. |
 | `Oracle`, `MySql`, `SqlServer` mode | KingbaseES compatibility modes that require their own mode gate; no capability or evidence is inherited from `PostgreSql` mode. |
 

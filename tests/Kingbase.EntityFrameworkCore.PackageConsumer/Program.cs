@@ -9,7 +9,7 @@ if (assembly.Name != "Kingbase.EntityFrameworkCore")
     throw new InvalidOperationException($"Unexpected assembly identity '{assembly.Name}'.");
 }
 
-if (assembly.Version?.ToString() != "10.0.0.0")
+if (assembly.Version?.ToString() != "9.0.0.0")
 {
     throw new InvalidOperationException($"Unexpected assembly version '{assembly.Version}'.");
 }

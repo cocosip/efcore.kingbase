@@ -229,9 +229,17 @@ public abstract class KingbaseTypeMapping : RelationalTypeMapping
             "time without time zone" => _mode == KingbaseCompatibilityMode.SqlServer
                 ? $"CAST('{((TimeOnly)providerValue).ToString("HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}' AS time without time zone)"
                 : $"TIME '{((TimeOnly)providerValue).ToString("HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}'",
-            "timestamp without time zone" => _mode == KingbaseCompatibilityMode.SqlServer
-                ? $"CAST('{((DateTime)providerValue).ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}' AS datetime2)"
-                : $"TIMESTAMP '{((DateTime)providerValue).ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}'",
+            "timestamp without time zone" => _mode switch
+            {
+                KingbaseCompatibilityMode.SqlServer =>
+                    $"CAST('{((DateTime)providerValue).ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}' AS datetime2)",
+                // KingbaseES V9 MySQL mode rejects a multi-element IN list of TIMESTAMP literals
+                // or bare timestamp casts (SQLSTATE 42846); the column's precise store type is
+                // accepted in equality and IN lists.
+                KingbaseCompatibilityMode.MySql =>
+                    $"CAST('{((DateTime)providerValue).ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}' AS {StoreType})",
+                _ => $"TIMESTAMP '{((DateTime)providerValue).ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}'"
+            },
             "timestamp with time zone" => _mode == KingbaseCompatibilityMode.SqlServer
                 ? $"CAST('{((DateTimeOffset)providerValue).ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}+00' AS timestamptz)"
                 : $"TIMESTAMPTZ '{((DateTimeOffset)providerValue).ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}+00'",

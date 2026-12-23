@@ -73,7 +73,7 @@ server represents empty strings as NULL.
 ## Migration validation
 
 `KingbaseProviderValidation` validates the real `dotnet ef` flow for a two-step migration. It
-requires PowerShell 7 and an EF Core 10 `dotnet-ef` global/local tool (`dotnet tool install --global dotnet-ef --version 10.0.15`).
+requires PowerShell 7 and an EF Core 9 `dotnet-ef` global/local tool (`dotnet tool install --global dotnet-ef --version 9.0.0`).
 
 ```powershell
 ./samples/KingbaseProviderValidation/Run-Migrations.ps1 -Mode All -GenerateOnly
@@ -101,29 +101,8 @@ configured schema and connection strings.
 
 ## Boundaries
 
-The samples are exploratory/regression helpers for the EF Core 10 branch. They do not replace
+The samples are exploratory/regression helpers for the EF Core 9 branch. They do not replace
 the unit, functional, relational specification, opt-in live (`LiveTests`), package consumer or
-tooling consumer acceptance gates, and EF Core 8/9 branches are not targeted until the EF Core 10
-work is complete.
-
-## NativeAOT compiled-model sample
-
-`KingbaseNativeAotValidation` is the experimental bounded NativeAOT profile. It must be run from
-an AOT publish per mode, not from an ordinary `dotnet build`/`dotnet run` (compiled-model
-generation happens during publish):
-
-```powershell
-dotnet publish samples/KingbaseNativeAotValidation -c Release -r win-x64 -p:PublishAot=true -p:KingbaseMode=PostgreSql -o artifacts/nativeaot/PostgreSql
-$env:AOT_MODE = 'PostgreSql'
-$env:AOT_LIVE = '1'
-$env:KB_AOT_CONNECTION = '<ConnectionStrings:KingbasePostgreSql value>'
-./artifacts/nativeaot/PostgreSql/KingbaseNativeAotValidation.exe
-```
-
-The sample prints `rows=1:fixed` and `annotations-and-writes=ok` and exits non-zero on failure.
-It currently uses the authorized schema `efcore_live` and test-owned table `kbaot_items` directly;
-override or parameterize those in the sample before running against a different authorized
-schema. Running the PostgreSQL-generated executable with another mode's options is the
-mode-mismatch check: it must fail at relational command creation before executing SQL. The
-bounded profile fixes the query at one source location and uses non-sealed entities; dynamic
-queries are JIT-only and outside this sample.
+tooling consumer acceptance gates. The feature probe and two-step migration validation above
+are the branch's manual samples; the EF Core 10 NativeAOT/compiled-model sample is not part of
+the EF Core 9 branch scope.

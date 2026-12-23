@@ -129,7 +129,7 @@ public sealed class GraphModelTests
 
         Assert.Contains("CREATE TABLE", script, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("kind", script, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("@city", owned, StringComparison.Ordinal);
+        Assert.Contains("@__city_0", owned, StringComparison.Ordinal);
         Assert.Contains("JOIN", tags, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("DISTINCT", tags, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("kind", circles, StringComparison.OrdinalIgnoreCase);

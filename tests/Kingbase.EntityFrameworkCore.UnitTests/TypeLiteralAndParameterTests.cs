@@ -135,6 +135,20 @@ public sealed class TypeLiteralAndParameterTests
         }
     }
 
+    [Fact]
+    public void MySql_timestamp_literals_use_cast_for_in_list_compatibility()
+    {
+        using var context = new TestContext(TestSupport.Options(KingbaseCompatibilityMode.MySql));
+        var mapping = context.GetService<IRelationalTypeMappingSource>().FindMapping(typeof(DateTime))!;
+
+        var literal = mapping.GenerateSqlLiteral(
+            new DateTime(2024, 2, 29, 23, 59, 59, DateTimeKind.Unspecified));
+
+        Assert.Equal(
+            "CAST('2024-02-29 23:59:59.000000' AS timestamp(6) without time zone)",
+            literal);
+    }
+
     [Theory]
     [MemberData(nameof(Modes))]
     public void Null_parameters_carry_explicit_driver_types(KingbaseCompatibilityMode mode)

@@ -379,11 +379,9 @@ one converts to the other.
 
 ### 4.5 Branch, CI/CD and release model
 
-- Develop EF Core 10 work on `efcore/10.0`; do not merge into `master` frequently. Merge
-  `efcore/10.0` into `master` when EF Core 10 features are nearly complete and EF Core 9/8 work
-  is about to start (or when the user explicitly directs a merge). When EF Core 11 development
-  begins, create a separate version branch for it; `efcore/10.0` then remains the maintenance
-  and release branch for EF Core 10.
+- Develop EF Core 9 work on `efcore/9.0`; do not merge into `master` or other version branches
+  every round. `efcore/10.0` remains the maintenance/release branch for EF Core 10, `master`
+  remains the stable snapshot, and EF Core 8 starts on its own `efcore/8.0` branch when directed.
 - Each `efcore/<major>.0` branch is self-contained and owns its provider, tests, docs, workflow
   and version. There is no cross-branch `ProjectReference`, linked provider source or shared
   compiled artifact that references EF internals.
@@ -944,6 +942,30 @@ behavior and explicit limitations, not blindly compile EF 10 code.
 4. Update only that branch's feature/progress evidence. A fix from another branch is cherry-
    picked or reimplemented deliberately with its own regression test.
 
+**EF Core 9 branch scope and observed port differences (2026-12-23).** The `efcore/9.0`
+branch is self-contained with TFM `net9.0`, `LangVersion` `13.0`, EF dependency range
+`[9.0.0,10.0.0)` and package version `9.0.0`; its active delivery scope is the 41 P0 rows
+across all four modes. The 16 P1/P2 rows are promoted only for EF Core 10.0.0 and are not
+claimed, tested or advertised as EF Core 9 acceptance. EF Core 9-specific port observations:
+
+- Named query filters (`HasQueryFilter(name, ...)`, `IgnoreQueryFilters(names)`) are EF 10
+  APIs and are not available; EF 9 uses the single-filter contract (QRY-08 is EF 10-only).
+- EF 9 does have precompiled-query internals but with the version-local
+  `CreatePrecompiled(bool, IReadOnlySet<string>)`/5-argument context constructor; the branch
+  compiles against those signatures without claiming the EF 10-only P1 promotion (QRY-09).
+- EF 9 `RelationalCommand` has the 3-argument constructor and no `LogCommandText`; EF 9
+  `GetColumnType` is nullable. The version-local ports preserve command creation and fail
+  clearly if a column type cannot be resolved.
+- EF 9 primitive-collection translation can inline temporal collection constants instead of
+  emitting parameters (`GraphModelTests` sees `@__city_0`; SQL literal generation must
+  therefore be valid standalone). On the declared KingbaseES V9 MySQL-mode profile a
+  multi-element `IN (TIMESTAMP ..., ...)` or bare `CAST(... AS timestamp)` list fails with
+  SQLSTATE 42846; the provider emits `CAST('...' AS <precise timestamp store type>)`, which is
+  verified in equality and multi-element `IN` live SQL. EF 10 still uses parameterized
+  collections and is unaffected.
+- EF 9 tests execute on the `net9.0` runtime; expression trees reject optional-argument
+  helper calls (for example `TimeSpan.FromMilliseconds`), so tests use explicit constructors.
+
 ### 8.4 Delivery order and rationale
 
 The default implementation and first-release order is **EF Core 10 (`net10.0`) -> EF Core 9
@@ -1099,10 +1121,10 @@ The detailed work breakdown, dependencies, status and evidence live in the
 | M5 | Release readiness | All P0 gates pass per branch, feature/progress docs are consistent, package/version/tag checks pass and explicit release authorization is recorded |
 
 All 16 P1/P2 items were promoted to active EF Core 10.0.0 scope by user decision on
-2026-12-23. Their implementation contracts are in §12-§13, and each promoted feature row is
-accepted with per-mode offline/live evidence (EV-090 through EV-099). Hosted CI and release
-publication remain separate gates; EF Core 8/9 delivery remains unscheduled until the EF Core 10
-release decision.
+2026-12-23. Their implementation contracts are in §12-§13, and each promoted EF Core 10
+feature row is accepted with per-mode offline/live evidence. On the `efcore/9.0` branch the
+active delivery scope remains the 41 P0 rows; the promoted P1/P2 contracts below are retained
+as design reference only and are not part of EF Core 9 acceptance.
 
 ### 11.2 Risks and mitigations
 
@@ -1165,6 +1187,10 @@ EF Core official guidance:
 
 ## 12. Active P1/P2 Promotion (EF Core 10.0.0)
 
+> EF Core 9 branch note: this promotion is EF Core 10.0.0 scope. The `efcore/9.0` branch does
+> not claim these P1/P2 features as accepted; its active scope is the 41 P0 rows in the feature
+> matrix and the EF 9 branch progress ledger.
+
 By user decision on 2026-12-23, every P1 and P2 feature in the matrix is active EF Core 10.0.0
 scope in all four concrete compatibility modes. The four accepted mode limitations recorded in
 §9 (SQL Server stored computed columns rejected before DDL, Oracle empty-string semantics and
@@ -1193,6 +1219,9 @@ Design rules for the promoted features:
 
 ## 13. Promoted Feature Implementation Contracts (EF Core 10.0.0)
 
+> EF Core 9 branch note: retained for parity reference from the EF Core 10 baseline; not active
+> EF Core 9 acceptance until the branch's feature matrix/progress explicitly promote a row.
+
 - **MOD-04/MOD-05/QRY-08:** TPT, TPC, entity splitting, keyless view/query-only mappings and
   EF 10 named filters use EF relational metadata/conventions. Keyless and view entities are
   read-only for `SaveChanges`, excluded from joined-table write batching, and provider DDL never
@@ -1211,7 +1240,7 @@ Design rules for the promoted features:
   non-temporary generator. Sequence migration operations are schema-scoped; raw migration SQL
   and unsupported schema scopes use the schema guard. `nextval('"schema"."sequence"')` is used
   on all four modes.
-- **QRY-09:** The bounded NativeAOT profile is `samples/KingbaseNativeAotValidation` (outside
+- **QRY-09:** The EF Core 10 bounded NativeAOT profile is `samples/KingbaseNativeAotValidation` (outside
   the default solution). It uses EF 10.0.16 Design/Tasks plus Roslyn 5.0.0 workspaces, official
   `PublishAot=true`/`InterceptorsNamespaces` settings, non-sealed entities, and a constant query
   at a fixed source location. Per-mode publish bakes the compiled model; results are compared

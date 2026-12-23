@@ -1461,7 +1461,7 @@ public sealed class LiveProviderTests
                         && entity.TimePrecision3 > new TimeOnly(12, 34, 56, 788)
                         && entity.OffsetPrecision3
                             > new DateTimeOffset(2024, 2, 29, 12, 34, 56, 122, TimeSpan.Zero)
-                        && entity.DurationPrecision3 > TimeSpan.FromMilliseconds(1233))
+                        && entity.DurationPrecision3 > new TimeSpan(12_330_000))
                     .Select(entity => entity.Name).ToListAsync());
         }
         finally

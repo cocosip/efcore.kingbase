@@ -17,8 +17,8 @@ from verify_package import (  # noqa: E402
 def nuspec(version: str = EXPECTED_VERSION, extra: str = "", dependency: str | None = None) -> str:
     dependencies = dependency if dependency is not None else """
         <dependency id="KingbaseConnector" version="0.2.1" />
-        <dependency id="Microsoft.EntityFrameworkCore" version="[10.0.0,11.0.0)" />
-        <dependency id="Microsoft.EntityFrameworkCore.Relational" version="[10.0.0,11.0.0)" />"""
+        <dependency id="Microsoft.EntityFrameworkCore" version="[9.0.0,10.0.0)" />
+        <dependency id="Microsoft.EntityFrameworkCore.Relational" version="[9.0.0,10.0.0)" />"""
     return f"""<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
   <metadata>
@@ -26,7 +26,7 @@ def nuspec(version: str = EXPECTED_VERSION, extra: str = "", dependency: str | N
     <version>{version}</version>
     <readme>README.md</readme>
     <dependencies>
-      <group targetFramework="net10.0">{dependencies}{extra}</group>
+      <group targetFramework="net9.0">{dependencies}{extra}</group>
     </dependencies>
   </metadata>
 </package>"""
@@ -41,8 +41,8 @@ def write_package(path: Path, **overrides: str | None) -> Path:
         "[Content_Types].xml": b"<Types />",
         f"{EXPECTED_ID}.nuspec": nuspec(**{k: v for k, v in overrides.items() if k in ("version", "extra", "dependency")}).encode(),
         "README.md": overrides.get("readme", README).encode(),
-        "lib/net10.0/Kingbase.EntityFrameworkCore.dll": b"MZ" + b"\0" * 64,
-        "lib/net10.0/Kingbase.EntityFrameworkCore.xml": (
+        "lib/net9.0/Kingbase.EntityFrameworkCore.dll": b"MZ" + b"\0" * 64,
+        "lib/net9.0/Kingbase.EntityFrameworkCore.xml": (
             overrides.get("xml") or "<doc>KingbaseCompatibilityMode " + "x" * 120 + "</doc>"
         ).encode(),
         "package/services/metadata/core-properties/core.psmdcp": b"<core />",
@@ -69,15 +69,15 @@ class VerifyPackageTests(unittest.TestCase):
 
     def test_rejects_version_mismatch(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            self.assert_rejected(write_package(Path(directory) / "bad.nupkg", version="10.0.1"), "version")
+            self.assert_rejected(write_package(Path(directory) / "bad.nupkg", version="9.0.1"), "version")
 
     def test_rejects_design_dependency(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             bad_dependency = """
         <dependency id="KingbaseConnector" version="0.2.1" />
-        <dependency id="Microsoft.EntityFrameworkCore" version="[10.0.0,11.0.0)" />
-        <dependency id="Microsoft.EntityFrameworkCore.Relational" version="[10.0.0,11.0.0)" />
-        <dependency id="Microsoft.EntityFrameworkCore.Design" version="[10.0.0,11.0.0)" />"""
+        <dependency id="Microsoft.EntityFrameworkCore" version="[9.0.0,10.0.0)" />
+        <dependency id="Microsoft.EntityFrameworkCore.Relational" version="[9.0.0,10.0.0)" />
+        <dependency id="Microsoft.EntityFrameworkCore.Design" version="[9.0.0,10.0.0)" />"""
             self.assert_rejected(
                 write_package(Path(directory) / "bad.nupkg", dependency=bad_dependency),
                 "dependencies",
@@ -87,7 +87,7 @@ class VerifyPackageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             package = write_package(
                 Path(directory) / "bad.nupkg",
-                **{"extra_file:lib/net10.0/Kingbase.EntityFrameworkCore.runtimeconfig.json": "{}"},
+                **{"extra_file:lib/net9.0/Kingbase.EntityFrameworkCore.runtimeconfig.json": "{}"},
             )
             self.assert_rejected(package, "unexpected lib entries")
 

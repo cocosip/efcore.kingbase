@@ -44,7 +44,6 @@ internal sealed class KingbaseRelationalCommandBuilderFactory : RelationalComman
             return new KingbaseRelationalCommand(
                 _dependencies,
                 command.CommandText,
-                command.LogCommandText,
                 command.Parameters,
                 _mode);
         }
@@ -59,10 +58,9 @@ internal sealed class KingbaseRelationalCommand : RelationalCommand
     public KingbaseRelationalCommand(
         RelationalCommandBuilderDependencies dependencies,
         string commandText,
-        string logCommandText,
         IReadOnlyList<IRelationalParameter> parameters,
         KingbaseCompatibilityMode mode)
-        : base(dependencies, commandText, logCommandText, parameters)
+        : base(dependencies, commandText, parameters)
     {
         _mode = mode;
     }

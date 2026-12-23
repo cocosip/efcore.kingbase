@@ -431,7 +431,8 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
             return;
         }
 
-        var columnType = operation.ColumnType ?? GetColumnType(schema, table, name, operation, model);
+        var columnType = operation.ColumnType ?? GetColumnType(schema, table, name, operation, model)
+            ?? throw new InvalidOperationException($"Could not determine the column type for '{table}.{name}'.");
         if (_mode == KingbaseCompatibilityMode.Oracle && IsIdentity(operation))
         {
             var identityClrType = Nullable.GetUnderlyingType(operation.ClrType) ?? operation.ClrType;
@@ -496,7 +497,8 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
                 "Computed columns are not supported in KingbaseES V9R1C10 SqlServer compatibility mode: the server rejects both T-SQL AS/PERSISTED and GENERATED ALWAYS syntax.");
         }
 
-        var columnType = operation.ColumnType ?? GetColumnType(schema, table, name, operation, model);
+        var columnType = operation.ColumnType ?? GetColumnType(schema, table, name, operation, model)
+            ?? throw new InvalidOperationException($"Could not determine the column type for '{table}.{name}'.");
         builder
             .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(name))
             .Append(" ")
@@ -689,7 +691,9 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         IModel? model,
         MigrationCommandListBuilder builder)
     {
-        var columnType = operation.ColumnType ?? GetColumnType(operation.Schema, operation.Table, operation.Name, operation, model);
+        var columnType = operation.ColumnType ?? GetColumnType(operation.Schema, operation.Table, operation.Name, operation, model)
+            ?? throw new InvalidOperationException(
+                $"Could not determine the column type for '{operation.Table}.{operation.Name}'.");
         if (_mode == KingbaseCompatibilityMode.MySql)
         {
             builder.Append("ALTER TABLE ")

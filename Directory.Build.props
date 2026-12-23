@@ -2,13 +2,13 @@
   <PropertyGroup>
     <KingbasePackagePrefix Condition="'$(KingbasePackagePrefix)' == ''">Sharp</KingbasePackagePrefix>
     <KingbaseProviderPackageId>$(KingbasePackagePrefix).Kingbase.EntityFrameworkCore</KingbaseProviderPackageId>
-    <TargetFramework>net10.0</TargetFramework>
-    <LangVersion>latest</LangVersion>
+    <TargetFramework>net9.0</TargetFramework>
+    <LangVersion>13.0</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Deterministic>true</Deterministic>
-    <Version>10.0.0</Version>
+    <Version>9.0.0</Version>
     <Authors>Kingbase.EntityFrameworkCore contributors</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryType>git</RepositoryType>
@@ -16,4 +16,3 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
 </Project>
-
