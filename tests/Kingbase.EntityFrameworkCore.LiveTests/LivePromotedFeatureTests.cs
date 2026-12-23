@@ -118,7 +118,8 @@ internal static class PromotedLiveSupport
         var builder = new DbContextOptionsBuilder<TContext>()
             .UseKingbase(settings.ConnectionString, mode)
             .EnableKingbaseSchemaManagement(settings.Schema)
-            .EnableServiceProviderCaching(false);
+            .EnableServiceProviderCaching(false)
+            .IgnoreManyServiceProvidersWarning();
         configure?.Invoke(builder);
         return builder.Options;
     }

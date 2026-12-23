@@ -4,7 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
-    <RestoreSources>$(MSBuildThisFileDirectory)..\..\artifacts\release;https://api.nuget.org/v3/index.json</RestoreSources>
+    <RestoreSources>$(MSBuildThisFileDirectory)../../artifacts/release;https://api.nuget.org/v3/index.json</RestoreSources>
     <UserSecretsId>Kingbase.EntityFrameworkCore.ToolingConsumer</UserSecretsId>
     <IsPackable>false</IsPackable>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>

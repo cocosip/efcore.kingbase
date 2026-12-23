@@ -1094,16 +1094,15 @@ The detailed work breakdown, dependencies, status and evidence live in the
 | M0 | Design and feature baseline | This design, feature matrix and initial progress plan reviewed; proposed decisions/prerequisites resolved |
 | M1 | EF 10 scaffold and vertical slice | On `efcore/10.0`: Release build, options/connection basic flow and a live PostgreSQL-mode CRUD/readback smoke pass with offline SQL assertions |
 | M2 | EF 10 P0 implementation and offline verification | Every P0 feature implemented for EF 10 with its required offline unit/relational/SQL/script/specification evidence and documented limits; live-required acceptance remains pending where applicable |
-| M3 | EF 10 live, tooling, package and CI acceptance | Every EF 10 feature acceptance criterion, including the live PostgreSQL-mode suite, plus PackageConsumer, ToolingConsumer and hosted CI gates pass on the declared profile |
+| M3 | EF 10 live, tooling, package and CI acceptance | Every declared EF 10 feature acceptance criterion (41 P0 + 16 promoted P1/P2), including the live four-mode suite, plus PackageConsumer, ToolingConsumer and hosted CI gates pass on the declared profiles |
 | M4 | EF 9 and EF 8 independent delivery | Each branch has its own complete tree, ported P0 features, tests, package/tooling/live evidence and documented version differences |
 | M5 | Release readiness | All P0 gates pass per branch, feature/progress docs are consistent, package/version/tag checks pass and explicit release authorization is recorded |
 
-P1 work (Oracle mode, retries, ambient transactions, native types, batching, compiled
-models/proxies, sequences, views/advanced reverse engineering, keyless/query-only mappings,
-seeding callbacks, named filters, migration bundles, precompiled queries/AOT) starts only
-after P0 scope is explicitly re-prioritized. P2 items (MySQL/SQL Server modes, stored-procedure
-write mappings, COPY/LOB paths and `HasDbFunction`/user-defined-function mappings) remain
-unscheduled.
+All 16 P1/P2 items were promoted to active EF Core 10.0.0 scope by user decision on
+2026-12-23. Their implementation contracts are in §12-§13, and each promoted feature row is
+accepted with per-mode offline/live evidence (EV-090 through EV-099). Hosted CI and release
+publication remain separate gates; EF Core 8/9 delivery remains unscheduled until the EF Core 10
+release decision.
 
 ### 11.2 Risks and mitigations
 
@@ -1241,15 +1240,16 @@ Design rules for the promoted features:
   `integer[]` there. JSON mappings are excluded from SQL Server trailing-space `CHAR_LENGTH`
   rewriting. Enum/composite SQL literals are rejected; use parameters. Provider does not
   create/drop native types/domains; they are pre-provisioned schema objects.
-- **ADV-05:** Stored-procedure insert/update/delete mappings are currently dispatched via
-  EF text commands (`CALL`) using input parameters and EF transaction ownership. The provider
-  rejects return/result columns and non-input directions before emitting a command because EF's
-  default `RelationalCommand` creates `CommandType.Text`; KingbaseConnector 0.2.1 supports
-  routine `Output`/`InputOutput` mapping only through `CommandType.StoredProcedure`. Supporting
-  output parameters/result columns is therefore a provider integration item (custom command or
-  ADO.NET execution path), not a driver defect. Server-mode boundaries: SQL Server-mode `CALL`
-  for `INOUT` procedures returns no row to map outputs; MySQL-mode SQL-language OUT functions
-  are rejected with SQLSTATE 42P13 while PL/pgSQL OUT routines work.
+- **ADV-05:** Input-only stored-procedure insert/update/delete mappings keep the text `CALL`
+  path with input parameters and EF transaction ownership. When output parameters,
+  input-output parameters, return values, result columns or non-input directions are mapped,
+  the provider relational command rewrites the marked EF call to
+  `DbCommand.CommandType = StoredProcedure` with the routine name and stored-procedure parameter
+  names, and EF propagates result columns and output parameters. Live four-mode coverage
+  includes input-only insert/update/delete plus output-parameter (`p_total`) and result-column
+  (`p_note`) round-trips. Known server limits: SQL Server-mode `CALL` `INOUT` procedures return
+  no row; MySQL-mode SQL-language OUT functions are rejected with SQLSTATE 42P13 while
+  PL/pgSQL OUT routines work. `ReturnValue` mapping is not separately tested.
 - **ADV-06:** Public `KingbaseBulkExtensions` methods run binary/text COPY and large-object
   streaming through the EF context's connection and transaction. Caller-supplied COPY commands
   are raw SQL escape hatches. EF opens/closes only a connection it opened, preserves caller
@@ -1259,12 +1259,3 @@ Design rules for the promoted features:
 - **ADV-07:** `HasDbFunction` scalar/table-valued function mappings and provider
   `EF.Functions.KingbaseLeft`, `KingbaseSplitPart`, `KingbaseConcatWs` translate to functions
   and reject out-of-query evaluation. Provider DDL never creates user-defined functions.
-
-- **ADV-05 (updated 2026-12-23):** Stored-procedure mappings with output parameters,
-  input-output parameters, result columns or return values now use a provider relational
-  command that rewrites the marked EF call into `DbCommand.CommandType = StoredProcedure` with
-  routine name and stored-procedure parameter names, while input-only mappings keep the text
-  `CALL` path. EF propagates the reader result columns and DbParameter output values. Live
-  four-mode coverage includes input-only insert/update/delete plus output-parameter/result-column
-  round-trip. Known server limits: SqlServer CALL INOUT procedure returns no row; MySql
-  SQL-language OUT functions return 42P13 while PL/pgSQL OUT functions work.

@@ -17,19 +17,21 @@ The design, feature contract and evidence ledger are the project's source of tru
 ## Current state
 
 The provider tree, type profiles, query/update/migration SQL generation, schema guard, design-time
-services and offline test suites are implemented on `efcore/10.0`. Offline checks and dedicated
-live runs against developer KingbaseES V009R001C010 instances in all four compatibility modes are
-recorded in the progress ledger (EV-088: all 41 P0 feature rows accepted; 818 offline and 163
-full live tests passed, 0 skipped on `KingbaseConnector` `0.2.1`). Mode-specific applicability is
-recorded in the matrix, design and progress ledger: Oracle rejects empty-producing string
-transforms because the server represents empty strings as NULL, and SQL Server compensates for
-trailing-space comparisons while rejecting stored computed columns before DDL. A mode is never
-claimed complete from another mode's evidence.
+services and offline test suites are implemented on `efcore/10.0`. The EF Core 10 declared scope
+is 57 features (41 P0 + 16 promoted P1/P2), all accepted on the declared KingbaseES V009R001C010
+profiles in all four compatibility modes (EV-090..EV-099). Current HEAD verification: Release
+build 0 warnings/0 errors; 832/832 offline tests passed; 245/245 full live tests passed with 0
+skipped on `KingbaseConnector` `0.2.1` (EV-099). Mode-specific applicability is recorded in the
+matrix, design and progress ledger: Oracle rejects empty-producing string transforms because the
+server represents empty strings as NULL, SQL Server compensates for trailing-space comparisons
+and rejects stored computed columns before DDL, and the promoted feature limits are in `docs/design.md`
+§12-§13 and the package README. A mode is never claimed complete from another mode's evidence.
 
-While EF Core 10 is the only active version, `master` and `efcore/10.0` are kept synchronized
-with the same tree. EF Core 11 work will start on a separate branch; `efcore/10.0` will then
-remain the maintenance and release branch for 10.0. Future version branches are not assets of
-the 10.0 package.
+While EF Core 10 is the only active version, development stays on `efcore/10.0`; `master` remains
+the stable snapshot and receives `efcore/10.0` merges only when EF Core 10 is nearly complete and
+EF Core 9/8 work is about to start (or when explicitly directed). EF Core 11 work will start on a
+separate branch; `efcore/10.0` will then remain the maintenance and release branch for 10.0.
+Future version branches are not assets of the 10.0 package.
 
 ## Build and test (offline)
 
@@ -63,8 +65,9 @@ offline SQL/contract checks separate from live evidence:
 
 `samples/KingbaseProviderFeatureProbe` and `samples/KingbaseProviderValidation` are standalone
 manual flow probes with rich entity/type scenarios and a real two-step `dotnet ef` migration
-apply/rollback loop. They are intentionally not in `Kingbase.EntityFrameworkCore.slnx` or CI;
-run them locally against authorized databases using the same User Secrets as `LiveTests`:
+apply/rollback loop. `samples/KingbaseNativeAotValidation` is the experimental bounded NativeAOT
+compiled-model sample. They are intentionally not in `Kingbase.EntityFrameworkCore.slnx` or CI;
+run the first two locally against authorized databases using the same User Secrets as `LiveTests`:
 
 ```powershell
 dotnet run --project samples/KingbaseProviderFeatureProbe -c Release -- --list
@@ -110,11 +113,14 @@ In scope: the four-mode configuration/connection safety, mode-specific SQL/type/
 baseline, relational model/query/update pipeline, local transactions/savepoints, schema-scoped
 DDL/`EnsureCreated`/create scripts, migrations/history/lock, and reverse engineering/tooling.
 
-Out of scope in P0 unless formally promoted in the feature matrix: driver-layer work, creating
-or dropping databases/schemas/users, automatic retries or ambient transactions, native arrays/
-JSON/ranges/spatial/full-text/COPY/LOB streaming, multi-command batching, TPT/TPC, entity
-splitting, keyless/query-only mappings, sequences, compiled models/lazy proxies, implicit
-`xmin`/rowversion, stored-procedure writes, `HasDbFunction` and custom diagnostics sources.
+Permanently out of scope: driver-layer work, creating or dropping databases/schemas/users,
+implicit `xmin`/rowversion, and custom diagnostics sources. The P1/P2 features (retries,
+ambient transactions, native arrays/JSON/ranges, COPY/LOB streaming, batching, TPT/TPC, entity
+splitting, keyless/query-only mappings, sequences, compiled models/lazy proxies,
+stored-procedure writes and `HasDbFunction`) were promoted to active EF Core 10.0.0 scope on
+2026-12-23; their opt-ins/boundaries are below and in `docs/design.md` §13. Native enum/composite
+mappings require pre-provisioned types and a supplied driver connection with matching public
+`TypeMappings`; the provider never creates or drops native types, views or user-defined functions.
 
 Do not push, tag, publish packages or enable hosted CI/publishing without explicit authorization.
 

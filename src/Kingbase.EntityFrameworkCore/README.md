@@ -36,7 +36,7 @@ explicitly mapped to another schema are rejected, and the provider never creates
 schema. `migrationBuilder.Sql(...)` / `SqlOperation` is an explicit raw escape hatch that is
 emitted verbatim and is not parsed for schema scope.
 
-## P0 surface in this package
+## Supported surface in this package
 
 - Options, mode/connection validation, provider services and mode-aware model/service cache keys.
 - Mode-aware identifier quoting (`"..."`, backticks, brackets), literals, typed parameters and
@@ -53,6 +53,52 @@ emitted verbatim and is not parsed for schema scope.
 - Provider configuration code generation, design-time services and catalog-based reverse
   engineering for tables, columns, keys, unique constraints, ordinary indexes, identity/serial,
   defaults and computed columns.
+
+## Promoted EF Core 10 features
+
+All P1/P2 features promoted for EF Core 10.0.0 are available in this same package for all four
+compatibility modes, with mode-specific limits where declared:
+
+- TPT/TPC inheritance, entity splitting, keyless/query-only mappings, views and EF 10 named query
+  filters; keyless/view mappings are read-only for `SaveChanges` and excluded from provider DDL.
+- `EnableKingbaseBatching(maxBatchSize)` (opt-in, 2..1000): multi-command batches preserve
+  generated-value readback, concurrency checks and rollback on failure.
+- `EnableKingbaseRetryOnFailure(maxRetryCount, maxRetryDelay)` (opt-in): only SQLSTATE
+  `40001`/`40P01` retries within the configured bounds; cancellation, connection loss (`08006`),
+  other SQLSTATEs, timeouts, unknown commit outcomes and DDL/migrations are never replayed.
+- Ambient single-resource `TransactionScope` enlistment through the driver; distributed/two-phase
+  transactions remain unsupported.
+- `UseKingbaseHiLo(...)` / sequences with schema-scoped sequence migration operations;
+  `UseSeeding`/`UseAsyncSeeding` runtime seeding callbacks; migration bundles generated and
+  executed with the packed provider.
+- Compiled models and lazy-loading proxies. A compiled model generated for one compatibility
+  mode is rejected at relational command creation when options select another mode, before SQL
+  executes. NativeAOT/precompiled queries use the experimental bounded fixed-location profile
+  (non-sealed entities, constant query); dynamic queries remain JIT-only.
+- `UseKingbaseEnum(...)`, `UseKingbaseComposite(...)`, `UseKingbaseDomain(...)`, range mappings
+  and one-dimensional primitive arrays, plus `json`/`jsonb` mappings for `string`. Enum/composite
+  mappings require pre-provisioned schema types and a supplied `KingbaseConnection` from a
+  `KingbaseDataSource` whose public `TypeMappings` registry maps the exact schema-qualified type;
+  provider DDL never creates or drops enums, composites, domains, ranges or views. Arrays use the
+  driver catalog type name (for example `_int4`), including SQL Server-mode DDL; enum/composite
+  SQL literals are rejected in favor of parameters.
+- Stored-procedure insert/update/delete mappings: input-only mappings use text `CALL`; mappings
+  with output/input-output parameters, return values or result columns use
+  `CommandType.StoredProcedure` and EF result/output propagation. SQL Server `CALL` `INOUT`
+  procedures return no row to map; MySQL SQL-language `OUT` functions return SQLSTATE 42P13
+  while PL/pgSQL `OUT` routines work; `ReturnValue` mapping is not separately tested.
+- `KingbaseCopyImportAsync`/`KingbaseCopyExportAsync` (binary COPY),
+  `KingbaseTextCopyImportAsync`/`KingbaseTextCopyExportAsync` (text COPY) and
+  `CreateKingbaseLargeObjectAsync`/`OpenKingbaseLargeObjectAsync`/`UnlinkKingbaseLargeObjectAsync`
+  (LOB streaming). COPY SQL is caller-supplied raw SQL; large objects require an explicit healthy
+  local EF transaction, and leases dispose their driver stream. EF opens/closes only connections
+  it opened, propagates cancellation and preserves the primary error.
+- `HasDbFunction` scalar/table-valued mappings and `EF.Functions.KingbaseLeft`,
+  `KingbaseSplitPart` and `KingbaseConcatWs`; provider DDL never creates user-defined functions.
+- Advanced reverse engineering reads views as keyless `DatabaseView`, sequences and
+  representable filtered/descending indexes, records check constraints and non-default foreign
+  key `ON UPDATE` metadata with warnings, and skips expression indexes with a warning rather
+  than guessing.
 
 ### Supported query function overloads
 
