@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `efcore/8.0` EF Core 8 baseline accepted: all 41 P0 rows and 13 branch-applicable promoted P1/P2 rows checked with branch-local evidence; QRY-08 and MIG-03 are N/A on EF8 (APIs absent), and QRY-09 (experimental NativeAOT/precompiled queries) is explicitly not supported on all branches; offline, full four-mode live, samples, compiled models, bundles, package/consumer and packed tooling flow pass (`EV-801`..`EV-813`); hosted CI and release publication remain separate gates |
+| Status | `efcore/8.0` EF Core 8 line delivered and published: all 41 P0 rows and 13 branch-applicable promoted P1/P2 rows accepted with branch-local evidence (`EV-801`..`EV-816`); `QRY-08` and `MIG-03` are N/A on EF8 (APIs absent); `QRY-09` (experimental NativeAOT/precompiled queries) is explicitly excluded. Offline, full four-mode live, samples, compiled models, bundles, package/consumer and packed tooling flows pass; `Sharp.Kingbase.EntityFrameworkCore` `8.0.0` is published on NuGet (`EV-816`). |
 | Baseline date | 2026-12-24 |
 | Current branch | `efcore/8.0` (self-contained EF Core 8 branch; `efcore/9.0` and `efcore/10.0` remain at their committed baselines) |
 | Based on | [Design](design.md) and [Feature matrix](feature-matrix.md) |

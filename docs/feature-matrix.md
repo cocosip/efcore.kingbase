@@ -1,16 +1,8 @@
 # Kingbase EF Core Feature Matrix
 
-> **EF Core 8 branch baseline (`efcore/8.0`)**: active scope is 41 P0 features plus the 13
-> branch-applicable promoted P1/P2 features across all four modes. `QRY-08` (EF10 named
-> filters) and `MIG-03` (EF9 seeding callbacks) are N/A on EF8 because those APIs are absent.
-> `QRY-09` (NativeAOT/trimming and precompiled queries) is explicitly not supported because
-> Microsoft documents that support as experimental and the user decision excludes AOT on all
-> branches. Branch evidence is in
-> [development-progress.md](development-progress.md).
-
 | Field | Value |
 | --- | --- |
-| Status | EF Core 8 branch baseline: 41 P0 + 13 branch-applicable P1/P2 features active and accepted across all four compatibility modes; QRY-08 and MIG-03 are N/A on EF8 (APIs absent); QRY-09 (experimental NativeAOT/precompiled queries) is explicitly not supported on all branches |
+| Status | EF Core 8 branch (`efcore/8.0`): 41 P0 + 13 branch-applicable promoted P1/P2 features delivered across all four compatibility modes; QRY-08 and MIG-03 are N/A on EF8 (APIs absent); QRY-09 (experimental NativeAOT/precompiled queries) is explicitly excluded |
 | Baseline date | 2026-12-21 |
 | Design | [Kingbase EF Core provider design](design.md) |
 | Progress and evidence | [Development progress](development-progress.md) |
@@ -21,25 +13,24 @@ This document is the single owner of **what the provider promises**, its stable 
 priority, target mode and acceptance criteria. [Design](design.md) owns how it is built.
 [Development progress](development-progress.md) owns execution status and evidence.
 
-The baseline contains **57 features: 41 P0, 13 P1 and 3 P2** after the user scope amendments
-promoted `MODE-01`, `MODE-02` and `MODE-03` to P0. By the user decision on 2026-12-23 all 16
-P1/P2 rows were promoted into active EF Core 10.0.0 delivery scope across all four concrete
-modes (`PostgreSql`, `Oracle`, `MySql`, `SqlServer`) in the same provider tree/package. On
-`efcore/8.0`, the user expanded the branch scope to all **13 branch-applicable P1/P2 rows**
-(10 P1 + 3 P2) after branch-specific audit; `QRY-08` (EF10 named filters) and `MIG-03`
-(EF9/10 seeding callbacks) are N/A on EF8 because those APIs are absent. On 2026-12-24 the
-user excluded `QRY-09` (NativeAOT/trimming and precompiled queries) on all branches because
-Microsoft documents that support as experimental; EF8 does not deliver or claim that profile.
-The
-PostgreSQL-specific type/DDL wording below is the PostgreSQL mode profile; each other mode
-must supply and verify its own profile, with no PostgreSQL fallback. `Auto` remains a driver
-connection policy only and is never an EF mode identity.
+The inventory contains **57 features: 41 P0, 13 P1 and 3 P2**. `MODE-01`, `MODE-02` and
+`MODE-03` are P0; the remaining 16 P1/P2 rows are promoted for delivery on each branch where
+their EF APIs apply. On `efcore/8.0` that is the **41 P0 rows plus the 13 branch-applicable
+promoted rows** (10 P1 + 3 P2) across all four concrete modes (`PostgreSql`, `Oracle`, `MySql`,
+`SqlServer`) in the same provider tree/package. `QRY-08` (EF10 named filters) and `MIG-03`
+(EF9/10 runtime seeding callbacks) are N/A because those APIs are absent on EF8. `QRY-09`
+(NativeAOT/trimming and precompiled queries) is explicitly not supported because Microsoft
+documents that support as experimental and the project decision excludes AOT on all branches.
+Branch-local acceptance evidence is in [development-progress.md](development-progress.md). The
+PostgreSQL-specific type/DDL wording below is the PostgreSQL mode profile; each other mode has
+its own verified profile with no PostgreSQL fallback. `Auto` remains a driver connection policy
+only and is never an EF mode identity.
 
 | Term | Meaning |
 | --- | --- |
 | P0 | Required for the first stable release on each EF Core line. Not complete until implemented **and** accepted with the evidence named in the row and the design gates. |
-| P1 | Promoted active for EF Core 10.0.0 and the applicable EF Core 8/9 branch scope; branch-inapplicable rows are N/A; requires full acceptance evidence before ticking progress. |
-| P2 | Promoted active for EF Core 10.0.0 and the applicable EF Core 8/9 branch scope; requires explicit design/API, capability audit and acceptance evidence before ticking progress. |
+| P1 | Promoted for delivery on each branch where applicable; branch-inapplicable rows are N/A and excluded experimental `QRY-09` is never delivered; requires branch-local acceptance evidence before ticking progress. |
+| P2 | Promoted for delivery on each branch where applicable; requires explicit design/API, capability audit and branch-local acceptance evidence before ticking progress. |
 | `PostgreSql` mode | KingbaseES V9 in PostgreSQL compatibility mode, connected with explicit `Compatibility Mode=PostgreSql` through `KingbaseConnector`. |
 | `Oracle`, `MySql`, `SqlServer` mode | KingbaseES compatibility modes that require their own mode gate; no capability or evidence is inherited from `PostgreSql` mode. |
 
@@ -174,7 +165,7 @@ Rules:
 | DES-01 | Database model reverse engineering for tables, columns, primary/foreign keys, unique constraints, ordinary indexes, identity/serial and observable default/computed metadata using only public driver metadata/commands | P0 | PostgreSql | §7.5 | Live `GetSchema`/catalog-based tests on a pre-created test schema recover the expected tables/columns/keys/indexes/identity/default/computed metadata; unsupported types are reported through the operation reporter and skipped/represented without guessing; no driver internal/private access is used; only objects in the authorized schema are read. |
 | DES-02 | Design-time services, provider configuration code generator and `dotnet ef` CLI flow for scaffold, migrations add/script and database update | P0 | PostgreSql | §7.5 | ToolingConsumer using the packed provider runs `dotnet ef dbcontext scaffold`, `migrations add`, `migrations script` and `database update`; scaffold requires explicit `Compatibility Mode=PostgreSql` in its connection string and fails clearly for missing/`Auto`; generated context uses `UseKingbase(..., KingbaseCompatibilityMode.PostgreSql)` and compiles; CLI exits succeed and generated model/migration round-trips on the live profile. |
 
-## 7. Promoted P1/P2 Capabilities (Active EF Core 10.0.0 and Applicable EF8/EF9 Branch Scope)
+## 7. Promoted P1/P2 Capabilities (Branch-Applicable Scope)
 
 ### ADV - Advanced mappings and provider features
 
@@ -184,9 +175,9 @@ Rules:
 | ADV-02 | Compiled models, lazy-loading proxies, compiled-model annotations/runtime generation | P1 | All four modes | §5.3, §8.2 | Each artifact is generated and consumed on the branch with tests; mode mismatch fails clearly; compiled model round-trips queries/writes and proxy options match at generation and runtime; lazy loading tests cover reference/collection loading with documented streaming limits. |
 | ADV-03 | Advanced reverse engineering for views, expression indexes and additional constraint metadata | P1 | All four modes | §7.5 | Live metadata/scaffolding tests cover selected views, expression indexes and constraint definitions; unsupported definitions are reported rather than guessed; generated DDL does not silently manage view internals unless explicitly designed and tested. |
 | ADV-04 | Native `jsonb`, arrays, PostgreSQL enums, ranges and composite/domain mappings plus corresponding query translation | P1 | All four modes | §6.2, §6.4 | Each native type family gets its own mapping, parameter binding, reader, LINQ/query translation and live evidence; array support also resolves the P0 collection-parameter rejection paths safely; no family is accepted by one generic smoke test. |
-| ADV-05 | Stored-procedure write mappings and generated/affected-row result mapping | P2 | All four modes | §6.6 | Active for EF Core 10.0.0 after a driver/server capability audit: insert/update/delete mappings, parameter direction/typing, generated values and transaction ownership are tested live; known driver return-value limitations remain documented. |
-| ADV-06 | Bulk COPY integration, provider-specific LOB streaming and advanced bulk import/export paths | P2 | All four modes | §3.3, §6.6 | Active for EF Core 10.0.0: define EF ownership/cancellation/error contracts and consume only public driver APIs; passing driver COPY tests does not add this EF capability. |
-| ADV-07 | User-defined database function mappings (`HasDbFunction`), provider-specific `EF.Functions` and server-side UDF/table-valued-function translation | P2 | All four modes | §6.4, §6.5 | Active for EF Core 10.0.0: define CLR-to-parameter/result type mapping, nullable and overload rules, schema qualification and query composition; each advertised function is covered by SQL and live semantic tests. |
+| ADV-05 | Stored-procedure write mappings and generated/affected-row result mapping | P2 | All four modes | §6.6 | Active on each applicable branch after a driver/server capability audit: insert/update/delete mappings, parameter direction/typing, generated values and transaction ownership are tested live; known server return-value limitations remain documented. |
+| ADV-06 | Bulk COPY integration, provider-specific LOB streaming and advanced bulk import/export paths | P2 | All four modes | §3.3, §6.6 | Active on each applicable branch: define EF ownership/cancellation/error contracts and consume only public driver APIs; passing driver COPY tests does not add this EF capability. |
+| ADV-07 | User-defined database function mappings (`HasDbFunction`), provider-specific `EF.Functions` and server-side UDF/table-valued-function translation | P2 | All four modes | §6.4, §6.5 | Active on each applicable branch: define CLR-to-parameter/result type mapping, nullable and overload rules, schema qualification and query composition; each advertised function is covered by SQL and live semantic tests. |
 
 ### MODE - Additional Kingbase compatibility modes
 
@@ -213,30 +204,10 @@ Rules:
   stable across branches; do not renumber to hide removals.
 
 
-### Promoted P1/P2 implementation evidence notes (2026-12-23)
+### Promoted P1/P2 implementation notes
 
-Detailed contracts and declared boundaries are in design §13. Branch-local evidence rows
-EV-807..EV-813 record the audit and final four-mode runs. Perimeter rules: `QRY-09` NativeAOT/trimming and
-precompiled queries are explicitly not supported on all branches (Microsoft experimental;
-user decision 2026-12-24); compiled-model
-mode mismatch is validated for options-supplied models and auto-discovered compiled models
-(the latter at command creation before opening/executing SQL); native enum/composite bindings require the
-public `KingbaseDataSource.TypeMappings` registry on a supplied connection; native JSONB is
-excluded from SQL Server trailing-space rewriting; SQL Server-mode arrays use `_int4`-style
-catalog names; enum/composite literals are rejected in favor of parameters; stored procedures
-support input parameters through the text-CALL path, and result columns/output/input-output
-parameters through the provider's `CommandType.StoredProcedure` relational-command path.
-Server-mode boundaries:
-SQL Server-mode `CALL` for `INOUT` procedures returns no output row; MySQL SQL-language OUT
-functions fail with SQLSTATE 42P13 while PL/pgSQL OUT routines are supported; large objects
-require an explicit local transaction; COPY
-commands are caller-supplied raw SQL. Reverse-engineering warnings are surfaced through the
-operation reporter; check/ON UPDATE annotations are not silently converted into guessed EF
-constraints.
-
-Branch notes: `QRY-09` NativeAOT/precompiled queries are experimental in EF Core and explicitly
-not supported on all branches; EF8 ships no AOT sample or provider precompiled-query hooks.
-EF9/EF10 seeding callbacks (`MIG-03`) and EF10 named filters (`QRY-08`) are N/A on EF Core 8.
-EF Core 8 accepts the 13 applicable promoted rows with branch-local evidence EV-807..EV-813 in
-[development-progress.md](development-progress.md);
-its migration bundles require a separate startup project for `dotnet ef 8.0.0` generation.
+Implementation contracts and declared mode boundaries are in [design §12-§13](design.md).
+Branch-local acceptance evidence is recorded in
+[development-progress.md](development-progress.md). `QRY-09` NativeAOT/trimming and
+precompiled-query evidence is withdrawn and retained only as history; no provider
+precompiled-query hooks or AOT sample are delivered.
