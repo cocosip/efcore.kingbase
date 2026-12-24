@@ -1101,7 +1101,7 @@ The detailed work breakdown, dependencies, status and evidence live in the
 All 16 P1/P2 items were promoted to active EF Core 10.0.0 scope by user decision on
 2026-12-23; on 2026-12-24 the user excluded QRY-09 (NativeAOT/trimming and precompiled
 queries) on all branches because Microsoft documents it as experimental. The 15 applicable
-promoted rows are accepted with per-mode offline/live evidence (EV-090 through EV-102).
+promoted rows are accepted with per-mode offline/live evidence (EV-090 through EV-103).
 Hosted CI and release
 publication remain separate gates; EF Core 8/9 delivery remains unscheduled until the EF Core 10
 release decision.

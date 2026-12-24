@@ -22,9 +22,11 @@ delivers 56 features (41 P0 + 15 branch-applicable promoted P1/P2); `QRY-09` (Na
 and precompiled queries) is explicitly excluded because Microsoft documents EF NativeAOT and
 precompiled-query support as experimental and the user decision excludes AOT on all branches.
 Accepted features are verified on the declared KingbaseES V009R001C010 profiles in all four
-compatibility modes (EV-090..EV-102). Current HEAD verification: Release
+compatibility modes (EV-090..EV-103). Current HEAD verification: Release
 build 0 warnings/0 errors; 836/836 offline tests passed; 245/245 full live tests passed with 0
-skipped on `KingbaseConnector` `0.2.1` (EV-102). Mode-specific applicability is recorded in the
+skipped on `KingbaseConnector` `0.2.1` (EV-102); final manual sample rerun passed FeatureProbe
+dry-run/live async/live sync 44/44 each and migration validation 24 PASS/0 FAIL in all modes
+(EV-103). Mode-specific applicability is recorded in the
 matrix, design and progress ledger: Oracle rejects empty-producing string transforms because the
 server represents empty strings as NULL, SQL Server compensates for trailing-space comparisons
 and rejects stored computed columns before DDL, and the promoted feature limits are in `docs/design.md`
@@ -79,9 +81,13 @@ dotnet run --project samples/KingbaseProviderFeatureProbe -c Release -- --mode a
 ./samples/KingbaseProviderValidation/Run-Migrations.ps1 -Mode All
 ```
 
-They create only uniquely prefixed `kfs_` tables in the configured schema, verify cleanup and
-never create or drop a database, schema or user. See [samples/README.md](samples/README.md) for
-scenario/type coverage, mode-applicability notes and workspace output details.
+Final manual sample rerun after AOT removal and compiled-model fix (`EV-103`): FeatureProbe
+`--list` reports 11 scenarios; `--dry-run --mode all`, `--mode all` and `--mode all --sync`
+each passed 44/44; the two-step migration validation sample passed 24 PASS/0 FAIL across all
+modes and cleaned test-owned tables. They create only uniquely prefixed `kfs_` tables in the
+configured schema, verify cleanup and never create or drop a database, schema or user. See
+[samples/README.md](samples/README.md) for scenario/type coverage, mode-applicability notes
+and workspace output details.
 
 The broader EF Core relational `ModelBuilderTest` suites are not included yet: their shared
 fixtures exercise P1 primitive/owned collection storage that P0 intentionally rejects.

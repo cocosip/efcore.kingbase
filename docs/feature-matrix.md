@@ -203,8 +203,9 @@ Rules:
 
 ### Promoted P1/P2 implementation evidence notes (2026-12-23)
 
-Detailed contracts and declared boundaries are in design §13. Evidence rows EV-090..EV-099
-record final four-mode runs; NativeAOT/precompiled-query evidence EV-092/EV-097/EV-098 is
+Detailed contracts and declared boundaries are in design §13. Evidence rows EV-090..EV-103
+record branch-local runs; EV-103 records the final post-AOT-removal manual sample rerun.
+NativeAOT/precompiled-query evidence EV-092/EV-097/EV-098 is
 withdrawn by the 2026-12-24 scope decision and EV-100. Perimeter rules: compiled-model
 mode mismatch is validated for options-supplied models and auto-discovered compiled models
 (the latter at command creation before opening/executing SQL); native enum/composite bindings require the
