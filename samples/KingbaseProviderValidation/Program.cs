@@ -4,6 +4,8 @@ using System.Threading.Tasks;
 using Kingbase.EntityFrameworkCore;
 using KingbaseSamples;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace KingbaseProviderValidation;
 
@@ -40,7 +42,7 @@ internal static class Program
                 var first = migrations[0];
                 Require((await before.Database.GetPendingMigrationsAsync()).SequenceEqual(migrations),
                     "Expected two pending migrations.");
-                await before.Database.MigrateAsync(first);
+                await before.GetService<IMigrator>().MigrateAsync(first, default);
                 before.Entries.Add(new Journal { Id = 1, Title = "kept across schema changes" });
                 before.Lines.Add(new JournalLine { JournalId = 1, Number = 1, Code = "first-line" });
                 await before.SaveChangesAsync();
@@ -65,7 +67,7 @@ internal static class Program
                 Passed(mode, stage);
 
                 stage = "roll back upgrade, preserve row and reapply twice";
-                await before.Database.MigrateAsync(first);
+                await before.GetService<IMigrator>().MigrateAsync(first, default);
                 Require((await before.Database.GetAppliedMigrationsAsync()).SequenceEqual([first]),
                     "Rollback must remove the second history row.");
                 Require(
@@ -86,7 +88,7 @@ internal static class Program
                 Passed(mode, stage);
 
                 stage = "roll back to zero";
-                await after.Database.MigrateAsync("0");
+                await after.GetService<IMigrator>().MigrateAsync("0", default);
                 Require(!(await after.Database.GetAppliedMigrationsAsync()).Any(), "Expected an empty migration history.");
                 Require(
                     !await owned.ExistsAsync(journal) && !await owned.ExistsAsync(line),

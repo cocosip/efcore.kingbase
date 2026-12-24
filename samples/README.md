@@ -1,4 +1,4 @@
-# Kingbase EF Core 8 samples (work in progress)
+# Kingbase EF Core 8 samples
 
 These standalone console projects are manual end-to-end flow probes. They target the EF Core 8
 provider tree in this repository and are intentionally **not** part of
@@ -101,8 +101,8 @@ configured schema and connection strings.
 
 ## Boundaries
 
-The samples are exploratory/regression helpers for the EF Core 9 branch. They do not replace
+The samples are exploratory/regression helpers for the EF Core 8 branch. They do not replace
 the unit, functional, relational specification, opt-in live (`LiveTests`), package consumer or
 tooling consumer acceptance gates. The feature probe and two-step migration validation above
 are the branch's manual samples; the EF Core 10 NativeAOT/compiled-model sample is not part of
-the EF Core 9 branch scope.
+the EF Core 8 branch scope.

@@ -1,12 +1,12 @@
 # Kingbase EF Core Feature Matrix
 
-> **EF Core 8 branch work in progress (`efcore/8.0`)**: active scope is 41 P0 features across
-> four modes. The EF9 scope text below is being ported to EF8; P1/P2 and EF10-only features are
-> not EF8 scope. See [development-progress.md](development-progress.md) for branch evidence.
+> **EF Core 8 branch baseline (`efcore/8.0`)**: active scope is 41 P0 features across all four
+> modes. P1/P2 and EF10-only features are not EF8 scope; branch evidence is in
+> [development-progress.md](development-progress.md).
 
 | Field | Value |
 | --- | --- |
-| Status | EF Core 9 branch baseline: 41 P0 features active across all four compatibility modes; 16 P1/P2 features remain promoted only for EF Core 10.0.0 and are not active EF Core 9 scope |
+| Status | EF Core 8 branch baseline: 41 P0 features active across all four compatibility modes; 16 P1/P2 features remain promoted only for EF Core 10.0.0 and are not active EF Core 8 scope |
 | Baseline date | 2026-12-21 |
 | Design | [Kingbase EF Core provider design](design.md) |
 | Progress and evidence | [Development progress](development-progress.md) |
@@ -21,8 +21,8 @@ The baseline contains **57 features: 41 P0, 13 P1 and 3 P2** after the user scop
 promoted `MODE-01`, `MODE-02` and `MODE-03` to P0. By the user decision on 2026-12-23 all 16
 P1/P2 rows were promoted into active EF Core 10.0.0 delivery scope across all four concrete
 modes (`PostgreSql`, `Oracle`, `MySql`, `SqlServer`) in the same provider tree/package. On the
-`efcore/9.0` branch the active delivery scope is the **41 P0 rows**; the 16 P1/P2 rows are not
-promoted for EF Core 9 and must not be reported as EF Core 9 acceptance without a reviewed
+`efcore/8.0` branch the active delivery scope is the **41 P0 rows**; the 16 P1/P2 rows are not
+promoted for EF Core 8 and must not be reported as EF Core 8 acceptance without a reviewed
 scope/progress update first. The
 PostgreSQL-specific type/DDL wording below is the PostgreSQL mode profile; each other mode
 must supply and verify its own profile, with no PostgreSQL fallback. `Auto` remains a driver
@@ -31,8 +31,8 @@ connection policy only and is never an EF mode identity.
 | Term | Meaning |
 | --- | --- |
 | P0 | Required for the first stable release on each EF Core line. Not complete until implemented **and** accepted with the evidence named in the row and the design gates. |
-| P1 | Promoted active for EF Core 10.0.0 delivery (user decision 2026-12-23); not active EF Core 9 scope; requires full acceptance evidence before ticking progress. |
-| P2 | Promoted active for EF Core 10.0.0 delivery (user decision 2026-12-23); not active EF Core 9 scope; requires explicit design/API, capability audit and acceptance evidence before ticking progress. |
+| P1 | Promoted active for EF Core 10.0.0 delivery (user decision 2026-12-23); not active EF Core 8 scope; requires full acceptance evidence before ticking progress. |
+| P2 | Promoted active for EF Core 10.0.0 delivery (user decision 2026-12-23); not active EF Core 8 scope; requires explicit design/API, capability audit and acceptance evidence before ticking progress. |
 | `PostgreSql` mode | KingbaseES V9 in PostgreSQL compatibility mode, connected with explicit `Compatibility Mode=PostgreSql` through `KingbaseConnector`. |
 | `Oracle`, `MySql`, `SqlServer` mode | KingbaseES compatibility modes that require their own mode gate; no capability or evidence is inherited from `PostgreSql` mode. |
 
@@ -115,7 +115,7 @@ Rules:
 | QRY-04 | Bounded string, math and temporal function translations from the design baseline | P0 | PostgreSql | §6.5 | For every method/overload advertised on the branch, at least one SQL assertion and live tests cover normal, NULL, empty/edge and boundary inputs (including LIKE wildcard escaping, rounding and month-end/leap behavior); semantics must match .NET; mismatched or unlisted methods throw translation errors; the branch records its final supported overload list. Mode applicability: Oracle mode maps empty strings to NULL and therefore does not advertise the empty-producing `Trim`/`TrimStart`/`TrimEnd`/`Replace`/`Substring` overloads; using them in SQL predicates must throw EF's translation error while the remaining advertised Oracle overloads pass live semantics. SQL Server mode uses `CHAR_LENGTH` for length and adds a `CHAR_LENGTH` guard to string equality/inequality so trailing spaces remain significant; live tests cover trailing-space comparisons, string methods and wildcard/empty boundaries. |
 | QRY-05 | `Include`/`ThenInclude`, tracking modes, identity resolution, relationship fixup and `AsSplitQuery` | P0 | PostgreSql | §6.4 | Live tests cover single/multi-level includes, reference and collection navigation, `AsNoTracking`/tracking identity behavior and split-query result equivalence; readers and command resources are released; unsupported lazy/proxy behavior is documented outside P0. |
 | QRY-06 | Raw SQL APIs: `FromSqlRaw`/`FromSqlInterpolated`, `SqlQueryRaw`/`SqlQuery` and `ExecuteSqlRaw`/`ExecuteSqlInterpolated` for the target EF version | P0 | PostgreSql | §6.4 | Tests cover parameterized raw queries (never interpolated into SQL), scalar/result materialization, affected rows for execute APIs and composition over `FromSql` only where EF's composability rules allow; live tests confirm values and errors; non-composable shapes fail per EF contract. |
-| QRY-07 | Primitive collection `Contains` and collection-parameter translation appropriate to each EF version without native array mappings | P0 | PostgreSql | §6.4 | Per branch, tests cover empty, duplicate, NULL-containing and non-empty local collections for integer, string, Guid, temporal and enum element types; generated SQL is asserted not to require native arrays; the chosen EF collection mode is documented; a forced array-typed parameter mode is rejected clearly until `ADV-04`. |
+| QRY-07 | Primitive collection `Contains` and collection-parameter translation appropriate to each EF version without native array mappings | P0 | PostgreSql | §6.4 | Per branch, tests cover empty, duplicate, NULL-containing and non-empty local collections for integer, string, Guid, temporal and enum element types; generated SQL is asserted not to require native arrays; the chosen EF collection mode is documented; a forced array-typed parameter mode is rejected clearly until `ADV-04`. On EF Core 8, empty inline collections are covered by asserting EF 8's standard translation error (`Empty collections are not supported as inline query roots`) instead of emitting native array SQL; non-empty/duplicate/NULL/local collections expand to scalar SQL. |
 | QRY-08 | EF 10 named query filters: selective/all disabling and dynamic current-context parameters | P1 | All four modes | §6.4, §8.2 | EF 10 branch only: SQL/live tests cover named filter combinations, selective disabling, `IgnoreQueryFilters` and changed context parameter values producing fresh results; EF 8/9 rows are not applicable. |
 | QRY-09 | Precompiled queries and bounded NativeAOT/trimming profile for EF 9/10 where officially supported | P1 | All four modes | §8.2 | Only after the branch's official requirements and a declared publish profile exist: precompiled and regular queries return identical results; NativeAOT build/publish and consumer run are recorded; otherwise explicitly not supported. |
 

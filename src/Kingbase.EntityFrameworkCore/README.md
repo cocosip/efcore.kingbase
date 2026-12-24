@@ -1,10 +1,6 @@
 # Sharp.Kingbase.EntityFrameworkCore
 
-> **EF Core 8 work in progress (`efcore/8.0`)**: this package README is still being ported from
-> the EF9 branch; see repository [development-progress.md](../../docs/development-progress.md)
-> for current EF8 verification status.
-
-Entity Framework Core 9 provider for KingbaseES V9 through the managed `KingbaseConnector`
+Entity Framework Core 8 provider for KingbaseES V9 through the managed `KingbaseConnector`
 ADO.NET driver's public API. All four concrete compatibility modes are delivered together in
 this one package:
 
@@ -53,24 +49,28 @@ emitted verbatim and is not parsed for schema scope.
   execute), explicit concurrency tokens including nullable values, local transactions and
   savepoints, and set-based `ExecuteUpdate`/`ExecuteDelete` through EF's standard services.
 - `EnsureCreated`/`CreateTables`/`GenerateCreateScript`, schema-guarded DDL generation, a
-  migrations history repository, EF Core 9 migration lock and a bounded migrations SQL generator.
+  migrations history repository and a bounded migrations SQL generator. EF Core 8 has no
+  database migration lock; concurrent migration execution is unsupported and requires external
+  serialization.
 - Provider configuration code generation, design-time services and catalog-based reverse
   engineering for tables, columns, keys, unique constraints, ordinary indexes, identity/serial,
   defaults and computed columns.
 
-## EF Core 9 scope
+## EF Core 8 scope
 
-This package targets the EF Core 9 P0 baseline across all four compatibility modes. The 16
-P1/P2 features promoted for EF Core 10.0.0 are not part of the EF Core 9 support contract.
-EF Core 9 uses the single-filter query-filter API (named query filters are EF 10-only),
-expression-tree `ExecuteUpdate`/`ExecuteDelete` setters, and the EF Core 9 migration lock.
+This package targets the EF Core 8 P0 baseline across all four compatibility modes. The 16
+P1/P2 features promoted for EF Core 10.0.0 are not part of the EF Core 8 support contract.
+EF Core 8 uses the single-filter query-filter API (named query filters are EF 10-only) and
+expression-tree `ExecuteUpdate`/`ExecuteDelete` setters; it has no database migration lock,
+no seeding callbacks, no precompiled-query provider hooks and no `EF.Parameter` API.
 The provider's schema guard, deterministic create script, typed parameters/literals,
 four-mode SQL generation and design-time services follow the same contracts as the other
 version lines, with branch-local evidence recorded in the repository progress ledger.
 
-EF Core 9 can inline temporal collection constants in equality/IN translation; in MySQL mode
-the provider emits the precise timestamp store-type cast accepted by KingbaseES V9 for
-multi-element `IN` lists.
+EF Core 8 collection `Contains` over non-empty, duplicate, NULL-containing and local collections
+expands to scalar parameters/literals without native array mappings. EF Core 8 itself does not
+translate empty inline collections (`Array.Empty<T>().Contains(...)`); the provider leaves EF's
+standard translation error intact instead of emitting native array SQL.
 
 ### Supported query function overloads
 
@@ -119,6 +119,6 @@ and generated configuration calls `UseKingbase(connectionString, KingbaseCompati
 Embedded migrations and `GenerateCreateScript` use the same schema guard and generator; add
 `EnableKingbaseSchemaManagement(schema)` to the application context before applying DDL.
 
-This package is the EF Core 9 line (`net9.0`, version `9.0.0`). EF Core 8 and 10 are separate
+This package is the EF Core 8 line (`net8.0`, version `8.0.0`). EF Core 9 and 10 are separate
 version branches and are not assets of this package. The repository's progress ledger distinguishes
 implemented/offline-checked work from live, package and tooling acceptance.

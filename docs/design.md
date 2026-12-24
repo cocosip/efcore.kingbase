@@ -1,9 +1,5 @@
 # Kingbase Entity Framework Core Provider Design
 
-> **EF Core 8 branch work in progress (`efcore/8.0`)**: EF8 port notes and branch-specific
-> differences are still being finalized; the EF9 branch text below is retained as design input
-> until the EF8 rewrite is completed. See [development-progress.md](development-progress.md).
-
 | Field | Value |
 | --- | --- |
 | Status | Execution baseline; scope amended by the user to include all four Kingbase compatibility modes together |
@@ -347,6 +343,7 @@ If consumer code imports both `KingbaseConnector` and `Kingbase.EntityFrameworkC
 one converts to the other.
 
 - EF Core 10 branch: TFM `net10.0`, `LangVersion` `latest`. EF Core 9 branch: `net9.0`, `13.0`.
+  EF Core 8 branch: `net8.0`, `12.0`.
   EF Core 8 branch: `net8.0`, `12.0`. All set `Nullable=enable`, `ImplicitUsings=disable`,
   `TreatWarningsAsErrors=true`, `Deterministic=true` and a branch-local `Version`.
 - The build SDK is independent of the target TFM. All branches use the `.slnx` solution format;
@@ -383,9 +380,9 @@ one converts to the other.
 
 ### 4.5 Branch, CI/CD and release model
 
-- Develop EF Core 9 work on `efcore/9.0`; do not merge into `master` or other version branches
-  every round. `efcore/10.0` remains the maintenance/release branch for EF Core 10, `master`
-  remains the stable snapshot, and EF Core 8 starts on its own `efcore/8.0` branch when directed.
+- Develop EF Core 8 work on `efcore/8.0`; do not merge into `master` or other version branches
+  every round. `efcore/10.0` and `efcore/9.0` remain their maintenance/release branches and
+  `master` remains the stable snapshot.
 - Each `efcore/<major>.0` branch is self-contained and owns its provider, tests, docs, workflow
   and version. There is no cross-branch `ProjectReference`, linked provider source or shared
   compiled artifact that references EF internals.
@@ -946,29 +943,33 @@ behavior and explicit limitations, not blindly compile EF 10 code.
 4. Update only that branch's feature/progress evidence. A fix from another branch is cherry-
    picked or reimplemented deliberately with its own regression test.
 
-**EF Core 9 branch scope and observed port differences (2026-12-23).** The `efcore/9.0`
-branch is self-contained with TFM `net9.0`, `LangVersion` `13.0`, EF dependency range
-`[9.0.0,10.0.0)` and package version `9.0.0`; its active delivery scope is the 41 P0 rows
+**EF Core 8 branch scope and observed port differences (2026-12-24).** The `efcore/8.0`
+branch is self-contained with TFM `net8.0`, `LangVersion` `12.0`, EF dependency range
+`[8.0.0,9.0.0)` and package version `8.0.0`; its active delivery scope is the 41 P0 rows
 across all four modes. The 16 P1/P2 rows are promoted only for EF Core 10.0.0 and are not
-claimed, tested or advertised as EF Core 9 acceptance. EF Core 9-specific port observations:
+claimed, tested or advertised as EF Core 8 acceptance. EF Core 8-specific port observations:
 
 - Named query filters (`HasQueryFilter(name, ...)`, `IgnoreQueryFilters(names)`) are EF 10
-  APIs and are not available; EF 9 uses the single-filter contract (QRY-08 is EF 10-only).
-- EF 9 does have precompiled-query internals but with the version-local
-  `CreatePrecompiled(bool, IReadOnlySet<string>)`/5-argument context constructor; the branch
-  compiles against those signatures without claiming the EF 10-only P1 promotion (QRY-09).
-- EF 9 `RelationalCommand` has the 3-argument constructor and no `LogCommandText`; EF 9
-  `GetColumnType` is nullable. The version-local ports preserve command creation and fail
-  clearly if a column type cannot be resolved.
-- EF 9 primitive-collection translation can inline temporal collection constants instead of
-  emitting parameters (`GraphModelTests` sees `@__city_0`; SQL literal generation must
-  therefore be valid standalone). On the declared KingbaseES V9 MySQL-mode profile a
-  multi-element `IN (TIMESTAMP ..., ...)` or bare `CAST(... AS timestamp)` list fails with
-  SQLSTATE 42846; the provider emits `CAST('...' AS <precise timestamp store type>)`, which is
-  verified in equality and multi-element `IN` live SQL. EF 10 still uses parameterized
-  collections and is unaffected.
-- EF 9 tests execute on the `net9.0` runtime; expression trees reject optional-argument
-  helper calls (for example `TimeSpan.FromMilliseconds`), so tests use explicit constructors.
+  APIs and are not available; EF 8 uses the single-filter contract (QRY-08 is EF 10-only).
+- EF 8 has no precompiled-query hooks; the EF9/EF10 precompiled context/factory overrides are
+  removed and QRY-09 remains outside EF8 scope.
+- EF 8 has no `IMigrationsDatabaseLock`, `LockReleaseBehavior`, `MigrationExecutionState` or
+  migration command lock path. `KingbaseMigrationDatabaseLock` and the history lock overrides
+  are removed; EF 8 migrations require external serialization and EF 8 has no pending-model
+  protection. EF 8 `ValueGeneratorSelector` exposes `Create(IProperty, ITypeBase)` rather than
+  `TryCreate`, and `MigrationCommandExecutor` exposes the two-argument `ExecuteNonQuery`/
+  `ExecuteNonQueryAsync` methods.
+- EF 8 `HistoryRepository` has no `LockReleaseBehavior` or database-lock APIs; the provider
+  keeps schema-guarded history scripts, idempotent history guards and explicit history names.
+- EF 8 does not expose `EF.Parameter`. Library collection `Contains` expands non-empty,
+  duplicate, NULL-containing and local collections to scalar SQL without native arrays; an
+  empty inline collection is rejected by EF 8 with its standard translation error rather than
+  emitting native array SQL. The provider's `KingbaseAnnotationProvider` selects the mapping
+  property carrying the identity annotation rather than the first shared-table mapping so
+  owned/table-sharing models still emit identity DDL.
+- EF 8 `RelationalCommand`/`GetColumnType` and math translator expression typing are adapted
+  locally (explicit `SqlExpression` common type) and EF8 tests execute on the `net8.0` runtime;
+  expression trees reject optional-argument helper calls, so tests use explicit constructors.
 
 ### 8.4 Delivery order and rationale
 
@@ -1126,9 +1127,9 @@ The detailed work breakdown, dependencies, status and evidence live in the
 
 All 16 P1/P2 items were promoted to active EF Core 10.0.0 scope by user decision on
 2026-12-23. Their implementation contracts are in §12-§13, and each promoted EF Core 10
-feature row is accepted with per-mode offline/live evidence. On the `efcore/9.0` branch the
+feature row is accepted with per-mode offline/live evidence. On the `efcore/8.0` branch the
 active delivery scope remains the 41 P0 rows; the promoted P1/P2 contracts below are retained
-as design reference only and are not part of EF Core 9 acceptance.
+as design reference only and are not part of EF Core 8 acceptance.
 
 ### 11.2 Risks and mitigations
 
@@ -1191,9 +1192,9 @@ EF Core official guidance:
 
 ## 12. Active P1/P2 Promotion (EF Core 10.0.0)
 
-> EF Core 9 branch note: this promotion is EF Core 10.0.0 scope. The `efcore/9.0` branch does
+> EF Core 8 branch note: this promotion is EF Core 10.0.0 scope. The `efcore/8.0` branch does
 > not claim these P1/P2 features as accepted; its active scope is the 41 P0 rows in the feature
-> matrix and the EF 9 branch progress ledger.
+> matrix and the EF 8 branch progress ledger.
 
 By user decision on 2026-12-23, every P1 and P2 feature in the matrix is active EF Core 10.0.0
 scope in all four concrete compatibility modes. The four accepted mode limitations recorded in
@@ -1223,8 +1224,8 @@ Design rules for the promoted features:
 
 ## 13. Promoted Feature Implementation Contracts (EF Core 10.0.0)
 
-> EF Core 9 branch note: retained for parity reference from the EF Core 10 baseline; not active
-> EF Core 9 acceptance until the branch's feature matrix/progress explicitly promote a row.
+> EF Core 8 branch note: retained for parity reference from the EF Core 10 baseline; not active
+> EF Core 8 acceptance until the branch's feature matrix/progress explicitly promote a row.
 
 - **MOD-04/MOD-05/QRY-08:** TPT, TPC, entity splitting, keyless view/query-only mappings and
   EF 10 named filters use EF relational metadata/conventions. Keyless and view entities are
