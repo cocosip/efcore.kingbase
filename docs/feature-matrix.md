@@ -1,12 +1,14 @@
 # Kingbase EF Core Feature Matrix
 
-> **EF Core 8 branch baseline (`efcore/8.0`)**: active scope is 41 P0 features across all four
-> modes. P1/P2 and EF10-only features are not EF8 scope; branch evidence is in
+> **EF Core 8 branch baseline (`efcore/8.0`)**: active scope is 41 P0 features plus the 13
+> branch-applicable promoted P1/P2 features across all four modes. `QRY-08`, `QRY-09` and
+> `MIG-03` are N/A on EF8 because EF10 named filters, precompiled-query hooks and EF9 seeding
+> callbacks are absent from EF Core 8. Branch evidence is in
 > [development-progress.md](development-progress.md).
 
 | Field | Value |
 | --- | --- |
-| Status | EF Core 8 branch baseline: 41 P0 features active across all four compatibility modes; 16 P1/P2 features remain promoted only for EF Core 10.0.0 and are not active EF Core 8 scope |
+| Status | EF Core 8 branch baseline: 41 P0 + 13 branch-applicable P1/P2 features active and accepted across all four compatibility modes; QRY-08, QRY-09 and MIG-03 are N/A on EF8 |
 | Baseline date | 2026-12-21 |
 | Design | [Kingbase EF Core provider design](design.md) |
 | Progress and evidence | [Development progress](development-progress.md) |
@@ -20,10 +22,11 @@ priority, target mode and acceptance criteria. [Design](design.md) owns how it i
 The baseline contains **57 features: 41 P0, 13 P1 and 3 P2** after the user scope amendments
 promoted `MODE-01`, `MODE-02` and `MODE-03` to P0. By the user decision on 2026-12-23 all 16
 P1/P2 rows were promoted into active EF Core 10.0.0 delivery scope across all four concrete
-modes (`PostgreSql`, `Oracle`, `MySql`, `SqlServer`) in the same provider tree/package. On the
-`efcore/8.0` branch the active delivery scope is the **41 P0 rows**; the 16 P1/P2 rows are not
-promoted for EF Core 8 and must not be reported as EF Core 8 acceptance without a reviewed
-scope/progress update first. The
+modes (`PostgreSql`, `Oracle`, `MySql`, `SqlServer`) in the same provider tree/package. On
+`efcore/8.0`, the user expanded the branch scope to all **13 branch-applicable P1/P2 rows**
+(10 P1 + 3 P2) after branch-specific audit; `QRY-08` (EF10 named filters), `QRY-09`
+(EF9/10 precompiled query/NativeAOT hooks) and `MIG-03` (EF9/10 seeding callbacks) are N/A on
+EF8 and are not claimed. The
 PostgreSQL-specific type/DDL wording below is the PostgreSQL mode profile; each other mode
 must supply and verify its own profile, with no PostgreSQL fallback. `Auto` remains a driver
 connection policy only and is never an EF mode identity.
@@ -31,8 +34,8 @@ connection policy only and is never an EF mode identity.
 | Term | Meaning |
 | --- | --- |
 | P0 | Required for the first stable release on each EF Core line. Not complete until implemented **and** accepted with the evidence named in the row and the design gates. |
-| P1 | Promoted active for EF Core 10.0.0 delivery (user decision 2026-12-23); not active EF Core 8 scope; requires full acceptance evidence before ticking progress. |
-| P2 | Promoted active for EF Core 10.0.0 delivery (user decision 2026-12-23); not active EF Core 8 scope; requires explicit design/API, capability audit and acceptance evidence before ticking progress. |
+| P1 | Promoted active for EF Core 10.0.0 and the applicable EF Core 8/9 branch scope; branch-inapplicable rows are N/A; requires full acceptance evidence before ticking progress. |
+| P2 | Promoted active for EF Core 10.0.0 and the applicable EF Core 8/9 branch scope; requires explicit design/API, capability audit and acceptance evidence before ticking progress. |
 | `PostgreSql` mode | KingbaseES V9 in PostgreSQL compatibility mode, connected with explicit `Compatibility Mode=PostgreSql` through `KingbaseConnector`. |
 | `Oracle`, `MySql`, `SqlServer` mode | KingbaseES compatibility modes that require their own mode gate; no capability or evidence is inherited from `PostgreSql` mode. |
 
@@ -167,7 +170,7 @@ Rules:
 | DES-01 | Database model reverse engineering for tables, columns, primary/foreign keys, unique constraints, ordinary indexes, identity/serial and observable default/computed metadata using only public driver metadata/commands | P0 | PostgreSql | §7.5 | Live `GetSchema`/catalog-based tests on a pre-created test schema recover the expected tables/columns/keys/indexes/identity/default/computed metadata; unsupported types are reported through the operation reporter and skipped/represented without guessing; no driver internal/private access is used; only objects in the authorized schema are read. |
 | DES-02 | Design-time services, provider configuration code generator and `dotnet ef` CLI flow for scaffold, migrations add/script and database update | P0 | PostgreSql | §7.5 | ToolingConsumer using the packed provider runs `dotnet ef dbcontext scaffold`, `migrations add`, `migrations script` and `database update`; scaffold requires explicit `Compatibility Mode=PostgreSql` in its connection string and fails clearly for missing/`Auto`; generated context uses `UseKingbase(..., KingbaseCompatibilityMode.PostgreSql)` and compiles; CLI exits succeed and generated model/migration round-trips on the live profile. |
 
-## 7. Promoted P1/P2 Capabilities (Active EF Core 10.0.0 Scope)
+## 7. Promoted P1/P2 Capabilities (Active EF Core 10.0.0 and Applicable EF8/EF9 Branch Scope)
 
 ### ADV - Advanced mappings and provider features
 
@@ -225,3 +228,8 @@ require an explicit local transaction; COPY
 commands are caller-supplied raw SQL. Reverse-engineering warnings are surfaced through the
 operation reporter; check/ON UPDATE annotations are not silently converted into guessed EF
 constraints.
+
+Branch notes: the NativeAOT/precompiled-query profile and EF9/EF10 seeding callbacks above are
+EF Core 9/10 contracts and N/A on EF Core 8. EF Core 8 accepts the 13 applicable promoted rows
+with branch-local evidence EV-807..EV-812 in [development-progress.md](development-progress.md);
+its migration bundles require a separate startup project for `dotnet ef 8.0.0` generation.

@@ -945,14 +945,14 @@ behavior and explicit limitations, not blindly compile EF 10 code.
 
 **EF Core 8 branch scope and observed port differences (2026-12-24).** The `efcore/8.0`
 branch is self-contained with TFM `net8.0`, `LangVersion` `12.0`, EF dependency range
-`[8.0.0,9.0.0)` and package version `8.0.0`; its active delivery scope is the 41 P0 rows
-across all four modes. The 16 P1/P2 rows are promoted only for EF Core 10.0.0 and are not
-claimed, tested or advertised as EF Core 8 acceptance. EF Core 8-specific port observations:
+`[8.0.0,9.0.0)` and package version `8.0.0`; its active delivery scope is the 41 P0 rows plus
+the 13 branch-applicable promoted P1/P2 rows across all four modes (`QRY-08`, `QRY-09` and
+`MIG-03` are N/A on EF8). EF Core 8-specific port observations and the P1/P2 audit results:
 
 - Named query filters (`HasQueryFilter(name, ...)`, `IgnoreQueryFilters(names)`) are EF 10
   APIs and are not available; EF 8 uses the single-filter contract (QRY-08 is EF 10-only).
 - EF 8 has no precompiled-query hooks; the EF9/EF10 precompiled context/factory overrides are
-  removed and QRY-09 remains outside EF8 scope.
+  removed and QRY-09 is N/A on EF8.
 - EF 8 has no `IMigrationsDatabaseLock`, `LockReleaseBehavior`, `MigrationExecutionState` or
   migration command lock path. `KingbaseMigrationDatabaseLock` and the history lock overrides
   are removed; EF 8 migrations require external serialization and EF 8 has no pending-model
@@ -970,6 +970,16 @@ claimed, tested or advertised as EF Core 8 acceptance. EF Core 8-specific port o
 - EF 8 `RelationalCommand`/`GetColumnType` and math translator expression typing are adapted
   locally (explicit `SqlExpression` common type) and EF8 tests execute on the `net8.0` runtime;
   expression trees reject optional-argument helper calls, so tests use explicit constructors.
+- EF 8 promoted P1/P2 audit: `MOD-04`, `MOD-05`, `UPD-05`, `TXN-04`, `TXN-05`, `MIG-04`,
+  `ADV-01`, `ADV-02` (proxies + compiled models), `ADV-03`, `ADV-04`, `ADV-05`, `ADV-06` and
+  `ADV-07` compile against EF8 without new provider source overrides and pass branch-local
+  functional/live/manual evidence in all four modes. `MIG-03` (`UseSeeding`/
+  `UseAsyncSeeding`), `QRY-08` (named filters) and `QRY-09` (precompiled/NativeAOT) are N/A:
+  their APIs/hooks do not exist on EF8. EF8 compiled models are generated with
+  `dotnet ef dbcontext optimize` and reject mode mismatch before connection; migration bundles
+  use a separate startup project with `dotnet ef migrations bundle` because EF 8.0.0 CLI's
+  design-time host loads the target startup assembly (documented tooling limitation, not a
+  provider change).
 
 ### 8.4 Delivery order and rationale
 
@@ -1128,8 +1138,8 @@ The detailed work breakdown, dependencies, status and evidence live in the
 All 16 P1/P2 items were promoted to active EF Core 10.0.0 scope by user decision on
 2026-12-23. Their implementation contracts are in §12-§13, and each promoted EF Core 10
 feature row is accepted with per-mode offline/live evidence. On the `efcore/8.0` branch the
-active delivery scope remains the 41 P0 rows; the promoted P1/P2 contracts below are retained
-as design reference only and are not part of EF Core 8 acceptance.
+active delivery scope is the 41 P0 rows plus the 13 branch-applicable promoted P1/P2 contracts
+below; `QRY-08`, `QRY-09` and `MIG-03` are N/A on EF8.
 
 ### 11.2 Risks and mitigations
 
@@ -1192,9 +1202,8 @@ EF Core official guidance:
 
 ## 12. Active P1/P2 Promotion (EF Core 10.0.0)
 
-> EF Core 8 branch note: this promotion is EF Core 10.0.0 scope. The `efcore/8.0` branch does
-> not claim these P1/P2 features as accepted; its active scope is the 41 P0 rows in the feature
-> matrix and the EF 8 branch progress ledger.
+> EF Core 8 branch note: this promotion is active on `efcore/8.0` for the 13 applicable rows
+> (41 P0 + 13 P1/P2); `QRY-08`, `QRY-09` and `MIG-03` are N/A on EF8.
 
 By user decision on 2026-12-23, every P1 and P2 feature in the matrix is active EF Core 10.0.0
 scope in all four concrete compatibility modes. The four accepted mode limitations recorded in
@@ -1224,8 +1233,9 @@ Design rules for the promoted features:
 
 ## 13. Promoted Feature Implementation Contracts (EF Core 10.0.0)
 
-> EF Core 8 branch note: retained for parity reference from the EF Core 10 baseline; not active
-> EF Core 8 acceptance until the branch's feature matrix/progress explicitly promote a row.
+> EF Core 8 branch note: retained for parity reference from the EF Core 10 baseline; applicable
+> P1/P2 rows are active on the EF 8 branch and accepted in its progress ledger, while `QRY-08`,
+> `QRY-09` and `MIG-03` remain N/A on EF8.
 
 - **MOD-04/MOD-05/QRY-08:** TPT, TPC, entity splitting, keyless view/query-only mappings and
   EF 10 named filters use EF relational metadata/conventions. Keyless and view entities are

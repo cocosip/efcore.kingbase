@@ -17,19 +17,26 @@ The design, feature contract and evidence ledger are the project's source of tru
 
 `efcore/8.0` is a self-contained EF Core 8 branch targeting `net8.0`, `LangVersion` `12.0`,
 package version `8.0.0` and EF Core dependency range `[8.0.0,9.0.0)`. Its active scope is the
-**41 P0 features** across all four compatibility modes. The 16 P1/P2 features promoted for
-EF Core 10.0.0 are not active EF Core 8 scope; EF Core 10 named query filters are unavailable
-in EF Core 8. Promoted P1/P2 tests and the EF Core 10 NativeAOT sample are not carried on this
-branch.
+**41 P0 features plus the 13 branch-applicable promoted P1/P2 features** across all four
+compatibility modes. `QRY-08` (EF10 named query filters), `QRY-09` (EF9/10 precompiled
+query/NativeAOT hooks) and `MIG-03` (EF9/10 runtime seeding callbacks) are N/A on EF8 because
+their EF APIs do not exist; the other 13 promoted features (TPT/TPC/splitting, keyless
+mappings, batching, retry, ambient transactions, migration bundles, sequences/HiLo, compiled
+models/proxies, advanced reverse engineering, native types, stored procedures, COPY/LOB and
+`HasDbFunction`) are active and tested on EF8.
 
-Verified on this branch (branch-local evidence `EV-801`..`EV-806`, full accepted checklist in
+Verified on this branch (branch-local evidence `EV-801`..`EV-812`, full accepted checklist in
 [development-progress.md](docs/development-progress.md)):
 
-- Release build 0 warnings / 0 errors; offline 135 unit + 177 functional + 504 relational
-  specification = **816 passed**, 0 skipped on `net8.0`.
-- Full opt-in live suite **157 passed**, 0 skipped on KingbaseES V009R001C010 across
+- Release build 0 warnings / 0 errors; offline 135 unit + 181 functional + 504 relational
+  specification = **820 passed**, 0 skipped on `net8.0`.
+- Full opt-in live suite **229 passed**, 0 skipped on KingbaseES V009R001C010 across
   `PostgreSql`, `Oracle`, `MySql` and `SqlServer` modes with provider 8.0.0, EF Core 8.0.0,
   `KingbaseConnector` 0.2.1, .NET SDK 10.0.403.
+- Promoted P1/P2 coverage on EF8: 13 branch-applicable features accepted (live promoted suite
+  72/72), EF8 compiled models optimized/mismatch-rejected/live-CRUD verified and migration
+  bundles generated/applied/reapplied/rolled back to zero in all four modes; `QRY-08`, `QRY-09`
+  and `MIG-03` are N/A because their EF APIs do not exist on EF Core 8.
 - Manual samples: feature probe dry-run, live async and live sync 44/44 across all modes;
   two-step `dotnet ef` migration validation add/script/apply/upgrade/rollback/reapply/
   rollback-to-zero/cleanup passed all four modes with `dotnet-ef` 8.0.0.
@@ -37,7 +44,8 @@ Verified on this branch (branch-local evidence `EV-801`..`EV-806`, full accepted
   isolated `PackageConsumer` passed all four modes; isolated packed-package `ToolingConsumer`
   temp projects passed build, `migrations add`, idempotent `migrations script`, `database
   update`, `dbcontext scaffold` with explicit `UseKingbase` mode, sanitized generated-code
-  compile, `database update 0` and schema cleanup in all four modes.
+  compile, `database update 0` and schema cleanup in all four modes. EF 8 migration bundles
+  require a separate startup project during `dotnet ef migrations bundle` generation.
 
 EF Core 8 port differences and mode limits are recorded in [docs/design.md](docs/design.md)
 §8.3 and in the package README: EF Core 8 has no migration database lock, no seeding callbacks,
@@ -127,10 +135,9 @@ floating literals are PostgreSQL-only; empty inline primitive collections are no
 EF Core 8 and fail with its standard translation error.
 
 Out of scope on this branch: driver-layer work, creating or dropping databases/schemas/users,
-EF Core 10 named query filters, and the 16 P1/P2 features promoted only for EF Core 10.0.0
-(retries, ambient transactions, batching, native arrays/JSON/ranges, COPY/LOB, sequences,
-compiled models/proxies, stored-procedure write mappings and `HasDbFunction`), unless the
-feature matrix/progress is explicitly updated to promote an item on EF Core 8.
+EF Core 10 named query filters (`QRY-08`), EF 9/10 precompiled-query/NativeAOT hooks
+(`QRY-09`) and EF 9/10 runtime seeding callbacks (`MIG-03`). The 13 branch-applicable promoted
+P1/P2 features are active and recorded in the branch progress ledger.
 
 ## Release status
 

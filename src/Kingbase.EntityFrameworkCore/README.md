@@ -58,11 +58,16 @@ emitted verbatim and is not parsed for schema scope.
 
 ## EF Core 8 scope
 
-This package targets the EF Core 8 P0 baseline across all four compatibility modes. The 16
-P1/P2 features promoted for EF Core 10.0.0 are not part of the EF Core 8 support contract.
-EF Core 8 uses the single-filter query-filter API (named query filters are EF 10-only) and
-expression-tree `ExecuteUpdate`/`ExecuteDelete` setters; it has no database migration lock,
-no seeding callbacks, no precompiled-query provider hooks and no `EF.Parameter` API.
+This package targets the EF Core 8 P0 baseline plus the 13 branch-applicable promoted P1/P2
+features across all four compatibility modes: TPT/TPC/entity splitting, keyless mappings,
+opt-in batching, allowlisted retry, single-resource ambient transactions, migration bundles,
+sequences/HiLo, compiled models and lazy proxies, advanced reverse engineering, native types,
+stored-procedure write mappings, COPY/LOB streaming and `HasDbFunction`. EF Core 8 uses the
+single-filter query-filter API (named query filters are EF 10-only) and expression-tree
+`ExecuteUpdate`/`ExecuteDelete` setters; it has no database migration lock, no seeding
+callbacks, no precompiled-query provider hooks and no `EF.Parameter` API, so `QRY-08`,
+`QRY-09` and `MIG-03` are N/A. EF 8.0.0 migration-bundle generation requires a separate
+startup project because the CLI design-time host locks the target assembly.
 The provider's schema guard, deterministic create script, typed parameters/literals,
 four-mode SQL generation and design-time services follow the same contracts as the other
 version lines, with branch-local evidence recorded in the repository progress ledger.
