@@ -382,23 +382,23 @@ one converts to the other.
 
 - Develop EF Core 8 work on `efcore/8.0`; do not merge into `master` or other version branches
   every round. `efcore/10.0` and `efcore/9.0` remain their maintenance/release branches and
-  `master` remains the stable snapshot.
+  `master` remains the stable snapshot. Merge into `master` only when explicitly directed.
 - Each `efcore/<major>.0` branch is self-contained and owns its provider, tests, docs, workflow
   and version. There is no cross-branch `ProjectReference`, linked provider source or shared
   compiled artifact that references EF internals.
 - Fixes and behavior are implemented on the owning branch first and ported deliberately to
   other active branches. Ports carry their own tests; an EF 10 pass is not evidence for EF 9 or
   EF 8.
-- `.github/workflows/ci-cd.yml` runs on pushes and pull requests to `efcore/**` and on version
-  tags. The branch run targets Windows and Ubuntu, installs the .NET 8/9/10 toolchains, builds
-  with an installed .NET 10 SDK so `.slnx` is supported, runs the default solution tests on the
-  branch's target runtime and verifies the packed package's contents.
+- `.github/workflows/ci-cd.yml` mirrors the `efcore.oceanbase` release workflow: pushes and pull
+  requests to `master`/`efcore/**`, manual dispatches and version tags trigger verification;
+  `dev` is excluded. Branch/PR runs target Windows and Ubuntu; tag runs target Windows only.
 - A stable release tag has the form `v<major>.<minor>.<patch>`, matches the branch's `Version`,
   and points to a commit on the corresponding `efcore/<major>.0` branch. The tag run executes
-  the isolated package consumer in addition to the branch checks.
-- Publishing uses NuGet Trusted Publishing only after the package ID/owner policy is configured
-  and an explicit release decision is recorded. Push, tag and publish operations are never
-  implied by local test or pack success.
+  the Windows verification and isolated package consumer in addition to the package checks.
+- A tag-gated `publish` job consumes the verified artifact through NuGet Trusted Publishing
+  (GitHub OIDC) only when the package ID/owner policy is configured and an explicit release
+  decision is recorded. Push, tag and publish operations are never implied by local test or
+  pack success; see §10.4 for the pipeline details.
 
 ### 4.6 Documentation ownership
 
@@ -406,10 +406,8 @@ one converts to the other.
 - [Feature matrix](feature-matrix.md) owns stable capability IDs, tiers, mode scope and
   acceptance criteria. It is not a status report.
 - [Development progress](development-progress.md) owns work items, dependencies, status and
-  evidence. Work is developed on `efcore/10.0`; `master` receives a merge only when EF Core 10
-  is nearly complete and EF Core 9/8 work is about to start, or when the user explicitly directs
-  it. After a new-major branch is split off, each branch maintains its own status. Never copy
-  another branch's pass record as acceptance.
+  evidence. Each version branch maintains its own status and evidence; `master` receives a merge
+  only when explicitly directed. Never copy another branch's pass record as acceptance.
 - A contract change updates the design or feature matrix first, then the progress mapping.
   Per-feature temporary reports and daily logs are not added; raw evidence goes to ignored
   `artifacts/`.
@@ -1065,18 +1063,18 @@ PostgreSQL behavior.
 | Unit | `Kingbase.EntityFrameworkCore.UnitTests` | Options validation, mode normalization, cache identity, type mappings, literal/parameter generation, SQL fragment/DDL assertions and negative model validation; no server required |
 | Functional relational | `Kingbase.EntityFrameworkCore.FunctionalTests` | Model building, query SQL shape, update command shape, migration command generation, script generation, service-graph execution and reader materialization with controlled test commands; offline tests prove shape, not server behavior |
 | Official specification | `Kingbase.EntityFrameworkCore.SpecificationTests` | Selected official `Microsoft.EntityFrameworkCore.Relational.Specification.Tests` families matched to the branch EF version; record selected classes and justified skips. Offline model-building tests do not establish runtime support. |
-| Package consumer | `Kingbase.EntityFrameworkCore.PackageConsumer` | Standalone project restores the packed provider nupkg from a local feed plus public NuGet dependencies only, verifies package metadata/assets and executes a minimal CRUD/script scenario. No provider `ProjectReference`. |
+| Package consumer | `Kingbase.EntityFrameworkCore.PackageConsumer` | Standalone project restores the packed provider nupkg from a local feed plus public NuGet dependencies only, verifies package metadata/assets and runs an offline smoke check of options, query SQL and create-script shape. No provider `ProjectReference`, database connection or CRUD. |
 | Tooling consumer | `Kingbase.EntityFrameworkCore.ToolingConsumer` | Standalone project runs `dotnet ef migrations add/script/database update` and `dbcontext scaffold` against the packed provider package. |
-| Live | `Kingbase.EntityFrameworkCore.LiveTests` | Opt-in, real KingbaseES V9 PostgreSQL-mode server tests for capabilities whose semantics depend on the server. Not in the default solution. |
+| Live | `Kingbase.EntityFrameworkCore.LiveTests` | Opt-in, real KingbaseES V9 server tests across all four explicit compatibility modes for capabilities whose semantics depend on the server. Not in the default solution. |
 | Manual samples | `samples/KingbaseProviderFeatureProbe`, `samples/KingbaseProviderValidation` | Standalone manual end-to-end probes with rich entity/types scenarios and real `dotnet ef` migration generation/apply/rollback flows. Not in the default solution or CI; verify current branch flows and are not a substitute for feature/live/package/tooling gates. |
 
 ### 10.2 Live database acceptance
 
 - Live tests are enabled only by an explicit environment switch (`KINGBASE_RUN_LIVE_TESTS=1` on
   the implementation) and load connection strings from .NET User Secrets ID
-  `Kingbase.EntityFrameworkCore.LiveTests`, keys `ConnectionStrings:KingbasePostgreSql` for the
-  P0 profile. Connection strings include `Compatibility Mode=PostgreSql`; credentials and full
-  strings never appear in tracked files or logs.
+  `Kingbase.EntityFrameworkCore.LiveTests`, keys `ConnectionStrings:Kingbase<Mode>` for the four
+  P0 mode profiles. Connection strings include the matching explicit `Compatibility Mode=<Mode>`;
+  credentials and full strings never appear in tracked files or logs.
 - Each run records an environment fingerprint: branch/revision, provider/EF/driver versions,
   client TFM/runtime, OS, server version/build, compatibility mode, TLS profile and the
   authorized database/schema scope. Missing infrastructure is recorded as unverified, never
@@ -1109,20 +1107,31 @@ PostgreSQL behavior.
 
 ### 10.4 CI/CD verification
 
-- On `efcore/**` pushes and pull requests, run a Windows + Ubuntu matrix with the .NET 8/9/10
-  toolchains installed and an installed .NET 10 build SDK (no `global.json` version pin): restore, build the default
-  solution in Release with warnings as errors, run default offline tests on the branch target
-  runtime, pack a validation version, inspect package contents/dependency ranges and run
-  package-format checks.
-- Live tests, standalone consumers and manual samples are not part of ordinary branch CI unless
-  the repository has the authorized environment/feed. Their acceptance evidence is recorded by
-  task/gate in the [progress tracker](development-progress.md).
-- On a stable version tag, validate that `Version` is stable SemVer, the tag is `v<Version>`,
-  and the tagged commit belongs to the matching `efcore/<major>.0` branch; run the release
-  verification, the isolated PackageConsumer and upload the verified package. A separate job
-  publishes only after the package/owner policy and explicit authorization exist.
-- P0 branch runs must not depend on live servers or credentials. Any workflow status is
-  evidence only for the OS/TFM/commit it ran on.
+- `.github/workflows/ci-cd.yml` follows the `efcore.oceanbase` CI/CD model: pushes and pull
+  requests to `master`/`efcore/**` plus `workflow_dispatch` trigger verification; the `dev`
+  branch is excluded and only a matching stable tag publishes.
+- Every verify job installs the .NET 8/9/10 toolchains (with .NET 10 SDK for `.slnx`) and
+  Python 3.12, pins `KingbasePackagePrefix=Sharp` and `NuGetAuditMode=all`, and runs Release
+  solution tests serially. Non-tag runs resolve the manifest `Version` and pack a validation
+  version `<Version>-ci.<run_number>.<run_attempt>`; tag runs use the stable manifest version.
+  Every run verifies package id/version/TFM/dependencies/README and the 40-character git source
+  revision recorded in nuspec metadata, and runs the Python verifier self-tests.
+- A stable release tag must be `v<major>.<minor>.<patch>`, match the manifest version, and
+  point to a commit that is an ancestor of `origin/efcore/<major>.0`. `eng/verify_release.py`
+  enforces the tag/version/branch/ancestry contract; `eng/verify_package.py --version ...
+  --source-revision ...` enforces package identity and provenance. The Windows-only tag verify
+  run also restores and executes the isolated `PackageConsumer` against the candidate package
+  in `artifacts/release` with an isolated restore cache, then uploads the verified `.nupkg` as
+  the `nuget-package` artifact. `ToolingConsumer` remains a separate local tooling gate.
+- The tag-gated `publish` job runs on Ubuntu after `verify`, downloads the single verified
+  artifact, obtains a short-lived key through `NuGet/login@v1` (OIDC) and pushes to NuGet.org.
+  The NuGet Trusted Publishing policy must authorize repository `cocosip/efcore.kingbase`,
+  workflow `ci-cd.yml`, owner `virtual` and package `Sharp.Kingbase.EntityFrameworkCore`.
+  Local build/test/pack success neither executes hosted CI nor authorizes push, tag or publish.
+- Live tests, live tooling and manual samples stay opt-in outside ordinary CI; they require
+  authorized database credentials/environment and are recorded separately in the
+  [progress tracker](development-progress.md). P0 branch runs must not depend on live servers or
+  credentials. Any workflow status is evidence only for the OS/TFM/commit it ran on.
 
 ## 11. Delivery Sequence and Risks
 

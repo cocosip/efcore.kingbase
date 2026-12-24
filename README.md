@@ -27,11 +27,11 @@ mappings, batching, retry, ambient transactions, migration bundles, sequences/Hi
 models/proxies, advanced reverse engineering, native types, stored procedures, COPY/LOB and
 `HasDbFunction`) are active and tested on EF8.
 
-Verified on this branch (branch-local evidence `EV-801`..`EV-813`, full accepted checklist in
+Verified on this branch (branch-local evidence `EV-801`..`EV-814`, full accepted checklist in
 [development-progress.md](docs/development-progress.md)):
 
-- Release build 0 warnings / 0 errors; offline 135 unit + 181 functional + 504 relational
-  specification = **820 passed**, 0 skipped on `net8.0`.
+- Release build 0 warnings / 0 errors; offline 138 unit + 181 functional + 504 relational
+  specification = **823 passed**, 0 skipped on `net8.0`.
 - Full opt-in live suite **229 passed**, 0 skipped on KingbaseES V009R001C010 across
   `PostgreSql`, `Oracle`, `MySql` and `SqlServer` modes with provider 8.0.0, EF Core 8.0.0,
   `KingbaseConnector` 0.2.1, .NET SDK 10.0.403.
@@ -43,7 +43,8 @@ Verified on this branch (branch-local evidence `EV-801`..`EV-813`, full accepted
 - Manual samples: feature probe dry-run, live async and live sync 44/44 across all modes;
   two-step `dotnet ef` migration validation add/script/apply/upgrade/rollback/reapply/
   rollback-to-zero/cleanup passed all four modes with `dotnet-ef` 8.0.0.
-- Fresh 8.0.0 package verified (`net8.0`, 3 dependencies, 4 modes); 11 script self-tests and
+- Fresh 8.0.0 package verified (`net8.0`, 3 dependencies, 4 modes) with matching source revision;
+  13 script self-tests and
   isolated `PackageConsumer` passed all four modes; isolated packed-package `ToolingConsumer`
   temp projects passed build, `migrations add`, idempotent `migrations script`, `database
   update`, `dbcontext scaffold` with explicit `UseKingbase` mode, sanitized generated-code
@@ -84,7 +85,7 @@ specification suites. Standalone projects stay outside it:
 
 - `tests/Kingbase.EntityFrameworkCore.PackageConsumer` is a local-nupkg-only consumer (no
   provider `ProjectReference`): restore it from `artifacts/release` after packing and run it
-  with `-c Release`.
+  with `-c Release`; pass `-p:KingbaseProviderVersion=<version>` for a validation version.
 - `tests/Kingbase.EntityFrameworkCore.ToolingConsumer` is a standalone `dotnet ef` consumer
   using the packed package (checked-in `Initial` migration regenerated with `dotnet-ef` 8.0.0).
   Offline script generation uses `KINGBASE_TOOLING_ALLOW_OFFLINE=1`; live update/scaffold
@@ -146,5 +147,18 @@ P1/P2 features are active and recorded in the branch progress ledger.
 
 ## Release status
 
-No push, tag or package publication is performed by local build/test/pack success. Hosted CI
-and the stable release decision remain open; see [development-progress.md](docs/development-progress.md).
+`.github/workflows/ci-cd.yml` follows the `efcore.oceanbase` CI/CD release model: pushes and
+pull requests to `master`/`efcore/**` and manual dispatches run Windows + Ubuntu verification;
+non-tag runs pack a validation version `<Version>-ci.<run_number>.<run_attempt>`; only a
+matching stable `v<major>.<minor>.<patch>` tag whose commit belongs to `efcore/<major>.0`
+runs the tag-only Windows check plus the isolated PackageConsumer, uploads the verified package,
+and hands it to the tag-gated `publish` job for NuGet Trusted Publishing (GitHub OIDC, no
+stored API key). Verification runs Release solution tests, package content/TFM/dependency/README
+and git source-revision checks, and verifier self-tests. `eng/verify_package.py` checks the
+package contract; `eng/verify_release.py` validates stable tag, manifest version, branch and
+commit ancestry. ToolingConsumer remains a separate local acceptance check, not a hosted CI
+step. The NuGet Trusted Publishing policy must authorize repository `cocosip/efcore.kingbase`,
+workflow `ci-cd.yml`, owner `virtual` and package `Sharp.Kingbase.EntityFrameworkCore`.
+Local checks do not execute hosted CI or authorize a push, tag or publication. Hosted CI and
+the explicit release decision remain open gates (`BR-G6`/`BR-G8`); see
+[development-progress.md](docs/development-progress.md).
