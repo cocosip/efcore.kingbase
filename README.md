@@ -2,6 +2,7 @@
 
 [![CI/CD](https://github.com/cocosip/efcore.kingbase/actions/workflows/ci-cd.yml/badge.svg?branch=efcore/8.0)](https://github.com/cocosip/efcore.kingbase/actions/workflows/ci-cd.yml)
 [![NuGet](https://img.shields.io/nuget/v/Sharp.Kingbase.EntityFrameworkCore.svg)](https://www.nuget.org/packages/Sharp.Kingbase.EntityFrameworkCore/)
+[![NuGet Downloads](https://img.shields.io/nuget/dt/Sharp.Kingbase.EntityFrameworkCore.svg)](https://www.nuget.org/packages/Sharp.Kingbase.EntityFrameworkCore/)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 This repository branch (`efcore/8.0`) develops the EF Core 8 provider for KingbaseES V9 using
@@ -16,6 +17,15 @@ The design, feature contract and evidence ledger are the project's source of tru
 - [Feature matrix](docs/feature-matrix.md)
 - [Development progress and evidence](docs/development-progress.md)
 - [Provider package README](src/Kingbase.EntityFrameworkCore/README.md)
+
+## Packages
+
+| Package | Version | Downloads | Purpose |
+| --- | --- | --- | --- |
+| `Sharp.Kingbase.EntityFrameworkCore` | [![NuGet](https://img.shields.io/badge/nuget-v8.0.0-orange.svg)](https://www.nuget.org/packages/Sharp.Kingbase.EntityFrameworkCore/8.0.0) | [![NuGet Downloads](https://img.shields.io/nuget/dt/Sharp.Kingbase.EntityFrameworkCore.svg)](https://www.nuget.org/packages/Sharp.Kingbase.EntityFrameworkCore/) | EF Core 8 provider for KingbaseES V9 (`net8.0`) across PostgreSQL, Oracle, MySQL and SQL Server compatibility modes. |
+
+The header NuGet version badge tracks the latest stable release of the package across all
+version branches; this branch was released as `8.0.0`. The download badge reports total NuGet downloads.
 
 ## Current state
 
