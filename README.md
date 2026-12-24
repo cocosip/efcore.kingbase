@@ -1,5 +1,9 @@
 # Kingbase EF Core Provider — EF Core 8 Branch
 
+[![CI/CD](https://github.com/cocosip/efcore.kingbase/actions/workflows/ci-cd.yml/badge.svg?branch=efcore/8.0)](https://github.com/cocosip/efcore.kingbase/actions/workflows/ci-cd.yml)
+[![NuGet](https://img.shields.io/nuget/v/Sharp.Kingbase.EntityFrameworkCore.svg)](https://www.nuget.org/packages/Sharp.Kingbase.EntityFrameworkCore/)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 This repository branch (`efcore/8.0`) develops the EF Core 8 provider for KingbaseES V9 using
 the public API of the managed `KingbaseConnector` ADO.NET driver. All four concrete
 compatibility modes are delivered together in one provider tree and package:
@@ -27,7 +31,14 @@ mappings, batching, retry, ambient transactions, migration bundles, sequences/Hi
 models/proxies, advanced reverse engineering, native types, stored procedures, COPY/LOB and
 `HasDbFunction`) are active and tested on EF8.
 
-Verified on this branch (branch-local evidence `EV-801`..`EV-815`, full accepted checklist in
+Release tag [`v8.0.0`](https://github.com/cocosip/efcore.kingbase/releases/tag/v8.0.0) was cut from
+`8044cb2`; branch push [run 51535656436](https://github.com/cocosip/efcore.kingbase/actions/runs/51535656436)
+passed Windows and Ubuntu, and tag [run 51536341608](https://github.com/cocosip/efcore.kingbase/actions/runs/51536341608)
+passed Windows Release verification with the exact-version isolated `PackageConsumer`, artifact
+upload and Ubuntu NuGet Trusted Publishing. `Sharp.Kingbase.EntityFrameworkCore` `8.0.0` is
+published on [NuGet](https://www.nuget.org/packages/Sharp.Kingbase.EntityFrameworkCore/8.0.0).
+
+Verified on this branch (branch-local evidence `EV-801`..`EV-816`, full accepted checklist in
 [development-progress.md](docs/development-progress.md)):
 
 - Release build 0 warnings / 0 errors; offline 138 unit + 181 functional + 504 relational
@@ -162,6 +173,6 @@ package contract; `eng/verify_release.py` validates stable tag, manifest version
 commit ancestry. ToolingConsumer remains a separate local acceptance check, not a hosted CI
 step. The NuGet Trusted Publishing policy must authorize repository `cocosip/efcore.kingbase`,
 workflow `ci-cd.yml`, owner `virtual` and package `Sharp.Kingbase.EntityFrameworkCore`.
-Local checks do not execute hosted CI or authorize a push, tag or publication. Hosted CI and
-the explicit release decision remain open gates (`BR-G6`/`BR-G8`); see
+Local checks alone do not authorize a push, tag or publication; the hosted release of `v8.0.0`
+was explicitly authorized and observed through the tag-gated consumer and publish jobs (`EV-816`); see
 [development-progress.md](docs/development-progress.md).
