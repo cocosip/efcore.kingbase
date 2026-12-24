@@ -1,16 +1,23 @@
 using System.Data;
 using System.Data.Common;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Kingbase.EntityFrameworkCore.Storage;
 
-internal sealed class KingbaseTypeMapping : RelationalTypeMapping
+/// <summary>
+///     Base relational type mapping for KingbaseES; concrete per-mode types are emitted by compiled models.
+/// </summary>
+public abstract class KingbaseTypeMapping : RelationalTypeMapping
 {
     private readonly KingbaseStoreType _spec;
     private readonly KingbaseCompatibilityMode _mode;
 
-    public KingbaseTypeMapping(
+    internal KingbaseCompatibilityMode Mode => _mode;
+
+    private protected KingbaseTypeMapping(
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)]
         Type clrType,
         KingbaseStoreType spec,
         DbType dbType,
@@ -36,7 +43,7 @@ internal sealed class KingbaseTypeMapping : RelationalTypeMapping
     {
     }
 
-    private KingbaseTypeMapping(
+    private protected KingbaseTypeMapping(
         RelationalTypeMappingParameters parameters,
         KingbaseStoreType spec,
         KingbaseCompatibilityMode mode)
@@ -46,9 +53,42 @@ internal sealed class KingbaseTypeMapping : RelationalTypeMapping
         _mode = mode;
     }
 
+    /// <inheritdoc />
     protected override RelationalTypeMapping Clone(RelationalTypeMappingParameters parameters)
-        => new KingbaseTypeMapping(parameters, _spec, _mode);
+    {
+        var spec = KingbaseStoreType.TryParse(parameters.StoreType, out var parsed) ? parsed : _spec;
+        return CloneCore(parameters, spec);
+    }
 
+    private protected abstract RelationalTypeMapping CloneCore(
+        RelationalTypeMappingParameters parameters,
+        KingbaseStoreType spec);
+
+    internal static KingbaseTypeMapping Create(
+        KingbaseCompatibilityMode mode,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)]
+        Type clrType,
+        KingbaseStoreType spec,
+        DbType dbType,
+        int? size = null,
+        int? precision = null,
+        int? scale = null,
+        bool fixedLength = false,
+        bool unicode = false)
+        => mode switch
+        {
+            KingbaseCompatibilityMode.PostgreSql => new KingbasePostgreSqlTypeMapping(
+                clrType, spec, dbType, size, precision, scale, fixedLength, unicode),
+            KingbaseCompatibilityMode.Oracle => new KingbaseOracleTypeMapping(
+                clrType, spec, dbType, size, precision, scale, fixedLength, unicode),
+            KingbaseCompatibilityMode.MySql => new KingbaseMySqlTypeMapping(
+                clrType, spec, dbType, size, precision, scale, fixedLength, unicode),
+            KingbaseCompatibilityMode.SqlServer => new KingbaseSqlServerTypeMapping(
+                clrType, spec, dbType, size, precision, scale, fixedLength, unicode),
+            _ => throw new NotSupportedException($"Unsupported compatibility mode '{mode}'.")
+        };
+
+    /// <inheritdoc />
     protected override void ConfigureParameter(DbParameter parameter)
     {
         base.ConfigureParameter(parameter);
@@ -58,7 +98,10 @@ internal sealed class KingbaseTypeMapping : RelationalTypeMapping
             throw new InvalidOperationException("Kingbase parameters must be KingbaseConnector.KingbaseParameter instances.");
         }
 
-        kingbaseParameter.KingbaseDbType = _spec.Base switch
+        kingbaseParameter.KingbaseDbType = _mode == KingbaseCompatibilityMode.SqlServer
+            && _spec.Base == "timestamp without time zone"
+                ? KingbaseConnector.KingbaseDbType.SqlServerDateTime2
+                : _spec.Base switch
         {
             "boolean" => KingbaseConnector.KingbaseDbType.Boolean,
             "smallint" => KingbaseConnector.KingbaseDbType.Smallint,
@@ -93,6 +136,7 @@ internal sealed class KingbaseTypeMapping : RelationalTypeMapping
         }
     }
 
+    /// <inheritdoc />
     public override DbParameter CreateParameter(
         DbCommand command,
         string name,
@@ -135,6 +179,7 @@ internal sealed class KingbaseTypeMapping : RelationalTypeMapping
         return parameter;
     }
 
+    /// <inheritdoc />
     protected override string GenerateNonNullSqlLiteral(object value)
     {
         object? converted = value;
@@ -145,6 +190,12 @@ internal sealed class KingbaseTypeMapping : RelationalTypeMapping
 
         var providerValue = converted
             ?? throw new InvalidOperationException("The value converter returned null for a non-null SQL literal.");
+        if (_spec.Base == "numeric"
+            && providerValue is sbyte or byte or short or ushort or int or uint or long or ulong or float or double)
+        {
+            providerValue = Convert.ToDecimal(providerValue, CultureInfo.InvariantCulture);
+        }
+
         ValidateProviderValue(providerValue, normalizeInstant: false);
         return _spec.Base switch
         {
@@ -167,13 +218,26 @@ internal sealed class KingbaseTypeMapping : RelationalTypeMapping
                 _ => throw new NotSupportedException($"Unsupported compatibility mode '{_mode}'.")
             },
             "uuid" => $"'{((Guid)providerValue).ToString("D", CultureInfo.InvariantCulture)}'",
-            "date" => _mode == KingbaseCompatibilityMode.Oracle
-                ? $"DATE '{((DateTime)providerValue).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}'"
-                : $"DATE '{((DateOnly)providerValue).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}'",
-            "time without time zone" => $"TIME '{((TimeOnly)providerValue).ToString("HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}'",
-            "timestamp without time zone" => $"TIMESTAMP '{((DateTime)providerValue).ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}'",
-            "timestamp with time zone" => $"TIMESTAMPTZ '{((DateTimeOffset)providerValue).ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}+00'",
-            "interval" => $"INTERVAL '{((TimeSpan)providerValue).Ticks / 10} microseconds'",
+            "date" => _mode switch
+            {
+                KingbaseCompatibilityMode.Oracle =>
+                    $"DATE '{((DateTime)providerValue).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}'",
+                KingbaseCompatibilityMode.SqlServer =>
+                    $"CAST('{((DateOnly)providerValue).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}' AS date)",
+                _ => $"DATE '{((DateOnly)providerValue).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}'"
+            },
+            "time without time zone" => _mode == KingbaseCompatibilityMode.SqlServer
+                ? $"CAST('{((TimeOnly)providerValue).ToString("HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}' AS time without time zone)"
+                : $"TIME '{((TimeOnly)providerValue).ToString("HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}'",
+            "timestamp without time zone" => _mode == KingbaseCompatibilityMode.SqlServer
+                ? $"CAST('{((DateTime)providerValue).ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}' AS datetime2)"
+                : $"TIMESTAMP '{((DateTime)providerValue).ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}'",
+            "timestamp with time zone" => _mode == KingbaseCompatibilityMode.SqlServer
+                ? $"CAST('{((DateTimeOffset)providerValue).ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}+00' AS timestamptz)"
+                : $"TIMESTAMPTZ '{((DateTimeOffset)providerValue).ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}+00'",
+            "interval" => _mode == KingbaseCompatibilityMode.SqlServer
+                ? $"CAST('{((TimeSpan)providerValue).Ticks / 10} microseconds' AS interval)"
+                : $"INTERVAL '{((TimeSpan)providerValue).Ticks / 10} microseconds'",
             _ => base.GenerateNonNullSqlLiteral(providerValue)
         };
     }
@@ -230,12 +294,10 @@ internal sealed class KingbaseTypeMapping : RelationalTypeMapping
         var escapedQuotes = value.Replace("'", "''", StringComparison.Ordinal);
         return _mode switch
         {
-            KingbaseCompatibilityMode.PostgreSql =>
+            KingbaseCompatibilityMode.PostgreSql or KingbaseCompatibilityMode.MySql =>
                 "E'" + escapedQuotes.Replace("\\", "\\\\", StringComparison.Ordinal) + "'",
-            KingbaseCompatibilityMode.MySql =>
-                "'" + escapedQuotes.Replace("\\", "\\\\", StringComparison.Ordinal) + "'",
             KingbaseCompatibilityMode.SqlServer =>
-                "N'" + escapedQuotes + "'",
+                "'" + escapedQuotes + "'",
             _ => "'" + escapedQuotes + "'"
         };
     }
@@ -261,12 +323,38 @@ internal sealed class KingbaseTypeMapping : RelationalTypeMapping
             case "bigint":
                 ValidateInteger(value, long.MinValue, long.MaxValue);
                 break;
+            case "real":
+                if (value is float single && !float.IsFinite(single) && _mode != KingbaseCompatibilityMode.PostgreSql)
+                {
+                    throw new NotSupportedException(
+                        $"Non-finite real parameters are not supported in {_mode} mode in P0; the profile must prove server support first.");
+                }
+
+                break;
+            case "double precision":
+                if (value is double number && !double.IsFinite(number) && _mode != KingbaseCompatibilityMode.PostgreSql)
+                {
+                    throw new NotSupportedException(
+                        $"Non-finite double precision parameters are not supported in {_mode} mode in P0; the profile must prove server support first.");
+                }
+
+                break;
             case "text":
             case "character varying":
             case "character":
-                if (value is string text && text.Contains('\0', StringComparison.Ordinal))
+                if (value is string text)
                 {
-                    throw new ArgumentException("Kingbase text values cannot contain NUL.", nameof(value));
+                    if (text.Contains('\0', StringComparison.Ordinal))
+                    {
+                        throw new ArgumentException("Kingbase text values cannot contain NUL.", nameof(value));
+                    }
+
+                    if (_spec.Size is { } maximumLength && text.Length > maximumLength)
+                    {
+                        throw new ArgumentOutOfRangeException(
+                            nameof(value),
+                            $"The text value length {text.Length} exceeds the configured maximum length {maximumLength}.");
+                    }
                 }
 
                 break;

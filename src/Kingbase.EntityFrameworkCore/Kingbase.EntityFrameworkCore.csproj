@@ -21,6 +21,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Kingbase.EntityFrameworkCore.UnitTests" />
     <InternalsVisibleTo Include="Kingbase.EntityFrameworkCore.FunctionalTests" />
+    <InternalsVisibleTo Include="Kingbase.EntityFrameworkCore.LiveTests" />
     <None Update="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>

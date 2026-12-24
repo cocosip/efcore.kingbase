@@ -14,11 +14,12 @@ EXPECTED_ID = "Sharp.Kingbase.EntityFrameworkCore"
 EXPECTED_VERSION = "10.0.0"
 EXPECTED_TFM = "net10.0"
 EXPECTED_DEPENDENCIES = {
-    "KingbaseConnector": "[0.2.0,0.3.0)",
+    "KingbaseConnector": "0.2.1",
     "Microsoft.EntityFrameworkCore": "[10.0.0,11.0.0)",
     "Microsoft.EntityFrameworkCore.Relational": "[10.0.0,11.0.0)",
 }
 MODES = ("PostgreSql", "Oracle", "MySql", "SqlServer")
+SOURCE_REVISION = re.compile(r"^[0-9a-f]{40}$")
 
 
 class PackageVerificationError(Exception):
@@ -34,10 +35,16 @@ def validate_package(
     package_path: str | Path,
     expected_id: str = EXPECTED_ID,
     expected_version: str = EXPECTED_VERSION,
+    expected_source_revision: str | None = None,
 ) -> str:
     path = Path(package_path)
     _require(path.is_file(), f"package not found: {path}")
     _require(path.suffix.lower() == ".nupkg", f"not a .nupkg file: {path}")
+    if expected_source_revision is not None:
+        _require(
+            SOURCE_REVISION.fullmatch(expected_source_revision) is not None,
+            f"invalid expected source revision: {expected_source_revision!r}",
+        )
 
     try:
         archive = zipfile.ZipFile(path)
@@ -111,6 +118,15 @@ def validate_package(
         )
         _require(text("readme") == "README.md", "nuspec must reference README.md")
 
+        repository = metadata.find(f"{namespace}repository")
+        actual_revision = repository.get("commit") if repository is not None else None
+        if expected_source_revision is not None:
+            _require(
+                actual_revision == expected_source_revision,
+                f"unexpected package source revision: {actual_revision!r} "
+                f"(expected {expected_source_revision!r})",
+            )
+
         groups = metadata.findall(
             f"{namespace}dependencies/{namespace}group"
         )
@@ -149,9 +165,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("package", type=Path)
     parser.add_argument("--id", default=EXPECTED_ID)
     parser.add_argument("--version", default=EXPECTED_VERSION)
+    parser.add_argument(
+        "--source-revision",
+        help="Expected 40-character git commit recorded in nuspec repository metadata.",
+    )
     arguments = parser.parse_args(argv)
     try:
-        print(validate_package(arguments.package, arguments.id, arguments.version))
+        print(
+            validate_package(
+                arguments.package,
+                arguments.id,
+                arguments.version,
+                arguments.source_revision,
+            )
+        )
     except PackageVerificationError as exception:
         print(f"Package verification failed: {exception}", file=sys.stderr)
         return 1

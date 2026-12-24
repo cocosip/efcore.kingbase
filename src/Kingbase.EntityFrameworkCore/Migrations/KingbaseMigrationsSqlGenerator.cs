@@ -139,6 +139,18 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
             case DropCheckConstraintOperation value:
                 value.Schema = Scope(value.Schema, scope);
                 return;
+            case CreateSequenceOperation value:
+                value.Schema = Scope(value.Schema, scope);
+                return;
+            case AlterSequenceOperation value:
+                value.Schema = Scope(value.Schema, scope);
+                return;
+            case DropSequenceOperation value:
+                value.Schema = Scope(value.Schema, scope);
+                return;
+            case RestartSequenceOperation value:
+                value.Schema = Scope(value.Schema, scope);
+                return;
             case InsertDataOperation value:
                 _originalSchemas[value] = value.Schema;
                 value.Schema = Scope(value.Schema, scope);
@@ -524,7 +536,12 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
     {
         if (operation.Comment is not null)
         {
-            AppendTableComment(operation.Schema, operation.Name, operation.Comment, builder);
+            AppendTableComment(
+                operation.Schema,
+                operation.Name,
+                operation.Comment,
+                builder,
+                oldCommentExists: operation.OldTable?.Comment is not null);
             return;
         }
 
@@ -553,17 +570,8 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         MigrationCommandListBuilder builder,
         bool terminate = true)
     {
-        builder.Append("DROP INDEX ");
-        if (_mode is KingbaseCompatibilityMode.MySql or KingbaseCompatibilityMode.SqlServer)
-        {
-            builder.Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name))
-                .Append(" ON ")
-                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Table!, operation.Schema));
-        }
-        else
-        {
-            builder.Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name, operation.Schema));
-        }
+        builder.Append("DROP INDEX ")
+            .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name, operation.Schema));
 
         builder.AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
         if (terminate)
@@ -578,15 +586,10 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         MigrationCommandListBuilder builder,
         bool terminate = true)
     {
-        if (_mode != KingbaseCompatibilityMode.MySql)
-        {
-            base.Generate(operation, model, builder, terminate);
-            return;
-        }
-
         builder.Append("ALTER TABLE ")
             .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Table, operation.Schema))
-            .Append(" DROP PRIMARY KEY");
+            .Append(" DROP CONSTRAINT ")
+            .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name));
         if (terminate)
         {
             builder.AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
@@ -600,15 +603,9 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         MigrationCommandListBuilder builder,
         bool terminate = true)
     {
-        if (_mode != KingbaseCompatibilityMode.MySql)
-        {
-            base.Generate(operation, model, builder, terminate);
-            return;
-        }
-
         builder.Append("ALTER TABLE ")
             .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Table, operation.Schema))
-            .Append(" DROP FOREIGN KEY ")
+            .Append(" DROP CONSTRAINT ")
             .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name));
         if (terminate)
         {
@@ -622,15 +619,9 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         IModel? model,
         MigrationCommandListBuilder builder)
     {
-        if (_mode != KingbaseCompatibilityMode.MySql)
-        {
-            base.Generate(operation, model, builder);
-            return;
-        }
-
         builder.Append("ALTER TABLE ")
             .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Table, operation.Schema))
-            .Append(" DROP INDEX ")
+            .Append(" DROP CONSTRAINT ")
             .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name))
             .AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
         EndStatement(builder);
@@ -641,37 +632,12 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         IModel? model,
         MigrationCommandListBuilder builder)
     {
-        if (_mode != KingbaseCompatibilityMode.MySql)
-        {
-            base.Generate(operation, model, builder);
-            return;
-        }
-
         builder.Append("ALTER TABLE ")
             .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Table, operation.Schema))
-            .Append(" DROP CHECK ")
+            .Append(" DROP CONSTRAINT ")
             .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name))
             .AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
         EndStatement(builder);
-    }
-
-    protected override void Generate(
-        DropColumnOperation operation,
-        IModel? model,
-        MigrationCommandListBuilder builder,
-        bool terminate = true)
-    {
-        if (_mode != KingbaseCompatibilityMode.SqlServer)
-        {
-            base.Generate(operation, model, builder, terminate);
-            return;
-        }
-
-        var table = Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Table, operation.Schema);
-        AppendSqlServerDefaultLookup(operation.Schema ?? string.Empty, operation.Table, operation.Name, builder);
-        AppendSqlServerDropDefaultConstraint(table.Replace("'", "''", StringComparison.Ordinal), builder);
-        EndStatement(builder);
-        base.Generate(operation, model, builder, terminate);
     }
 
     protected override void Generate(
@@ -679,23 +645,12 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         IModel? model,
         MigrationCommandListBuilder builder)
     {
-        if (_mode == KingbaseCompatibilityMode.SqlServer)
-        {
-            builder.Append("EXEC sp_rename ")
-                .Append(NStringLiteral(TableObjectName(operation.Schema, operation.Table, operation.Name)))
-                .Append(", ")
-                .Append(NStringLiteral(operation.NewName))
-                .Append(", N'COLUMN'");
-        }
-        else
-        {
-            builder.Append("ALTER TABLE ")
-                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Table, operation.Schema))
-                .Append(" RENAME COLUMN ")
-                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name))
-                .Append(" TO ")
-                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.NewName));
-        }
+        builder.Append("ALTER TABLE ")
+            .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Table, operation.Schema))
+            .Append(" RENAME COLUMN ")
+            .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name))
+            .Append(" TO ")
+            .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.NewName));
 
         builder.AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
         EndStatement(builder);
@@ -706,20 +661,10 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         IModel? model,
         MigrationCommandListBuilder builder)
     {
-        if (_mode == KingbaseCompatibilityMode.SqlServer)
-        {
-            builder.Append("EXEC sp_rename ")
-                .Append(NStringLiteral(TableObjectName(operation.Schema, operation.Name)))
-                .Append(", ")
-                .Append(NStringLiteral(operation.NewName!));
-        }
-        else
-        {
-            builder.Append("ALTER TABLE ")
-                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name, operation.Schema))
-                .Append(" RENAME TO ")
-                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.NewName!));
-        }
+        builder.Append("ALTER TABLE ")
+            .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name, operation.Schema))
+            .Append(" RENAME TO ")
+            .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.NewName!));
 
         builder.AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
         EndStatement(builder);
@@ -730,30 +675,10 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         IModel? model,
         MigrationCommandListBuilder builder)
     {
-        if (_mode == KingbaseCompatibilityMode.MySql)
-        {
-            builder.Append("ALTER TABLE ")
-                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Table!, operation.Schema))
-                .Append(" RENAME INDEX ")
-                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name))
-                .Append(" TO ")
-                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.NewName!));
-        }
-        else if (_mode == KingbaseCompatibilityMode.SqlServer)
-        {
-            builder.Append("EXEC sp_rename ")
-                .Append(NStringLiteral(TableObjectName(operation.Schema, operation.Table!, operation.Name)))
-                .Append(", ")
-                .Append(NStringLiteral(operation.NewName!))
-                .Append(", N'INDEX'");
-        }
-        else
-        {
-            builder.Append("ALTER INDEX ")
-                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name, operation.Schema))
-                .Append(" RENAME TO ")
-                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.NewName));
-        }
+        builder.Append("ALTER INDEX ")
+            .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Name, operation.Schema))
+            .Append(" RENAME TO ")
+            .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.NewName));
 
         builder.AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
         EndStatement(builder);
@@ -765,13 +690,13 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         MigrationCommandListBuilder builder)
     {
         var columnType = operation.ColumnType ?? GetColumnType(operation.Schema, operation.Table, operation.Name, operation, model);
-        if (_mode is KingbaseCompatibilityMode.MySql or KingbaseCompatibilityMode.Oracle)
+        if (_mode == KingbaseCompatibilityMode.MySql)
         {
             builder.Append("ALTER TABLE ")
                 .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(operation.Table, operation.Schema))
-                .Append(_mode == KingbaseCompatibilityMode.MySql ? " MODIFY COLUMN " : " MODIFY (");
+                .Append(" MODIFY COLUMN ");
             ColumnDefinition(operation.Schema, operation.Table, operation.Name, operation, model, builder);
-            builder.AppendLine(_mode == KingbaseCompatibilityMode.MySql ? ";" : ");");
+            builder.AppendLine(";");
             EndStatement(builder);
             AppendColumnComment(
                 operation.Schema,
@@ -796,7 +721,20 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
             EndStatement(builder);
             if (DefaultChanged(operation))
             {
-                AppendSqlServerDefaultChange(operation, table, column, columnType, builder);
+                builder.Append("ALTER TABLE ").Append(table)
+                    .Append(" ALTER COLUMN ").Append(column).Append(" ");
+                if (operation.DefaultValue is null && operation.DefaultValueSql is null)
+                {
+                    builder.Append("DROP DEFAULT");
+                }
+                else
+                {
+                    builder.Append("SET");
+                    DefaultValue(operation.DefaultValue, operation.DefaultValueSql, columnType, builder);
+                }
+
+                builder.AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
+                EndStatement(builder);
             }
             AppendColumnComment(
                 operation.Schema,
@@ -805,7 +743,8 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
                 operation.Comment,
                 false,
                 builder,
-                clearIfNull: operation.Comment is null && operation.OldColumn.Comment is not null);
+                clearIfNull: operation.Comment is null && operation.OldColumn.Comment is not null,
+                oldCommentExists: operation.OldColumn.Comment is not null);
             return;
         }
 
@@ -854,7 +793,8 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         string? schema,
         string table,
         string? comment,
-        MigrationCommandListBuilder builder)
+        MigrationCommandListBuilder builder,
+        bool? oldCommentExists = null)
     {
         if (comment is null)
         {
@@ -871,7 +811,7 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         }
         else if (_mode == KingbaseCompatibilityMode.SqlServer)
         {
-            AppendSqlServerComment(schema, table, column: null, comment, builder);
+            AppendSqlServerComment(schema, table, column: null, comment, oldCommentExists ?? false, builder);
             return;
         }
         else
@@ -923,7 +863,8 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         string? comment,
         bool alreadyInline,
         MigrationCommandListBuilder builder,
-        bool clearIfNull = false)
+        bool clearIfNull = false,
+        bool? oldCommentExists = null)
     {
         if (alreadyInline)
         {
@@ -943,7 +884,7 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
 
         if (_mode == KingbaseCompatibilityMode.SqlServer)
         {
-            AppendSqlServerComment(schema, table, name, comment, builder);
+            AppendSqlServerComment(schema, table, name, comment, oldCommentExists ?? false, builder);
             return;
         }
 
@@ -987,24 +928,21 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
     {
         var schemaLiteral = NStringLiteral(schema ?? string.Empty);
         var tableLiteral = NStringLiteral(table);
-        var levelKey = "N'SCHEMA', " + schemaLiteral
+        var arguments = "N'MS_Description', N'SCHEMA', " + schemaLiteral
             + ", N'TABLE', " + tableLiteral;
-        var levels = "@level0type = N'SCHEMA', @level0name = " + schemaLiteral
-            + ", @level1type = N'TABLE', @level1name = " + tableLiteral;
         if (name is not null)
         {
-            var columnLiteral = NStringLiteral(name);
-            levelKey += ", N'COLUMN', " + columnLiteral;
-            levels += ", @level2type = N'COLUMN', @level2name = " + columnLiteral;
+            arguments += ", N'COLUMN', " + NStringLiteral(name);
+        }
+        else
+        {
+            arguments += ", NULL, NULL";
         }
 
-        builder.AppendLine(
-                "IF EXISTS (SELECT 1 FROM sys.fn_listextendedproperty(N'MS_Description', "
-                + levelKey
-                + "))")
-            .Append("    EXEC sys.sp_dropextendedproperty @name = N'MS_Description', ")
-            .Append(levels)
-            .AppendLine(";");
+        builder.Append("CALL sys.sp_dropextendedproperty(")
+            .Append(arguments)
+            .Append(");")
+            .AppendLine();
         EndStatement(builder);
     }
 
@@ -1013,91 +951,35 @@ internal sealed class KingbaseMigrationsSqlGenerator : MigrationsSqlGenerator
         string table,
         string? column,
         string comment,
+        bool exists,
         MigrationCommandListBuilder builder)
     {
         var schemaName = schema ?? string.Empty;
         var schemaLiteral = NStringLiteral(schemaName);
         var tableLiteral = NStringLiteral(table);
         var valueLiteral = NStringLiteral(comment);
-        var level0 = "@level0type = N'SCHEMA', @level0name = " + schemaLiteral;
-        var level1 = "@level1type = N'TABLE', @level1name = " + tableLiteral;
-        var levels = level0 + ", " + level1;
-        var levelKey = "N'SCHEMA', " + schemaLiteral + ", N'TABLE', " + tableLiteral;
+        var arguments = "N'MS_Description', " + valueLiteral
+            + ", N'SCHEMA', " + schemaLiteral + ", N'TABLE', " + tableLiteral;
         if (column is not null)
         {
-            var columnLiteral = NStringLiteral(column);
-            levels += ", @level2type = N'COLUMN', @level2name = " + columnLiteral;
-            levelKey += ", N'COLUMN', " + columnLiteral;
+            arguments += ", N'COLUMN', " + NStringLiteral(column);
         }
-
-        builder.AppendLine(
-                "IF EXISTS (SELECT 1 FROM sys.fn_listextendedproperty(N'MS_Description', "
-                + levelKey
-                + "))")
-            .AppendLine(
-                "    EXEC sys.sp_updateextendedproperty @name = N'MS_Description', @value = "
-                + valueLiteral
-                + ", "
-                + levels
-                + ";")
-            .AppendLine("ELSE")
-            .Append(
-                "    EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = "
-                + valueLiteral
-                + ", "
-                + levels
-                + ";")
-            .AppendLine();
-        EndStatement(builder);
-    }
-
-    private string NStringLiteral(string value) => StringLiteral(value);
-
-    private void AppendSqlServerDefaultChange(
-        AlterColumnOperation operation,
-        string table,
-        string column,
-        string columnType,
-        MigrationCommandListBuilder builder)
-    {
-        var schema = operation.Schema ?? string.Empty;
-        var escapedTable = table.Replace("'", "''", StringComparison.Ordinal);
-        AppendSqlServerDefaultLookup(schema, operation.Table, operation.Name, builder);
-        AppendSqlServerDropDefaultConstraint(escapedTable, builder);
-        if (operation.DefaultValue is not null || operation.DefaultValueSql is not null)
+        else
         {
-            builder.Append("ALTER TABLE ").Append(table).Append(" ADD");
-            DefaultValue(operation.DefaultValue, operation.DefaultValueSql, columnType, builder);
-            builder.Append(" FOR ").Append(column).AppendLine(Dependencies.SqlGenerationHelper.StatementTerminator);
+            arguments += ", NULL, NULL";
         }
 
+        builder.Append("CALL sys.")
+            .Append(exists ? "sp_updateextendedproperty" : "sp_addextendedproperty")
+            .Append("(")
+            .Append(arguments)
+            .Append(");")
+            .AppendLine();
         EndStatement(builder);
     }
 
-    private void AppendSqlServerDefaultLookup(
-        string schema,
-        string table,
-        string column,
-        MigrationCommandListBuilder builder)
-    {
-        builder.AppendLine("DECLARE @ef_default sysname;")
-            .Append("SELECT @ef_default = dc.name FROM sys.default_constraints AS dc ")
-            .Append("JOIN sys.columns AS c ON c.object_id = dc.parent_object_id AND c.column_id = dc.parent_column_id ")
-            .Append("JOIN sys.tables AS t ON t.object_id = c.object_id ")
-            .Append("JOIN sys.schemas AS s ON s.schema_id = t.schema_id ")
-            .Append("WHERE s.name = ").Append(NStringLiteral(schema))
-            .Append(" AND t.name = ").Append(NStringLiteral(table))
-            .Append(" AND c.name = ").Append(NStringLiteral(column)).AppendLine(";");
-    }
-
-    private static void AppendSqlServerDropDefaultConstraint(
-        string escapedTable,
-        MigrationCommandListBuilder builder)
-    {
-        builder.Append("IF @ef_default IS NOT NULL EXEC(N'ALTER TABLE ").Append(escapedTable)
-            .Append(" DROP CONSTRAINT [' + REPLACE(@ef_default, N']', N']]') + N']');")
-            .AppendLine();
-    }
+    private string NStringLiteral(string value)
+        => _mode == KingbaseCompatibilityMode.SqlServer ? "N" + StringLiteral(value) : StringLiteral(value);
 
     private string StringLiteral(string value)
         => Dependencies.TypeMappingSource.FindMapping(typeof(string))!.GenerateSqlLiteral(value);

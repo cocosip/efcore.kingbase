@@ -85,11 +85,11 @@ internal sealed class KingbaseMemberTranslator : IMemberTranslator
         return _mode switch
         {
             KingbaseCompatibilityMode.PostgreSql => ExtractPostgreSql(operand, part),
-            KingbaseCompatibilityMode.MySql => Function(part.ToUpperInvariant(), [operand], typeof(int)),
+            KingbaseCompatibilityMode.MySql => ExtractPostgreSql(operand, part),
             KingbaseCompatibilityMode.Oracle => ExtractOracle(operand, part),
             KingbaseCompatibilityMode.SqlServer => _sqlExpressionFactory.Function(
                 "DATEPART",
-                [_sqlExpressionFactory.Constant(part), operand],
+                [_sqlExpressionFactory.Fragment(part), operand],
                 nullable: true,
                 argumentsPropagateNullability: [false, true],
                 typeof(int),
@@ -146,9 +146,9 @@ internal sealed class KingbaseMemberTranslator : IMemberTranslator
         => _mode switch
         {
             KingbaseCompatibilityMode.PostgreSql => Function("TIMEZONE", [_sqlExpressionFactory.Constant("UTC"), value], typeof(DateTime)),
-            KingbaseCompatibilityMode.Oracle => Function("SYS_EXTRACT_UTC", [value], typeof(DateTime)),
+            KingbaseCompatibilityMode.Oracle => Function("TIMEZONE", [_sqlExpressionFactory.Constant("UTC"), value], typeof(DateTime)),
             KingbaseCompatibilityMode.MySql => value,
-            KingbaseCompatibilityMode.SqlServer => Function("SWITCHOFFSET", [value, _sqlExpressionFactory.Constant("+00:00")], typeof(DateTimeOffset)),
+            KingbaseCompatibilityMode.SqlServer => Function("TIMEZONE", [_sqlExpressionFactory.Constant("UTC"), value], typeof(DateTime)),
             _ => throw new NotSupportedException($"Unsupported compatibility mode '{_mode}'.")
         };
 

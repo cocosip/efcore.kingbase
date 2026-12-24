@@ -164,6 +164,41 @@ internal sealed class KingbaseDateTimeMethodTranslator : IMethodCallTranslator
             return CastDateOnly(TimeStampAdd("DAY", amount, instance, typeof(DateTime)));
         }
 
+        if (type == typeof(TimeOnly))
+        {
+            var timeSeconds = _sqlExpressionFactory.Function(
+                "TIME_TO_SEC",
+                [instance],
+                nullable: true,
+                argumentsPropagateNullability: [true],
+                typeof(double),
+                MappingFor(typeof(double)));
+            var offsetSeconds = methodName == nameof(TimeOnly.AddHours)
+                ? Multiply(amount, 3600.0)
+                : Multiply(amount, 60.0);
+            var wrapped = _sqlExpressionFactory.Modulo(
+                _sqlExpressionFactory.Add(timeSeconds, offsetSeconds, MappingFor(typeof(double))),
+                _sqlExpressionFactory.Constant(86400.0, MappingFor(typeof(double))),
+                MappingFor(typeof(double)));
+            var interval = _sqlExpressionFactory.Function(
+                "MAKE_INTERVAL",
+                [
+                    _sqlExpressionFactory.Constant(0), _sqlExpressionFactory.Constant(0),
+                    _sqlExpressionFactory.Constant(0), _sqlExpressionFactory.Constant(0),
+                    _sqlExpressionFactory.Constant(0), _sqlExpressionFactory.Constant(0), wrapped
+                ],
+                nullable: true,
+                argumentsPropagateNullability: [false, false, false, false, false, false, true],
+                typeof(TimeSpan),
+                MappingFor(typeof(TimeSpan)));
+            return new SqlBinaryExpression(
+                ExpressionType.Add,
+                _sqlExpressionFactory.Constant(new TimeOnly(0, 0), MappingFor(typeof(TimeOnly))),
+                interval,
+                typeof(TimeOnly),
+                MappingFor(typeof(TimeOnly)));
+        }
+
         var seconds = methodName switch
         {
             nameof(DateTime.AddDays) => Multiply(amount, 86400.0),
@@ -182,17 +217,41 @@ internal sealed class KingbaseDateTimeMethodTranslator : IMethodCallTranslator
     {
         if (methodName == nameof(DateTime.AddYears))
         {
-            return AddMonths(_sqlExpressionFactory.Multiply(amount, _sqlExpressionFactory.Constant(12)), instance, type);
+            return AddOracleMonths(_sqlExpressionFactory.Multiply(amount, _sqlExpressionFactory.Constant(12)), instance, type);
         }
 
         if (methodName == nameof(DateTime.AddMonths))
         {
-            return AddMonths(amount, instance, type);
+            return AddOracleMonths(amount, instance, type);
         }
 
         if (type == typeof(DateOnly) && methodName == nameof(DateOnly.AddDays))
         {
             return new SqlBinaryExpression(ExpressionType.Add, instance, amount, type, MappingFor(type));
+        }
+
+        if (type == typeof(TimeOnly))
+        {
+            var timeOffsetSeconds = methodName == nameof(TimeOnly.AddHours)
+                ? Multiply(amount, 3600.0)
+                : Multiply(amount, 60.0);
+            var timeInterval = _sqlExpressionFactory.Function(
+                "MAKE_INTERVAL",
+                [
+                    _sqlExpressionFactory.Constant(0), _sqlExpressionFactory.Constant(0),
+                    _sqlExpressionFactory.Constant(0), _sqlExpressionFactory.Constant(0),
+                    _sqlExpressionFactory.Constant(0), _sqlExpressionFactory.Constant(0), timeOffsetSeconds
+                ],
+                nullable: true,
+                argumentsPropagateNullability: [false, false, false, false, false, false, true],
+                typeof(TimeSpan),
+                MappingFor(typeof(TimeSpan)));
+            return new SqlBinaryExpression(
+                ExpressionType.Add,
+                instance,
+                timeInterval,
+                typeof(TimeOnly),
+                MappingFor(typeof(TimeOnly)));
         }
 
         var seconds = methodName switch
@@ -221,9 +280,66 @@ internal sealed class KingbaseDateTimeMethodTranslator : IMethodCallTranslator
         string methodName,
         Type type)
     {
+        if (type == typeof(DateTimeOffset))
+        {
+            return AddPostgreSql(instance, amount, methodName, type);
+        }
+
+        if (type == typeof(TimeOnly))
+        {
+            var offsetSeconds = methodName == nameof(TimeOnly.AddHours)
+                ? Multiply(amount, 3600.0)
+                : Multiply(amount, 60.0);
+            var interval = _sqlExpressionFactory.Function(
+                "MAKE_INTERVAL",
+                [
+                    _sqlExpressionFactory.Constant(0), _sqlExpressionFactory.Constant(0),
+                    _sqlExpressionFactory.Constant(0), _sqlExpressionFactory.Constant(0),
+                    _sqlExpressionFactory.Constant(0), _sqlExpressionFactory.Constant(0), offsetSeconds
+                ],
+                nullable: true,
+                argumentsPropagateNullability: [false, false, false, false, false, false, true],
+                typeof(TimeSpan),
+                MappingFor(typeof(TimeSpan)));
+            return new SqlBinaryExpression(
+                ExpressionType.Add,
+                instance,
+                interval,
+                typeof(TimeOnly),
+                MappingFor(typeof(TimeOnly)));
+        }
+
         if (methodName == nameof(DateTime.AddYears))
         {
-            return DateAdd("year", amount, instance, type);
+            var added = DateAdd("year", amount, instance, type);
+            if (type == typeof(DateTime) || type == typeof(DateOnly))
+            {
+                var intMapping = MappingFor(typeof(int));
+                var originalMonth = _sqlExpressionFactory.Function(
+                    "DATEPART",
+                    [_sqlExpressionFactory.Fragment("month"), instance],
+                    nullable: true,
+                    argumentsPropagateNullability: [false, true],
+                    typeof(int),
+                    intMapping);
+                var addedMonth = _sqlExpressionFactory.Function(
+                    "DATEPART",
+                    [_sqlExpressionFactory.Fragment("month"), added],
+                    nullable: true,
+                    argumentsPropagateNullability: [false, true],
+                    typeof(int),
+                    intMapping);
+                var clamped = DateAdd(
+                    "day",
+                    _sqlExpressionFactory.Constant(-1, intMapping),
+                    added,
+                    type);
+                return _sqlExpressionFactory.Case(
+                    [new CaseWhenClause(_sqlExpressionFactory.NotEqual(addedMonth, originalMonth), clamped)],
+                    added);
+            }
+
+            return added;
         }
 
         if (methodName == nameof(DateTime.AddMonths))
@@ -282,15 +398,22 @@ internal sealed class KingbaseDateTimeMethodTranslator : IMethodCallTranslator
         return DateAdd("day", _sqlExpressionFactory.Convert(days, typeof(int), intMapping), step, type);
     }
 
-    private SqlExpression AddMonths(SqlExpression amount, SqlExpression instance, Type type)
+    private SqlExpression AddOracleMonths(SqlExpression months, SqlExpression instance, Type type)
     {
-        var result = _sqlExpressionFactory.Function(
-            "ADD_MONTHS",
-            [instance, _sqlExpressionFactory.Convert(amount, typeof(int), MappingFor(typeof(int)))],
+        var interval = _sqlExpressionFactory.Function(
+            "NUMTOYMINTERVAL",
+            [months, _sqlExpressionFactory.Constant("MONTH")],
             nullable: true,
-            argumentsPropagateNullability: [true, true],
-            type,
-            MappingFor(type));
+            argumentsPropagateNullability: [true, false],
+            typeof(TimeSpan),
+            MappingFor(typeof(TimeSpan)));
+        var resultType = type == typeof(DateOnly) ? typeof(DateTime) : type;
+        SqlExpression result = new SqlBinaryExpression(
+            ExpressionType.Add,
+            instance,
+            interval,
+            resultType,
+            MappingFor(resultType));
         return type == typeof(DateOnly)
             ? _sqlExpressionFactory.Convert(result, typeof(DateOnly), MappingFor(typeof(DateOnly)))
             : result;
@@ -314,7 +437,7 @@ internal sealed class KingbaseDateTimeMethodTranslator : IMethodCallTranslator
     private SqlExpression DateAdd(string unit, SqlExpression amount, SqlExpression instance, Type type)
         => _sqlExpressionFactory.Function(
             "DATEADD",
-            [_sqlExpressionFactory.Constant(unit), amount, instance],
+            [_sqlExpressionFactory.Fragment(unit), amount, instance],
             nullable: true,
             argumentsPropagateNullability: [false, true, true],
             type,

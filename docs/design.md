@@ -125,9 +125,11 @@ branch-owned progress tracker.
 
 ### 2.2 Findings about `KingbaseConnector`
 
-The inspected driver is the local `cocosip/kbconnector-dotnet` checkout at `v0.2.0` (commit
-`582ea1e`), matching the package published on NuGet at the baseline date (NuGet reports only
-`0.2.0`).
+The inspected driver is the local `cocosip/kbconnector-dotnet` checkout at `v0.2.1` (commit
+`50384c3`), referenced directly as `KingbaseConnector` `0.2.1`. Version `0.2.1` accepts
+unambiguous MySQL-mode quoted backslashes in its parameter planner (E267); the provider emits
+MySQL string literals in `E'...'` form so backslash content does not depend on the session's
+`NO_BACKSLASH_ESCAPES` setting.
 
 - Package: `KingbaseConnector`, preview status. Core assets target `netstandard2.0`,
   `netstandard2.1`, `net8.0`, `net9.0` and `net10.0`. An optional
@@ -221,7 +223,7 @@ driver's `Auto`-capable enum in EF configuration:
 | --- | --- | --- |
 | D1 | Branch per EF Core major; no cross-version runtime package | Proposed |
 | D2 | Provider-owned explicit mode enum; `Auto` is never accepted by EF configuration; all four concrete modes (`PostgreSql`, `Oracle`, `MySql`, `SqlServer`) are exposed and delivered together in P0 | Selected (user scope amendment) |
-| D3 | Consume `KingbaseConnector` through public APIs only; bounded dependency range `[0.2.0,0.3.0)` | Proposed |
+| D3 | Consume `KingbaseConnector` through public APIs only; direct exact dependency `0.2.1` | Proposed |
 | D4 | First stable line is EF Core 10; EF 9 and EF 8 are ported and accepted on their own branches | Proposed |
 | D5 | P0 targets all four compatibility modes together in one provider tree/package; each mode has its own SQL/type/DDL profile and live evidence and never falls back to PostgreSQL behavior | Selected (user scope amendment) |
 | D6 | One modification command per batch in P0; reject `MaxBatchSize > 1` | Proposed |
@@ -238,7 +240,6 @@ driver's `Auto`-capable enum in EF configuration:
 .github/workflows/ci-cd.yml
 Directory.Build.props
 Directory.Packages.props
-global.json
 Kingbase.EntityFrameworkCore.slnx
 README.md
 docs/
@@ -265,11 +266,16 @@ tests/
   Kingbase.EntityFrameworkCore.ToolingConsumer/   # standalone, dotnet ef CLI
   Kingbase.EntityFrameworkCore.LiveTests/        # standalone, opt-in
   TestUtilities/
+samples/
+  KingbaseProviderFeatureProbe/                   # manual flow probe, outside solution/CI
+  KingbaseProviderValidation/                    # manual dotnet ef migration validation
+  Shared/
 ```
 
-`LiveTests`, `PackageConsumer` and `ToolingConsumer` are intentionally outside the default
-solution so an ordinary solution run never requires database credentials, a real server or a
-previous pack. `TestUtilities` is test-only and must not flow into the provider package.
+`LiveTests`, `PackageConsumer`, `ToolingConsumer` and `samples/*` are intentionally outside the
+default solution (samples are also outside CI) so an ordinary solution run never requires
+database credentials, a real server or a previous pack. `TestUtilities` is test-only and must
+not flow into the provider package.
 
 ### 4.2 Layer responsibilities
 
@@ -340,7 +346,7 @@ one converts to the other.
   EF Core 8 branch: `net8.0`, `12.0`. All set `Nullable=enable`, `ImplicitUsings=disable`,
   `TreatWarningsAsErrors=true`, `Deterministic=true` and a branch-local `Version`.
 - The build SDK is independent of the target TFM. All branches use the `.slnx` solution format;
-  `global.json` does not pin a .NET 10 version and uses `rollForward: latestMajor`. Any installed
+  no `.NET 10` version is pinned in `global.json` (the file may be absent). Any installed
   .NET 10 SDK can build; the newer SDK can target
   `net8.0`, `net9.0` and `net10.0`, while `.NET 8` SDK tooling cannot read `.slnx`. EF 8 and
   EF 9 branches keep their matching TFM, EF package range and test runtime (`net8.0`/`net9.0`);
@@ -350,7 +356,7 @@ one converts to the other.
   - EF 8: `Microsoft.EntityFrameworkCore` and `.Relational` `[8.0.0,9.0.0)`, TFM `net8.0`.
   - EF 9: `[9.0.0,10.0.0)`, TFM `net9.0`.
   - EF 10: `[10.0.0,11.0.0)`, TFM `net10.0`.
-  - All lines: `KingbaseConnector` `[0.2.0,0.3.0)`.
+  - All lines: `KingbaseConnector` `0.2.1` (direct exact reference, no version range).
 - `Microsoft.EntityFrameworkCore.Design` is a compile-time/design-time dependency with
   `PrivateAssets=all`; it must not become a runtime dependency of the package. Consumers that
   run `dotnet ef` add the matching Design package themselves, as the package guide states.
@@ -373,27 +379,27 @@ one converts to the other.
 
 ### 4.5 Branch, CI/CD and release model
 
-- Develop EF Core 10 work on `efcore/10.0`; do not merge into `master` frequently. Merge
-  `efcore/10.0` into `master` when EF Core 10 features are nearly complete and EF Core 9/8 work
-  is about to start (or when the user explicitly directs a merge). When EF Core 11 development
-  begins, create a separate version branch for it; `efcore/10.0` then remains the maintenance
-  and release branch for EF Core 10.
+- Develop EF Core 10 work on `efcore/10.0`; local `dev` tracks the same delivery head. EF Core 9
+  and 8 are delivered on their own self-contained `efcore/9.0` and `efcore/8.0` branches.
+  `master` remains the stable snapshot and receives merges only when explicitly directed. When
+  EF Core 11 development begins, create a separate version branch for it; `efcore/10.0` then
+  remains the maintenance and release branch for EF Core 10.
 - Each `efcore/<major>.0` branch is self-contained and owns its provider, tests, docs, workflow
   and version. There is no cross-branch `ProjectReference`, linked provider source or shared
   compiled artifact that references EF internals.
 - Fixes and behavior are implemented on the owning branch first and ported deliberately to
   other active branches. Ports carry their own tests; an EF 10 pass is not evidence for EF 9 or
   EF 8.
-- `.github/workflows/ci-cd.yml` runs on pushes and pull requests to `efcore/**` and on version
-  tags. The branch run targets Windows and Ubuntu, installs the .NET 8/9/10 toolchains, builds
-  with an installed .NET 10 SDK so `.slnx` is supported, runs the default solution tests on the
-  branch's target runtime and verifies the packed package's contents.
+- `.github/workflows/ci-cd.yml` mirrors the `efcore.oceanbase` release workflow: pushes and pull
+  requests to `master`/`efcore/**`, manual dispatches and version tags trigger verification;
+  `dev` is excluded. Branch/PR runs target Windows and Ubuntu; tag runs target Windows only.
 - A stable release tag has the form `v<major>.<minor>.<patch>`, matches the branch's `Version`,
   and points to a commit on the corresponding `efcore/<major>.0` branch. The tag run executes
-  the isolated package consumer in addition to the branch checks.
-- Publishing uses NuGet Trusted Publishing only after the package ID/owner policy is configured
-  and an explicit release decision is recorded. Push, tag and publish operations are never
-  implied by local test or pack success.
+  the Windows verification and isolated package consumer in addition to the package checks.
+- A tag-gated `publish` job consumes the verified artifact through NuGet Trusted Publishing
+  (GitHub OIDC) only when the package ID/owner policy is configured and an explicit release
+  decision is recorded. Push, tag and publish operations are never implied by local test or
+  pack success; see §10.4 for the pipeline details.
 
 ### 4.6 Documentation ownership
 
@@ -401,10 +407,8 @@ one converts to the other.
 - [Feature matrix](feature-matrix.md) owns stable capability IDs, tiers, mode scope and
   acceptance criteria. It is not a status report.
 - [Development progress](development-progress.md) owns work items, dependencies, status and
-  evidence. Work is developed on `efcore/10.0`; `master` receives a merge only when EF Core 10
-  is nearly complete and EF Core 9/8 work is about to start, or when the user explicitly directs
-  it. After a new-major branch is split off, each branch maintains its own status. Never copy
-  another branch's pass record as acceptance.
+  evidence. Each version branch maintains its own status and evidence; `master` receives a merge
+  only when explicitly directed. Never copy another branch's pass record as acceptance.
 - A contract change updates the design or feature matrix first, then the progress mapping.
   Per-feature temporary reports and daily logs are not added; raw evidence goes to ignored
   `artifacts/`.
@@ -611,6 +615,10 @@ Additional rules:
   quotes, backslashes, newlines and non-ASCII text. Generated literals must not depend on a
   mutable session setting; the required server/session assumption is verified on live
   conformance tests or the unsupported setting is rejected.
+- PostgreSQL and MySQL modes generate string literals in `E'...'` escape-string form (single
+  quotes doubled, backslashes doubled), so literal backslashes are independent of
+  `standard_conforming_strings` / `NO_BACKSLASH_ESCAPES`; other modes quote plain standard
+  literals with doubled quotes. Verified live with `KingbaseConnector` `0.2.1` (EV-080).
 - Parameter and type mapping for NULL sets the driver type/`DataTypeName` where `DbType` alone
   cannot identify the store type. Untyped null parameters are not sent.
 - Sensitive values are not added to provider logs, exception messages or cache keys. EF's own
@@ -673,6 +681,19 @@ Details:
   profile; otherwise they fail translation.
 - String matching uses the server's collation/case semantics. The provider does not emulate
   .NET culture or ordinal comparison in memory. LIKE wildcard escaping is generated and tested.
+- KingbaseES V9 Oracle compatibility mode collapses every empty string expression to NULL.
+  The provider therefore leaves `Trim`, `TrimStart`, `TrimEnd`, `Replace` and both `Substring`
+  overloads untranslated in Oracle mode (they can produce `""` in .NET but would silently
+  become NULL in server SQL). SQL predicates using them raise EF's standard translation error;
+  EF's permitted top-level client projection is not a server translation. The Oracle advertised
+  list is `Length`, `Contains`, `StartsWith`, `EndsWith`, `ToUpper`, `ToLower`,
+  `IndexOf(string)`, `string.IsNullOrEmpty` and `EF.Functions.Like`.
+- KingbaseES V9 SQL Server compatibility mode ignores trailing spaces in string equality and
+  `LEN` trims them, while SQL predicates must follow .NET string semantics. The provider uses
+  `CHAR_LENGTH` (which counts trailing spaces in this mode) for length, suffix and
+  `IsNullOrEmpty`, and guards generated string equality/inequality with a `CHAR_LENGTH`
+  comparison so inputs such as `"a"` and `"a "` remain distinct. Live tests cover these
+  comparisons and string functions.
 - Rounding must account for .NET midpoint modes and the difference between floating-point and
   numeric server operations. A method whose .NET rounding contract cannot be reproduced is not
   advertised.
@@ -690,6 +711,11 @@ Details:
   same command/connection/transaction, preferably `INSERT ... RETURNING`. If the declared
   server build requires the documented fallback, it uses a follow-up read on the same
   connection and transaction, never a new connection or a global `lastval()` assumption.
+- Stored computed-column DDL is not supported by the declared KingbaseES V9 SQL Server
+  compatibility profile (AS/PERSISTED and GENERATED forms fail with SQLSTATE 42601). In
+  `SqlServer` mode the provider rejects computed columns before any DDL in model validation,
+  script generation and `EnsureCreated`; it does not emulate them with client-side maintenance
+  or triggers. Other modes execute stored computed columns live.
 - Updates and deletes use original values in predicates. A concurrency token is part of the
   `WHERE` predicate; zero affected rows or a concurrency mismatch produces EF's standard
   `DbUpdateConcurrencyException`. Supported tokens are explicitly configured application
@@ -873,16 +899,16 @@ runtime callbacks are not yet wired before implementing them.
 
 | EF major | Branch | TFM | `LangVersion` | EF dependency range | Provider dependency | First version |
 | --- | --- | --- | --- | --- | --- | --- |
-| 8 | `efcore/8.0` | `net8.0` | `12.0` | `[8.0.0,9.0.0)` | `KingbaseConnector [0.2.0,0.3.0)` | `8.0.0` |
-| 9 | `efcore/9.0` | `net9.0` | `13.0` | `[9.0.0,10.0.0)` | `KingbaseConnector [0.2.0,0.3.0)` | `9.0.0` |
-| 10 | `efcore/10.0` | `net10.0` | `latest` | `[10.0.0,11.0.0)` | `KingbaseConnector [0.2.0,0.3.0)` | `10.0.0` |
+| 8 | `efcore/8.0` | `net8.0` | `12.0` | `[8.0.0,9.0.0)` | `KingbaseConnector 0.2.1` | `8.0.0` |
+| 9 | `efcore/9.0` | `net9.0` | `13.0` | `[9.0.0,10.0.0)` | `KingbaseConnector 0.2.1` | `9.0.0` |
+| 10 | `efcore/10.0` | `net10.0` | `latest` | `[10.0.0,11.0.0)` | `KingbaseConnector 0.2.1` | `10.0.0` |
 
 The first package version matches the EF major and starts at `.0.0`; fixes advance the provider
 patch/minor within that major. Package assets contain only the branch's matching TFM. No
 provider package has a `netstandard` or multi-EF asset.
 
 The build SDK is not part of the package contract: all branches build with an installed .NET 10
-SDK (`.slnx` support; `global.json` does not pin a version), while tests execute on the branch's target runtime (`net8.0` for EF 8,
+SDK (`.slnx` support; no `global.json` version pin), while tests execute on the branch's target runtime (`net8.0` for EF 8,
 `net9.0` for EF 9, `net10.0` for EF 10). Installing only the oldest SDK on an older branch is
 not a supported build setup.
 
@@ -897,7 +923,7 @@ against each target EF major's official APIs and the selected patch before porti
 | Primitive collection parameters | Version-specific parameter dictionary/translation APIs; test the selected 8.x patch | `EF.Constant`/`EF.Parameter` and collection translation modes; verify signatures | EF 10 parameter-processing/caching pipeline and collection options; do not assume EF 9 signatures |
 | Bulk DML setters | Expression-tree setters | Expression-tree setters | Lambda/action setters (`ExecuteUpdate`/`ExecuteDelete` construction differs) |
 | Seeding and migration locks | No `UseSeeding`/`UseAsyncSeeding` and no `IMigrationsDatabaseLock`; document the serialized-migration/`HasData` contract | Seeding callbacks and `IMigrationsDatabaseLock` available | Same interfaces as 9; verify patch behavior |
-| Compiled queries / AOT | Out of P0/P1 scope | Experimental precompiled query support considered only under a bounded P1 profile | Precompiled queries/AOT considered only under a bounded P1 profile |
+| Compiled queries / AOT | Out of scope; explicitly not supported | Experimental in EF; explicitly not delivered (`QRY-09` excluded) | Experimental in EF; explicitly not delivered (`QRY-09` excluded) |
 | EF internals | Version-local; no shared source across branches | Version-local; independent registration and translator signatures | Version-local; independent registration and translator signatures |
 
 EF 10 is implemented first. Once the first vertical slice exists, EF 9 and EF 8 branches may be
@@ -970,9 +996,19 @@ PostgreSQL behavior.
 - **Oracle mode (P0, `MODE-01`):** evaluate Oracle-style quoting/case, type names and mappings
   on Kingbase (for example numeric/text/temporal types), NULL/empty-string semantics,
   pagination, generated-value readback, sequences/identity, DDL/migration locking and
-  function translations. These are verification items, not assumed capabilities.
-- **MySQL mode (P0, `MODE-02`) and SQL Server mode (P0, `MODE-03`):** each requires the same
-  independent gate and is scheduled with the rest of P0 in the same provider tree.
+  function translations. These are verification items, not assumed capabilities. The declared
+  V9 Oracle-mode profile represents empty strings as NULL (a required text column rejects an
+  empty value with SQLSTATE 23502, and `TRIM('   ')`/`SUBSTR('abc',1,0)` return NULL), so
+  string-returning transforms that can produce an empty result are not advertised in Oracle
+  mode and fail translation in SQL predicates instead of returning NULL.
+- **MySQL mode (P0, `MODE-02`):** requires the same independent gate and is scheduled with the
+  rest of P0 in the same provider tree.
+- **SQL Server mode (P0, `MODE-03`):** requires the same independent gate. On the declared V9
+  profile, string equality/ordering ignores trailing spaces and `LEN` trims them; the provider
+  compensates with `CHAR_LENGTH`-based length and equality SQL as described in §6.5. Stored
+  computed-column DDL is unavailable on the declared server profile (probed `AS`, `PERSISTED`,
+  `STORED`, `VIRTUAL` and `GENERATED ... AS` forms all fail with SQLSTATE 42601); computed
+  columns are rejected before DDL rather than emulated or inherited from another mode.
 - All modes use `KingbaseConnector`'s PG-wire transport, but protocol equality is not SQL
   dialect equivalence. Provider SQL generation and validation must still be mode-specific.
 
@@ -985,17 +1021,18 @@ PostgreSQL behavior.
 | Unit | `Kingbase.EntityFrameworkCore.UnitTests` | Options validation, mode normalization, cache identity, type mappings, literal/parameter generation, SQL fragment/DDL assertions and negative model validation; no server required |
 | Functional relational | `Kingbase.EntityFrameworkCore.FunctionalTests` | Model building, query SQL shape, update command shape, migration command generation, script generation, service-graph execution and reader materialization with controlled test commands; offline tests prove shape, not server behavior |
 | Official specification | `Kingbase.EntityFrameworkCore.SpecificationTests` | Selected official `Microsoft.EntityFrameworkCore.Relational.Specification.Tests` families matched to the branch EF version; record selected classes and justified skips. Offline model-building tests do not establish runtime support. |
-| Package consumer | `Kingbase.EntityFrameworkCore.PackageConsumer` | Standalone project restores the packed provider nupkg from a local feed plus public NuGet dependencies only, verifies package metadata/assets and executes a minimal CRUD/script scenario. No provider `ProjectReference`. |
+| Package consumer | `Kingbase.EntityFrameworkCore.PackageConsumer` | Standalone project restores the packed provider nupkg from a local feed plus public NuGet dependencies only, verifies package metadata/assets and runs an offline smoke check of options, query SQL and create-script shape. No provider `ProjectReference`, database connection or CRUD. |
 | Tooling consumer | `Kingbase.EntityFrameworkCore.ToolingConsumer` | Standalone project runs `dotnet ef migrations add/script/database update` and `dbcontext scaffold` against the packed provider package. |
-| Live | `Kingbase.EntityFrameworkCore.LiveTests` | Opt-in, real KingbaseES V9 PostgreSQL-mode server tests for capabilities whose semantics depend on the server. Not in the default solution. |
+| Live | `Kingbase.EntityFrameworkCore.LiveTests` | Opt-in, real KingbaseES V9 server tests across all four explicit compatibility modes for capabilities whose semantics depend on the server. Not in the default solution. |
+| Manual samples | `samples/KingbaseProviderFeatureProbe`, `samples/KingbaseProviderValidation` | Standalone manual end-to-end probes with rich entity/types scenarios and real `dotnet ef` migration generation/apply/rollback flows. Not in the default solution or CI; verify current branch flows and are not a substitute for feature/live/package/tooling gates. |
 
 ### 10.2 Live database acceptance
 
 - Live tests are enabled only by an explicit environment switch (`KINGBASE_RUN_LIVE_TESTS=1` on
   the implementation) and load connection strings from .NET User Secrets ID
-  `Kingbase.EntityFrameworkCore.LiveTests`, keys `ConnectionStrings:KingbasePostgreSql` for the
-  P0 profile. Connection strings include `Compatibility Mode=PostgreSql`; credentials and full
-  strings never appear in tracked files or logs.
+  `Kingbase.EntityFrameworkCore.LiveTests`, keys `ConnectionStrings:Kingbase<Mode>` for the four
+  P0 mode profiles. Connection strings include the matching explicit `Compatibility Mode=<Mode>`;
+  credentials and full strings never appear in tracked files or logs.
 - Each run records an environment fingerprint: branch/revision, provider/EF/driver versions,
   client TFM/runtime, OS, server version/build, compatibility mode, TLS profile and the
   authorized database/schema scope. Missing infrastructure is recorded as unverified, never
@@ -1009,9 +1046,9 @@ PostgreSQL behavior.
   savepoints and isolation; schema guard, EnsureCreated/CreateTables/CreateScript;
   migrations up/down/idempotent application and lock behavior; scaffold model/CLI; and the
   chosen package/tooling consumer smoke tests.
-- The driver must have a compatible version range (`[0.2.0,0.3.0)` for P0). If a driver defect
-  blocks a test, record it with the failing public API and server evidence; do not work around
-  it through private driver APIs or a different driver.
+- The driver must be the tested `KingbaseConnector` `0.2.1` package (direct exact reference, not
+  a range). If a driver defect blocks a test, record it with the failing public API and server
+  evidence; do not work around it through private driver APIs or a different driver.
 
 ### 10.3 Package and tooling consumers
 
@@ -1028,20 +1065,31 @@ PostgreSQL behavior.
 
 ### 10.4 CI/CD verification
 
-- On `efcore/**` pushes and pull requests, run a Windows + Ubuntu matrix with the .NET 8/9/10
-  toolchains installed and an installed .NET 10 build SDK (not pinned by `global.json`): restore, build the default
-  solution in Release with warnings as errors, run default offline tests on the branch target
-  runtime, pack a validation version, inspect package contents/dependency ranges and run
-  package-format checks.
-- Live tests and standalone consumers are not part of ordinary branch CI unless the repository
-  has the authorized environment/feed. Their acceptance evidence is recorded by task/gate in
-  the [progress tracker](development-progress.md).
-- On a stable version tag, validate that `Version` is stable SemVer, the tag is `v<Version>`,
-  and the tagged commit belongs to the matching `efcore/<major>.0` branch; run the release
-  verification, the isolated PackageConsumer and upload the verified package. A separate job
-  publishes only after the package/owner policy and explicit authorization exist.
-- P0 branch runs must not depend on live servers or credentials. Any workflow status is
-  evidence only for the OS/TFM/commit it ran on.
+- `.github/workflows/ci-cd.yml` follows the `efcore.oceanbase` CI/CD model: pushes and pull
+  requests to `master`/`efcore/**` plus `workflow_dispatch` trigger verification; the `dev`
+  branch is excluded and only a matching stable tag publishes.
+- Every verify job installs the .NET 8/9/10 toolchains (with .NET 10 SDK for `.slnx`) and
+  Python 3.12, pins `KingbasePackagePrefix=Sharp` and `NuGetAuditMode=all`, and runs Release
+  solution tests serially. Non-tag runs resolve the manifest `Version` and pack a validation
+  version `<Version>-ci.<run_number>.<run_attempt>`; tag runs use the stable manifest version.
+  Every run verifies package id/version/TFM/dependencies/README and the 40-character git source
+  revision recorded in nuspec metadata, and runs the Python verifier self-tests.
+- A stable release tag must be `v<major>.<minor>.<patch>`, match the manifest version, and
+  point to a commit that is an ancestor of `origin/efcore/<major>.0`. `eng/verify_release.py`
+  enforces the tag/version/branch/ancestry contract; `eng/verify_package.py --version ...
+  --source-revision ...` enforces package identity and provenance. The Windows-only tag verify
+  run also restores and executes the isolated `PackageConsumer` against the candidate package
+  in `artifacts/release` with an isolated restore cache, then uploads the verified `.nupkg` as
+  the `nuget-package` artifact. `ToolingConsumer` remains a separate local tooling gate.
+- The tag-gated `publish` job runs on Ubuntu after `verify`, downloads the single verified
+  artifact, obtains a short-lived key through `NuGet/login@v1` (OIDC) and pushes to NuGet.org.
+  The NuGet Trusted Publishing policy must authorize repository `cocosip/efcore.kingbase`,
+  workflow `ci-cd.yml`, owner `virtual` and package `Sharp.Kingbase.EntityFrameworkCore`.
+  Local build/test/pack success neither executes hosted CI nor authorizes push, tag or publish.
+- Live tests, live tooling and manual samples stay opt-in outside ordinary CI; they require
+  authorized database credentials/environment and are recorded separately in the
+  [progress tracker](development-progress.md). P0 branch runs must not depend on live servers or
+  credentials. Any workflow status is evidence only for the OS/TFM/commit it ran on.
 
 ## 11. Delivery Sequence and Risks
 
@@ -1055,23 +1103,24 @@ The detailed work breakdown, dependencies, status and evidence live in the
 | M0 | Design and feature baseline | This design, feature matrix and initial progress plan reviewed; proposed decisions/prerequisites resolved |
 | M1 | EF 10 scaffold and vertical slice | On `efcore/10.0`: Release build, options/connection basic flow and a live PostgreSQL-mode CRUD/readback smoke pass with offline SQL assertions |
 | M2 | EF 10 P0 implementation and offline verification | Every P0 feature implemented for EF 10 with its required offline unit/relational/SQL/script/specification evidence and documented limits; live-required acceptance remains pending where applicable |
-| M3 | EF 10 live, tooling, package and CI acceptance | Every EF 10 feature acceptance criterion, including the live PostgreSQL-mode suite, plus PackageConsumer, ToolingConsumer and hosted CI gates pass on the declared profile |
+| M3 | EF 10 live, tooling, package and CI acceptance | Every declared EF 10 feature acceptance criterion (41 P0 + 15 applicable promoted P1/P2; `QRY-09` excluded), including the live four-mode suite, plus PackageConsumer, ToolingConsumer and hosted CI gates pass on the declared profiles |
 | M4 | EF 9 and EF 8 independent delivery | Each branch has its own complete tree, ported P0 features, tests, package/tooling/live evidence and documented version differences |
 | M5 | Release readiness | All P0 gates pass per branch, feature/progress docs are consistent, package/version/tag checks pass and explicit release authorization is recorded |
 
-P1 work (Oracle mode, retries, ambient transactions, native types, batching, compiled
-models/proxies, sequences, views/advanced reverse engineering, keyless/query-only mappings,
-seeding callbacks, named filters, migration bundles, precompiled queries/AOT) starts only
-after P0 scope is explicitly re-prioritized. P2 items (MySQL/SQL Server modes, stored-procedure
-write mappings, COPY/LOB paths and `HasDbFunction`/user-defined-function mappings) remain
-unscheduled.
+All 16 P1/P2 items were promoted to active EF Core 10.0.0 scope by user decision on
+2026-12-23; on 2026-12-24 the user excluded QRY-09 (NativeAOT/trimming and precompiled
+queries) on all branches because Microsoft documents it as experimental. The 15 applicable
+promoted rows are accepted with per-mode offline/live evidence (EV-090 through EV-103).
+Hosted CI and release
+publication remain separate gates; EF Core 8/9 delivery remains unscheduled until the EF Core 10
+release decision.
 
 ### 11.2 Risks and mitigations
 
 | Risk | Impact | Mitigation / trigger |
 | --- | --- | --- |
 | Kingbase server SQL/semantics differ from assumptions | Wrong SQL, DDL or results | Treat baseline mappings/functions as unverified until declared-profile live tests; fail clearly and update design/matrix when evidence differs; no reuse of PG assumptions in other modes |
-| `KingbaseConnector` is preview and may change | Public API/behavior drift | Bounded `[0.2.0,0.3.0)` dependency, package-consumer restore test, driver issue/API gap recorded as proposal; do not access internals |
+| `KingbaseConnector` is preview and may change | Public API/behavior drift | Direct exact `0.2.1` dependency, package-consumer restore test, driver issue/API gap recorded as proposal; do not access internals |
 | EF internal APIs vary by major/patch | Porting breakage or missing features | Independent branches, branch-owned tests, pin tested patch set, revalidate differences against official APIs, justified suppressions only |
 | Concurrent migration/lock support | Corruption/duplicate DDL | EF 9/10 server-session lock with failure-not-unlocked test; EF 8 serialized runner documented and enforced as a limitation |
 | Live environment or package ownership unavailable | Acceptance/publication cannot be evidenced | Track as open prerequisites; no pass claim or publish without environment/authorization; use offline work meanwhile |
@@ -1113,7 +1162,7 @@ Driver:
 - [Driver design, including EF Core boundaries](https://github.com/cocosip/kbconnector-dotnet/blob/master/docs/kbconnector-design.md)
 - [Driver feature guide](https://github.com/cocosip/kbconnector-dotnet/blob/master/docs/feature-guide.md)
 - [Driver development progress and evidence boundaries](https://github.com/cocosip/kbconnector-dotnet/blob/master/docs/kbconnector-development-progress.md)
-- NuGet package index checked at baseline: `https://api.nuget.org/v3-flatcontainer/kingbaseconnector/index.json` reports `0.2.0`.
+- NuGet package index: `https://api.nuget.org/v3-flatcontainer/kingbaseconnector/index.json` reports `0.2.0` and `0.2.1`.
 
 EF Core official guidance:
 
@@ -1124,3 +1173,103 @@ EF Core official guidance:
 - Per-version [EF Core 8 what's new](https://learn.microsoft.com/ef/core/what-is-new/ef-core-8.0/whatsnew),
   [EF Core 9 what's new](https://learn.microsoft.com/ef/core/what-is-new/ef-core-9.0/whatsnew) and
   [EF Core 10 what's new](https://learn.microsoft.com/ef/core/what-is-new/ef-core-10.0/whatsnew)
+
+## 12. Active P1/P2 Promotion (EF Core 10.0.0)
+
+By user decision on 2026-12-23, every P1 and P2 feature in the matrix is active EF Core 10.0.0
+scope in all four concrete compatibility modes. The four accepted mode limitations recorded in
+§9 (SQL Server stored computed columns rejected before DDL, Oracle empty-string semantics and
+untranslated empty-producing string transforms, SQL Server trailing-space compensation, and
+PostgreSQL-only non-finite floating literals) remain declared profile limits and must be stated in
+the release notes.
+
+Design rules for the promoted features:
+
+- Reuse EF Core 10 relational/public extension points for TPT/TPC/entity splitting, keyless and
+  query-only mappings, named filters, seeding callbacks, compiled models/proxies and migration
+  bundles; add provider SQL/DDL only where the mode dialect differs, with clear pre-execution
+  rejection for unsupported server/profile shapes.
+- Retry and ambient transactions are explicit opt-ins. Retry uses bounded attempts/delay and an
+  explicit KingbaseES SQLSTATE allowlist; cancellation, unknown commit outcomes, migrations/DDL
+  and non-allowlisted failures never retry. Ambient support is single-resource only; distributed
+  transactions remain unsupported.
+- Modification batching is opt-in and preserves generated-value readback, concurrency checks,
+  failure rollback and single-command default behavior.
+- Sequences, advanced reverse engineering, native type families, stored-procedure writes, COPY/LOB
+  paths and UDF/TVF mappings each require their own public contract and live evidence per mode.
+  No family is advertised from another mode's evidence; unsupported server/profile families fail
+  clearly before execution rather than guessing or silently degrading.
+- Manual samples remain outside the default solution and CI; feature acceptance still requires
+  unit/functional/specification tests plus live tests on all four modes.
+
+## 13. Promoted Feature Implementation Contracts (EF Core 10.0.0)
+
+- **MOD-04/MOD-05/QRY-08:** TPT, TPC, entity splitting, keyless view/query-only mappings and
+  EF 10 named filters use EF relational metadata/conventions. Keyless and view entities are
+  read-only for `SaveChanges`, excluded from joined-table write batching, and provider DDL never
+  creates view internals. Live coverage includes named-filter disabling/dynamic values, TPT/TPC,
+  entity splitting and keyless views in all modes.
+- **UPD-05:** `EnableKingbaseBatching(maxBatchSize)` is opt-in (2..1000); default remains one
+  modification command per batch. The batch preserves affected-row/read-back and rollback on a
+  failing batch. `MaxBatchSize <= 0` or `> 1000` is rejected.
+- **TXN-04:** `EnableKingbaseRetryOnFailure(maxRetryCount, maxRetryDelay)` is opt-in. Only
+  SQLSTATE `40001`/`40P01` are retryable; cancellation, connection loss (`08006`), other
+  SQLSTATEs, timeout exceptions and migration/DDL commands are never replayed. Unknown commit
+  outcomes are never replayed.
+- **TXN-05:** Ambient `TransactionScope` is honored through the driver's single-resource
+  enlistment/transaction pipeline. Distributed/two-phase transactions remain unsupported.
+- **ADV-01:** `UseKingbaseHiLo` creates a model sequence convention and sequence-backed
+  non-temporary generator. Sequence migration operations are schema-scoped; raw migration SQL
+  and unsupported schema scopes use the schema guard. `nextval('"schema"."sequence"')` is used
+  on all four modes.
+- **QRY-09 (explicitly not supported):** NativeAOT/trimming and precompiled queries are
+  experimental in EF Core 8/9/10 and not suited for production. By user decision on
+  2026-12-24 AOT is excluded on every branch: no NativeAOT sample, provider precompiled-query
+  hooks, package claim or acceptance is provided.
+- **ADV-02:** Lazy proxies are opt-in via `UseLazyLoadingProxies()` on non-sealed entities with
+  virtual navigations; live loading/collection probes pass all modes. Compiled-model mode
+  validation is performed when the compiled model is supplied in `CoreOptionsExtension.Model`
+  and when a relational command targets a context model whose type mappings were generated
+  for another Kingbase compatibility mode. The command-time check runs before command
+  creation/opening/execution, so an auto-discovered compiled model generated for one mode
+  fails clearly before commands execute.
+  Regular EF 10 `dotnet ef dbcontext optimize` output is metadata-only and initializes its
+  runtime dependencies after options validation, so the provider records
+  `Kingbase:CompatibilityMode` as a finalizing model annotation and validates that
+  annotation without touching type mappings during options validation; the annotation is
+  also checked at command creation for auto-discovered models. Type-mapping mismatch
+  validation remains as a fallback for models that embed provider mappings.
+- **ADV-03:** Reverse engineering reads views as `DatabaseView` (keyless), reports and skips
+  expression indexes rather than guessing, preserves representable filtered/descending indexes,
+  records check constraints and non-default FK `ON UPDATE` as metadata annotations with
+  warnings, and reads sequences. Provider DDL does not create views, enum, composite or domain
+  types.
+- **ADV-04:** Explicit native mappings: `json`/`jsonb` for `string`; range types for
+  `KingbaseRange`; one-dimensional baseline primitive arrays via `.HasColumnType("integer[]")` etc.;
+  `UseKingbaseEnum`, `UseKingbaseComposite` and `UseKingbaseDomain`. Enum/composite types
+  require a supplied `KingbaseConnection` from a `KingbaseDataSource` whose public
+  `TypeMappings` registry maps the exact schema-qualified server type. Domain mappings use the
+  underlying baseline provider type. Arrays use the driver catalog type name (`_int4` etc.) for
+  typed parameters; SQL Server-mode DDL emits that catalog name because server syntax rejects
+  `integer[]` there. JSON mappings are excluded from SQL Server trailing-space `CHAR_LENGTH`
+  rewriting. Enum/composite SQL literals are rejected; use parameters. Provider does not
+  create/drop native types/domains; they are pre-provisioned schema objects.
+- **ADV-05:** Input-only stored-procedure insert/update/delete mappings keep the text `CALL`
+  path with input parameters and EF transaction ownership. When output parameters,
+  input-output parameters, return values, result columns or non-input directions are mapped,
+  the provider relational command rewrites the marked EF call to
+  `DbCommand.CommandType = StoredProcedure` with the routine name and stored-procedure parameter
+  names, and EF propagates result columns and output parameters. Live four-mode coverage
+  includes input-only insert/update/delete plus output-parameter (`p_total`) and result-column
+  (`p_note`) round-trips. Known server limits: SQL Server-mode `CALL` `INOUT` procedures return
+  no row; MySQL-mode SQL-language OUT functions are rejected with SQLSTATE 42P13 while
+  PL/pgSQL OUT routines work. `ReturnValue` mapping is not separately tested.
+- **ADV-06:** Public `KingbaseBulkExtensions` methods run binary/text COPY and large-object
+  streaming through the EF context's connection and transaction. Caller-supplied COPY commands
+  are raw SQL escape hatches. EF opens/closes only a connection it opened, preserves caller
+  state, passes cancellation, cancels incomplete COPY import, and does not swallow primary
+  errors. Large objects require an explicit healthy local `DbContext` transaction; the lease
+  owns the driver stream and EF connection lease until disposal.
+- **ADV-07:** `HasDbFunction` scalar/table-valued function mappings and provider
+  `EF.Functions.KingbaseLeft`, `KingbaseSplitPart`, `KingbaseConcatWs` translate to functions
+  and reject out-of-query evaluation. Provider DDL never creates user-defined functions.

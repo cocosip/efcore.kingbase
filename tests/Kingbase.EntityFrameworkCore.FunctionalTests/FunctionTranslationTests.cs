@@ -8,9 +8,9 @@ public sealed class FunctionTranslationTests
     public static IEnumerable<object[]> Modes()
     {
         yield return new object[] { KingbaseCompatibilityMode.PostgreSql, "MAKE_INTERVAL", "TIMEZONE", "STRPOS" };
-        yield return new object[] { KingbaseCompatibilityMode.Oracle, "ADD_MONTHS", "NUMTODSINTERVAL", "INSTR" };
+        yield return new object[] { KingbaseCompatibilityMode.Oracle, "NUMTOYMINTERVAL", "NUMTODSINTERVAL", "INSTR" };
         yield return new object[] { KingbaseCompatibilityMode.MySql, "TIMESTAMPADD", "LOCATE", "CAST(" };
-        yield return new object[] { KingbaseCompatibilityMode.SqlServer, "DATEADD", "CHARINDEX", "SUBSTRING" };
+        yield return new object[] { KingbaseCompatibilityMode.SqlServer, "DATEADD", "STRPOS", "SUBSTRING" };
     }
 
     [Theory]
@@ -25,16 +25,10 @@ public sealed class FunctionTranslationTests
             .UseKingbase(ConnectionString, mode)
             .Options);
         const string needle = "ab";
-        var sql = context.Entities
+        var query = context.Entities
             .Where(entity =>
                 entity.Name.ToUpper().Contains(needle)
                 && entity.Name.ToLower().StartsWith("a")
-                && entity.Name.Trim().EndsWith("b")
-                && entity.Name.TrimStart() != ""
-                && entity.Name.TrimEnd() != ""
-                && entity.Name.Replace("a", "b") != ""
-                && entity.Name.Substring(1) != ""
-                && entity.Name.Substring(1, 2) != ""
                 && entity.Name.IndexOf("a") >= 0
                 && !string.IsNullOrEmpty(entity.Name)
                 && entity.Name.Length > 1
@@ -56,8 +50,19 @@ public sealed class FunctionTranslationTests
                 && entity.Day.AddDays(1).Day > 0
                 && entity.Time.AddHours(1).Hour >= 0
                 && entity.Time.AddMinutes(1).Minute >= 0
-                && entity.UpdatedAt!.Value.AddDays(1).Day > 0)
-            .ToQueryString();
+                && entity.UpdatedAt!.Value.AddDays(1).Day > 0);
+        if (mode != KingbaseCompatibilityMode.Oracle)
+        {
+            query = query.Where(entity =>
+                entity.Name.Trim().EndsWith("b")
+                && entity.Name.TrimStart() != ""
+                && entity.Name.TrimEnd() != ""
+                && entity.Name.Replace("a", "b") != ""
+                && entity.Name.Substring(1) != ""
+                && entity.Name.Substring(1, 2) != "");
+        }
+
+        var sql = query.ToQueryString();
 
         Assert.Contains("SELECT", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(expectedTemporalMarker, sql, StringComparison.OrdinalIgnoreCase);
@@ -86,7 +91,7 @@ public sealed class FunctionTranslationTests
     }
 
     [Fact]
-    public void SqlServer_IsNullOrEmpty_uses_sentinel_length_to_preserve_whitespace()
+    public void SqlServer_IsNullOrEmpty_uses_character_length_to_preserve_whitespace()
     {
         using var context = new QueryContext(new DbContextOptionsBuilder<QueryContext>()
             .UseKingbase(ConnectionString, KingbaseCompatibilityMode.SqlServer)
@@ -94,8 +99,28 @@ public sealed class FunctionTranslationTests
 
         var sql = context.Entities.Where(entity => string.IsNullOrEmpty(entity.Name)).ToQueryString();
 
-        Assert.Contains("LEN(", sql, StringComparison.Ordinal);
-        Assert.Contains("+ N'.'", sql, StringComparison.Ordinal);
-        Assert.Contains("- 1", sql, StringComparison.Ordinal);
+        Assert.Contains("CHAR_LENGTH(", sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Oracle_empty_result_string_transforms_fail_translation_in_predicates()
+    {
+        using var context = new QueryContext(new DbContextOptionsBuilder<QueryContext>()
+            .UseKingbase(ConnectionString, KingbaseCompatibilityMode.Oracle)
+            .Options);
+
+        foreach (var query in new Func<IQueryable<QueryEntity>>[]
+        {
+            () => context.Entities.Where(entity => entity.Name.Trim() == "x"),
+            () => context.Entities.Where(entity => entity.Name.TrimStart() == "x"),
+            () => context.Entities.Where(entity => entity.Name.TrimEnd() == "x"),
+            () => context.Entities.Where(entity => entity.Name.Replace("a", "b") == "x"),
+            () => context.Entities.Where(entity => entity.Name.Substring(1) == "x"),
+            () => context.Entities.Where(entity => entity.Name.Substring(1, 2) == "x")
+        })
+        {
+            var exception = Assert.Throws<InvalidOperationException>(() => query().ToQueryString());
+            Assert.Contains("could not be translated", exception.Message, StringComparison.OrdinalIgnoreCase);
+        }
     }
 }

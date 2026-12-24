@@ -13,18 +13,27 @@ from verify_package import (  # noqa: E402
     validate_package,
 )
 
+SOURCE_REVISION = "a" * 40
 
-def nuspec(version: str = EXPECTED_VERSION, extra: str = "", dependency: str | None = None) -> str:
+
+def nuspec(
+    version: str = EXPECTED_VERSION,
+    extra: str = "",
+    dependency: str | None = None,
+    revision: str | None = SOURCE_REVISION,
+) -> str:
     dependencies = dependency if dependency is not None else """
-        <dependency id="KingbaseConnector" version="[0.2.0,0.3.0)" />
+        <dependency id="KingbaseConnector" version="0.2.1" />
         <dependency id="Microsoft.EntityFrameworkCore" version="[10.0.0,11.0.0)" />
         <dependency id="Microsoft.EntityFrameworkCore.Relational" version="[10.0.0,11.0.0)" />"""
+    repository = f'<repository type="git" commit="{revision}" />' if revision is not None else ""
     return f"""<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
   <metadata>
     <id>{EXPECTED_ID}</id>
     <version>{version}</version>
     <readme>README.md</readme>
+    {repository}
     <dependencies>
       <group targetFramework="net10.0">{dependencies}{extra}</group>
     </dependencies>
@@ -36,10 +45,15 @@ README = "KingbaseCompatibilityMode: PostgreSql Oracle MySql SqlServer"
 
 
 def write_package(path: Path, **overrides: str | None) -> Path:
+    nuspec_overrides = {
+        key: value
+        for key, value in overrides.items()
+        if key in ("version", "extra", "dependency", "revision")
+    }
     entries = {
         "_rels/.rels": b"<Relationships />",
         "[Content_Types].xml": b"<Types />",
-        f"{EXPECTED_ID}.nuspec": nuspec(**{k: v for k, v in overrides.items() if k in ("version", "extra", "dependency")}).encode(),
+        f"{EXPECTED_ID}.nuspec": nuspec(**nuspec_overrides).encode(),
         "README.md": overrides.get("readme", README).encode(),
         "lib/net10.0/Kingbase.EntityFrameworkCore.dll": b"MZ" + b"\0" * 64,
         "lib/net10.0/Kingbase.EntityFrameworkCore.xml": (
@@ -61,6 +75,25 @@ class VerifyPackageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             package = write_package(Path(directory) / "candidate.nupkg")
             self.assertIn("Package verification passed", validate_package(package))
+            self.assertIn(
+                "Package verification passed",
+                validate_package(package, expected_source_revision=SOURCE_REVISION),
+            )
+
+    def test_accepts_ci_version_with_matching_source_revision(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            package = write_package(
+                Path(directory) / "candidate.nupkg",
+                version=f"{EXPECTED_VERSION}-ci.42.1",
+            )
+            self.assertIn(
+                "Package verification passed",
+                validate_package(
+                    package,
+                    expected_version=f"{EXPECTED_VERSION}-ci.42.1",
+                    expected_source_revision=SOURCE_REVISION,
+                ),
+            )
 
     def assert_rejected(self, path: Path, fragment: str) -> None:
         with self.assertRaises(PackageVerificationError) as raised:
@@ -71,10 +104,25 @@ class VerifyPackageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             self.assert_rejected(write_package(Path(directory) / "bad.nupkg", version="10.0.1"), "version")
 
+    def test_rejects_source_revision_mismatch_missing_or_malformed(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            wrong = write_package(Path(directory) / "wrong.nupkg", revision="b" * 40)
+            with self.assertRaises(PackageVerificationError) as raised:
+                validate_package(wrong, expected_source_revision=SOURCE_REVISION)
+            self.assertIn("source revision", str(raised.exception))
+            missing = write_package(Path(directory) / "missing.nupkg", revision=None)
+            with self.assertRaises(PackageVerificationError) as raised:
+                validate_package(missing, expected_source_revision=SOURCE_REVISION)
+            self.assertIn("source revision", str(raised.exception))
+            good = write_package(Path(directory) / "good.nupkg")
+            with self.assertRaises(PackageVerificationError) as raised:
+                validate_package(good, expected_source_revision="not-a-commit")
+            self.assertIn("invalid expected source revision", str(raised.exception))
+
     def test_rejects_design_dependency(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             bad_dependency = """
-        <dependency id="KingbaseConnector" version="[0.2.0,0.3.0)" />
+        <dependency id="KingbaseConnector" version="0.2.1" />
         <dependency id="Microsoft.EntityFrameworkCore" version="[10.0.0,11.0.0)" />
         <dependency id="Microsoft.EntityFrameworkCore.Relational" version="[10.0.0,11.0.0)" />
         <dependency id="Microsoft.EntityFrameworkCore.Design" version="[10.0.0,11.0.0)" />"""

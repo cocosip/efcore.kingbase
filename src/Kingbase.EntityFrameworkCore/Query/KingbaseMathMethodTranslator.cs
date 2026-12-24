@@ -71,7 +71,7 @@ internal sealed class KingbaseMathMethodTranslator : IMethodCallTranslator
         var fraction = Abs(_sqlExpressionFactory.Subtract(value, truncated), mapping);
         var integerPart = Abs(truncated, mapping);
         var two = _sqlExpressionFactory.Constant(2m, mapping);
-        var remainder = _mode == KingbaseCompatibilityMode.Oracle
+        var remainder = _mode is KingbaseCompatibilityMode.Oracle or KingbaseCompatibilityMode.SqlServer
             ? _sqlExpressionFactory.Function(
                 "MOD",
                 [integerPart, two],
@@ -114,18 +114,20 @@ internal sealed class KingbaseMathMethodTranslator : IMethodCallTranslator
         => _mode switch
         {
             KingbaseCompatibilityMode.MySql => _sqlExpressionFactory.Function(
-                "TRUNCATE",
-                [value, _sqlExpressionFactory.Constant(0)],
+                "TRUNC",
+                [value],
                 nullable: true,
-                argumentsPropagateNullability: [true, false],
+                argumentsPropagateNullability: [true],
                 mapping.ClrType,
                 mapping),
-            KingbaseCompatibilityMode.SqlServer => _sqlExpressionFactory.Function(
-                "ROUND",
-                [value, _sqlExpressionFactory.Constant(0), _sqlExpressionFactory.Constant(1)],
-                nullable: true,
-                argumentsPropagateNullability: [true, false, false],
-                mapping.ClrType,
+            KingbaseCompatibilityMode.SqlServer => CastSqlServerTruncation(
+                _sqlExpressionFactory.Function(
+                    "ROUND",
+                    [value, _sqlExpressionFactory.Constant(0), _sqlExpressionFactory.Constant(1)],
+                    nullable: true,
+                    argumentsPropagateNullability: [true, false, false],
+                    mapping.ClrType,
+                    mapping),
                 mapping),
             _ => _sqlExpressionFactory.Function(
                 "TRUNC",
@@ -138,6 +140,11 @@ internal sealed class KingbaseMathMethodTranslator : IMethodCallTranslator
 
     private SqlExpression Unary(string name, IReadOnlyList<SqlExpression> arguments, MethodInfo method)
         => BinaryOrUnary(name, [arguments[0]], method);
+
+    private SqlExpression CastSqlServerTruncation(SqlExpression truncated, RelationalTypeMapping mapping)
+        => mapping.ClrType == typeof(decimal)
+            ? _sqlExpressionFactory.Convert(truncated, typeof(decimal), mapping)
+            : truncated;
 
     private SqlExpression Binary(string name, IReadOnlyList<SqlExpression> arguments, MethodInfo method)
         => BinaryOrUnary(name, arguments, method);

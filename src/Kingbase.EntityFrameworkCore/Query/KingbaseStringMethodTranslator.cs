@@ -84,6 +84,20 @@ internal sealed class KingbaseStringMethodTranslator : IMethodCallTranslator
             return null;
         }
 
+        if (_mode == KingbaseCompatibilityMode.Oracle
+            && (method == TrimMethod
+                || method == TrimStartMethod
+                || method == TrimEndMethod
+                || method == ReplaceMethod
+                || method == SubstringOneArgumentMethod
+                || method == SubstringTwoArgumentMethod))
+        {
+            // KingbaseES Oracle compatibility mode maps every empty string result to NULL.
+            // Returning NULL where .NET returns "" would silently change query results;
+            // leave these overloads untranslated so EF raises its standard translation error.
+            return null;
+        }
+
         if (method == ContainsMethod || method == StartsWithMethod || method == EndsWithMethod)
         {
             var pattern = arguments[0];
@@ -149,7 +163,7 @@ internal sealed class KingbaseStringMethodTranslator : IMethodCallTranslator
 
             if (_mode == KingbaseCompatibilityMode.SqlServer)
             {
-                return Function(name, [instance, start, _sqlExpressionFactory.Constant(int.MaxValue)], typeof(string), _stringMapping);
+                return Function(name, [instance, start, Length(instance)], typeof(string), _stringMapping);
             }
 
             return Function(name, [instance, start], typeof(string), _stringMapping);
@@ -191,34 +205,19 @@ internal sealed class KingbaseStringMethodTranslator : IMethodCallTranslator
             KingbaseCompatibilityMode.PostgreSql => Function("STRPOS", [instance, pattern], typeof(int), _intMapping),
             KingbaseCompatibilityMode.MySql => Function("LOCATE", [pattern, instance], typeof(int), _intMapping),
             KingbaseCompatibilityMode.Oracle => Function("INSTR", [instance, pattern], typeof(int), _intMapping),
-            KingbaseCompatibilityMode.SqlServer => Function("CHARINDEX", [pattern, instance], typeof(int), _intMapping),
+            KingbaseCompatibilityMode.SqlServer => Function("STRPOS", [instance, pattern], typeof(int), _intMapping),
             _ => throw new NotSupportedException($"Unsupported compatibility mode '{_mode}'.")
         };
 
     private SqlExpression Length(SqlExpression value)
-    {
-        if (_mode == KingbaseCompatibilityMode.SqlServer)
-        {
-            var stringMapping = _stringMapping;
-            var withSentinel = _sqlExpressionFactory.Add(
-                value,
-                _sqlExpressionFactory.Constant(".", stringMapping),
-                stringMapping);
-            return _sqlExpressionFactory.Subtract(
-                Function("LEN", [withSentinel], typeof(int), _intMapping),
-                _sqlExpressionFactory.Constant(1),
-                _intMapping);
-        }
-
-        return Function(LengthFunction, [value], typeof(int), _intMapping);
-    }
+        => Function(LengthFunction, [value], typeof(int), _intMapping);
 
     private string LengthFunction
         => _mode switch
         {
             KingbaseCompatibilityMode.PostgreSql or KingbaseCompatibilityMode.MySql => "CHAR_LENGTH",
             KingbaseCompatibilityMode.Oracle => "LENGTH",
-            KingbaseCompatibilityMode.SqlServer => "LEN",
+            KingbaseCompatibilityMode.SqlServer => "CHAR_LENGTH",
             _ => throw new NotSupportedException($"Unsupported compatibility mode '{_mode}'.")
         };
 

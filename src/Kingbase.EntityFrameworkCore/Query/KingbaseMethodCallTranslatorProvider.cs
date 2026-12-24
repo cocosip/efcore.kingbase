@@ -14,7 +14,7 @@ internal sealed class KingbaseMethodCallTranslatorProvider : RelationalMethodCal
         [
             new KingbaseStringMethodTranslator(dependencies.SqlExpressionFactory, typeMappingSource, mode),
             new KingbaseMathMethodTranslator(dependencies.SqlExpressionFactory, typeMappingSource, mode),
-            new KingbaseDateTimeMethodTranslator(dependencies.SqlExpressionFactory, typeMappingSource, mode)
+            new KingbaseDateTimeMethodTranslator(dependencies.SqlExpressionFactory, typeMappingSource, mode),
+            new KingbaseDbFunctionsTranslator(dependencies.SqlExpressionFactory, typeMappingSource)
         ]);
 }
-

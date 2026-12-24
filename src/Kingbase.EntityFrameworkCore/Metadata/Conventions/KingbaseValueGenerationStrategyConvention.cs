@@ -6,10 +6,22 @@ namespace Kingbase.EntityFrameworkCore.Metadata.Conventions;
 
 internal sealed class KingbaseValueGenerationStrategyConvention : IModelFinalizingConvention
 {
+    private readonly KingbaseCompatibilityMode _mode;
+
+    public KingbaseValueGenerationStrategyConvention(KingbaseCompatibilityMode mode)
+    {
+        _mode = mode;
+    }
+
     public void ProcessModelFinalizing(
         IConventionModelBuilder modelBuilder,
         IConventionContext<IConventionModelBuilder> context)
     {
+        modelBuilder.HasAnnotation(
+            KingbaseAnnotationNames.CompatibilityMode,
+            _mode.ToString(),
+            fromDataAnnotation: false);
+
         foreach (var entityType in modelBuilder.Metadata.GetEntityTypes())
         {
             if (entityType.FindPrimaryKey() is not { } primaryKey)
@@ -21,7 +33,8 @@ internal sealed class KingbaseValueGenerationStrategyConvention : IModelFinalizi
             {
                 if (property.GetValueGenerationStrategy() is not null
                     || property.ValueGenerated != ValueGenerated.OnAdd
-                    || property.IsForeignKey())
+                    || property.FindAnnotation(KingbaseAnnotationNames.HiLoSequenceName) is not null
+                    || (property.IsForeignKey() && !entityType.GetMappingFragments().Any()))
                 {
                     continue;
                 }
@@ -49,4 +62,3 @@ internal sealed class KingbaseValueGenerationStrategyConvention : IModelFinalizi
             || type == typeof(long);
     }
 }
-

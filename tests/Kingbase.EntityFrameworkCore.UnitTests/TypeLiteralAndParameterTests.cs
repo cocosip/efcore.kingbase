@@ -76,15 +76,24 @@ public sealed class TypeLiteralAndParameterTests
         if (mode is KingbaseCompatibilityMode.PostgreSql or KingbaseCompatibilityMode.MySql)
         {
             Assert.Contains(@"\\", literal, StringComparison.Ordinal);
-            Assert.StartsWith(mode == KingbaseCompatibilityMode.PostgreSql ? "E'" : "'", literal, StringComparison.Ordinal);
+            Assert.StartsWith("E'", literal, StringComparison.Ordinal);
         }
         else
         {
-            Assert.StartsWith(
-                mode == KingbaseCompatibilityMode.SqlServer ? "N'" : "'",
-                literal,
-                StringComparison.Ordinal);
+            Assert.StartsWith("'", literal, StringComparison.Ordinal);
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void Numeric_mapping_accepts_integral_clr_values_for_literals(KingbaseCompatibilityMode mode)
+    {
+        using var context = new TestContext(TestSupport.Options(mode));
+        var mapping = context.GetService<IRelationalTypeMappingSource>().FindMapping(typeof(decimal))!;
+
+        var literal = mapping.GenerateSqlLiteral(0);
+
+        Assert.Equal("0", literal);
     }
 
     [Theory]
@@ -108,8 +117,8 @@ public sealed class TypeLiteralAndParameterTests
 
         if (mode == KingbaseCompatibilityMode.Oracle)
         {
-            Assert.Equal(KingbaseDbType.Numeric, boolean.KingbaseDbType);
-            Assert.Equal(1m, boolean.Value);
+            Assert.Equal(KingbaseDbType.Boolean, boolean.KingbaseDbType);
+            Assert.Equal(true, boolean.Value);
             Assert.Equal(KingbaseDbType.Integer, integer.KingbaseDbType);
             Assert.Equal(1, integer.Value);
             Assert.Equal(KingbaseDbType.Clob, text.KingbaseDbType);
@@ -123,6 +132,29 @@ public sealed class TypeLiteralAndParameterTests
             Assert.Equal(KingbaseDbType.Text, text.KingbaseDbType);
             Assert.Equal(KingbaseDbType.Bytea, binary.KingbaseDbType);
             Assert.Equal(KingbaseDbType.Uuid, guid.KingbaseDbType);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void Null_parameters_carry_explicit_driver_types(KingbaseCompatibilityMode mode)
+    {
+        using var context = new TestContext(TestSupport.Options(mode));
+        var source = context.GetService<IRelationalTypeMappingSource>();
+        using var command = new KingbaseCommand();
+        var types = new[]
+        {
+            typeof(bool), typeof(short), typeof(int), typeof(long), typeof(decimal),
+            typeof(float), typeof(double), typeof(string), typeof(byte[]), typeof(Guid),
+            typeof(DateOnly), typeof(TimeOnly), typeof(DateTime), typeof(DateTimeOffset), typeof(TimeSpan)
+        };
+
+        foreach (var type in types)
+        {
+            var parameter = (KingbaseParameter)source.FindMapping(type)!
+                .CreateParameter(command, "@null_" + type.Name, (object?)null);
+            Assert.IsType<DBNull>(parameter.Value);
+            Assert.NotEqual((KingbaseDbType)0, parameter.KingbaseDbType);
         }
     }
 
@@ -149,5 +181,30 @@ public sealed class TypeLiteralAndParameterTests
             Assert.Equal(TimeSpan.Zero, actual.Offset);
             Assert.Equal(input.UtcDateTime, actual.UtcDateTime);
         }
+    }
+
+    [Fact]
+    public void SqlServer_temporal_literals_use_cast_because_typed_literals_are_rejected()
+    {
+        using var context = new TestContext(TestSupport.Options(KingbaseCompatibilityMode.SqlServer));
+        var source = context.GetService<IRelationalTypeMappingSource>();
+
+        Assert.Equal(
+            "CAST('2024-02-29' AS date)",
+            source.FindMapping(typeof(DateOnly))!.GenerateSqlLiteral(new DateOnly(2024, 2, 29)));
+        Assert.Equal(
+            "CAST('12:34:56.123000' AS time without time zone)",
+            source.FindMapping(typeof(TimeOnly))!.GenerateSqlLiteral(new TimeOnly(12, 34, 56, 123)));
+        Assert.Equal(
+            "CAST('2024-02-29 12:34:56.123000' AS datetime2)",
+            source.FindMapping(typeof(DateTime))!.GenerateSqlLiteral(
+                new DateTime(2024, 2, 29, 12, 34, 56, 123, DateTimeKind.Unspecified)));
+        Assert.Equal(
+            "CAST('2024-02-29 12:34:56.123000+00' AS timestamptz)",
+            source.FindMapping(typeof(DateTimeOffset))!.GenerateSqlLiteral(
+                new DateTimeOffset(2024, 2, 29, 20, 34, 56, 123, TimeSpan.FromHours(8))));
+        Assert.Equal(
+            "CAST('1234000 microseconds' AS interval)",
+            source.FindMapping(typeof(TimeSpan))!.GenerateSqlLiteral(TimeSpan.FromMilliseconds(1234)));
     }
 }

@@ -63,4 +63,71 @@ public sealed class ValueConverterTests
         Assert.Contains("NullableState", script, StringComparison.Ordinal);
         Assert.Contains("WHERE", sql, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void Custom_value_converters_compose_with_ddl_and_parameterized_queries(KingbaseCompatibilityMode mode)
+    {
+        var options = new DbContextOptionsBuilder<CustomConvertedContext>()
+            .UseKingbase(ConnectionString, mode)
+            .EnableKingbaseSchemaManagement("app")
+            .Options;
+        using var context = new CustomConvertedContext(options);
+        var code = new CustomCode("alpha");
+        var score = new CustomScore(7);
+
+        var script = context.Database.GenerateCreateScript();
+        var sql = context.Rows
+            .Where(row => row.Code == code && row.Score == score)
+            .ToQueryString();
+        var codeMapping = context.Model.FindEntityType(typeof(CustomConvertedRow))!
+            .FindProperty(nameof(CustomConvertedRow.Code))!
+            .GetRelationalTypeMapping();
+
+        Assert.Contains("CREATE TABLE", script, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Code", script, StringComparison.Ordinal);
+        Assert.Contains("Score", script, StringComparison.Ordinal);
+        Assert.Contains("WHERE", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("k:ALPHA", codeMapping.Converter!.ConvertToProvider(code));
+        Assert.Equal(new CustomCode("ALPHA"), codeMapping.Converter.ConvertFromProvider("k:ALPHA"));
+        Assert.Equal("alpha", code.Value);
+    }
+}
+
+public readonly record struct CustomCode(string Value);
+
+public readonly record struct CustomScore(int Points);
+
+public sealed class CustomConvertedRow
+{
+    public int Id { get; set; }
+    public CustomCode Code { get; set; }
+    public CustomScore Score { get; set; }
+}
+
+public sealed class CustomConvertedContext : DbContext
+{
+    public CustomConvertedContext(DbContextOptions<CustomConvertedContext> options)
+        : base(options)
+    {
+    }
+
+    public DbSet<CustomConvertedRow> Rows => Set<CustomConvertedRow>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+        => modelBuilder.Entity<CustomConvertedRow>(entity =>
+        {
+            entity.HasKey(row => row.Id);
+            entity.Property(row => row.Code).HasConversion(
+                    new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<CustomCode, string>(
+                        value => "k:" + value.Value.ToUpperInvariant(),
+                        value => new CustomCode(value.Substring(2))))
+                .HasMaxLength(20)
+                .IsRequired();
+            entity.Property(row => row.Score).HasConversion(
+                    new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<CustomScore, int>(
+                        value => value.Points + 100,
+                        value => new CustomScore(value - 100)))
+                .IsRequired();
+        });
 }

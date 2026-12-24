@@ -5,11 +5,12 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
-    <RestoreSources>$(MSBuildThisFileDirectory)..\..\artifacts\release;https://api.nuget.org/v3/index.json</RestoreSources>
+    <KingbaseProviderVersion Condition="'$(KingbaseProviderVersion)' == ''">10.0.0</KingbaseProviderVersion>
+    <RestoreSources>$(MSBuildThisFileDirectory)../../artifacts/release;https://api.nuget.org/v3/index.json</RestoreSources>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Sharp.Kingbase.EntityFrameworkCore" Version="10.0.0" />
+    <PackageReference Include="Sharp.Kingbase.EntityFrameworkCore" Version="$(KingbaseProviderVersion)" />
   </ItemGroup>
 </Project>

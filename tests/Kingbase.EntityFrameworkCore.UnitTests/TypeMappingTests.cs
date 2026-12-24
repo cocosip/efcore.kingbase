@@ -36,7 +36,7 @@ public sealed class TypeMappingTests
         using var context = new TestContext(TestSupport.Options(KingbaseCompatibilityMode.Oracle));
         var source = context.GetService<IRelationalTypeMappingSource>();
 
-        Assert.Equal("number(1)", source.FindMapping(typeof(bool))!.StoreType);
+        Assert.Equal("boolean", source.FindMapping(typeof(bool))!.StoreType);
         Assert.Equal("integer", source.FindMapping(typeof(int))!.StoreType);
         Assert.Equal("bigint", source.FindMapping(typeof(long))!.StoreType);
         Assert.Equal("number(20,0)", source.FindMapping(typeof(ulong))!.StoreType);
@@ -44,6 +44,27 @@ public sealed class TypeMappingTests
         Assert.Equal("clob", source.FindMapping(typeof(string))!.StoreType);
         Assert.Equal("blob", source.FindMapping(typeof(byte[]))!.StoreType);
         Assert.Equal("char(36)", source.FindMapping(typeof(Guid))!.StoreType);
+    }
+
+    [Fact]
+    public void MySql_single_precision_uses_float4_because_real_is_double()
+    {
+        using var context = new TestContext(TestSupport.Options(KingbaseCompatibilityMode.MySql));
+        var source = context.GetService<IRelationalTypeMappingSource>();
+
+        Assert.Equal("float4", source.FindMapping(typeof(float))!.StoreType);
+        Assert.Equal("double precision", source.FindMapping(typeof(double))!.StoreType);
+    }
+
+    [Fact]
+    public void MySql_defaults_keep_fractional_temporal_precision_six()
+    {
+        using var context = new TestContext(TestSupport.Options(KingbaseCompatibilityMode.MySql));
+        var source = context.GetService<IRelationalTypeMappingSource>();
+
+        Assert.Equal("time(6) without time zone", source.FindMapping(typeof(TimeOnly))!.StoreType);
+        Assert.Equal("timestamp(6) without time zone", source.FindMapping(typeof(DateTime))!.StoreType);
+        Assert.Equal("timestamp(6) without time zone", source.FindMapping(typeof(DateTimeOffset))!.StoreType);
     }
 
     [Fact]

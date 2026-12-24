@@ -156,6 +156,17 @@ internal readonly record struct KingbaseStoreType(
             return true;
         }
 
+        match = Regex.Match(text, @"\Adatetime2(?:\((?<p>\d+)\))?\z", RegexOptions.CultureInvariant);
+        if (match.Success)
+        {
+            var precision = ValidateTemporalPrecision(ReadInt(match.Groups["p"]), nameof(storeType));
+            result = new KingbaseStoreType(
+                "datetime2",
+                precision is null ? "datetime2" : $"datetime2({precision})",
+                Precision: precision);
+            return true;
+        }
+
         match = Regex.Match(
             text,
             @"\Atimestamp(?:\((?<p>\d+)\))?\s+with\s+time\s+zone\z|\Atimestamptz(?:\((?<p>\d+)\))?\z",

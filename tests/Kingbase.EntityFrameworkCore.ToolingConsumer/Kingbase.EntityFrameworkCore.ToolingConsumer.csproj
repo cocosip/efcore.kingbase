@@ -4,14 +4,15 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
-    <RestoreSources>$(MSBuildThisFileDirectory)..\..\artifacts\release;https://api.nuget.org/v3/index.json</RestoreSources>
+    <KingbaseProviderVersion Condition="'$(KingbaseProviderVersion)' == ''">10.0.0</KingbaseProviderVersion>
+    <RestoreSources>$(MSBuildThisFileDirectory)../../artifacts/release;https://api.nuget.org/v3/index.json</RestoreSources>
     <UserSecretsId>Kingbase.EntityFrameworkCore.ToolingConsumer</UserSecretsId>
     <IsPackable>false</IsPackable>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Sharp.Kingbase.EntityFrameworkCore" Version="10.0.0" />
+    <PackageReference Include="Sharp.Kingbase.EntityFrameworkCore" Version="$(KingbaseProviderVersion)" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.0">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

@@ -42,7 +42,12 @@ internal sealed class KingbaseAnnotationProvider : RelationalAnnotationProvider
             yield return new Annotation(RelationalAnnotationNames.Comment, comment);
         }
 
-        if (property.GetValueGenerationStrategy() is { } strategy
+        // Entity-splitting fragment tables receive the shared key as a non-generated FK column;
+        // only the principal table owns the identity/default generation annotation.
+        var isSplitFragment = column.Table.EntityTypeMappings.Any(
+            mapping => mapping.IsSplitEntityTypePrincipal == false);
+        if (!isSplitFragment
+            && property.GetValueGenerationStrategy() is { } strategy
             && strategy != KingbaseValueGenerationStrategy.None)
         {
             yield return new Annotation(KingbaseAnnotationNames.ValueGenerationStrategy, strategy);

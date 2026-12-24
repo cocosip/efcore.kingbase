@@ -64,7 +64,10 @@ internal sealed class KingbaseHistoryRepository : HistoryRepository
     public override string GetCreateIfNotExistsScript()
     {
         var script = GetCreateScript();
-        if (_mode is KingbaseCompatibilityMode.PostgreSql or KingbaseCompatibilityMode.MySql)
+        if (_mode is KingbaseCompatibilityMode.PostgreSql
+            or KingbaseCompatibilityMode.Oracle
+            or KingbaseCompatibilityMode.MySql
+            or KingbaseCompatibilityMode.SqlServer)
         {
             const string prefix = "CREATE TABLE ";
             var index = script.IndexOf(prefix, StringComparison.OrdinalIgnoreCase);
@@ -72,20 +75,6 @@ internal sealed class KingbaseHistoryRepository : HistoryRepository
             {
                 return script.Insert(index + prefix.Length, "IF NOT EXISTS ");
             }
-        }
-
-        if (_mode == KingbaseCompatibilityMode.SqlServer)
-        {
-            var table = SqlGenerationHelper.DelimitIdentifier(TableName, TableSchema);
-            return "IF OBJECT_ID(N'" + table.Replace("'", "''", StringComparison.Ordinal)
-                + "', N'U') IS NULL\nBEGIN\n" + script + "\nEND;\n";
-        }
-
-        if (_mode == KingbaseCompatibilityMode.Oracle)
-        {
-            var escaped = script.Replace("'", "''", StringComparison.Ordinal);
-            return "BEGIN\n    EXECUTE IMMEDIATE '" + escaped
-                + "';\nEXCEPTION\n    WHEN OTHERS THEN\n        IF SQLCODE != -955 THEN\n            RAISE;\n        END IF;\nEND;\n/\n";
         }
 
         return script;
@@ -100,10 +89,11 @@ internal sealed class KingbaseHistoryRepository : HistoryRepository
     public override IMigrationsDatabaseLock AcquireDatabaseLock()
     {
         PrepareLock();
-        var parameters = CreateLockParameters();
-        BuildLockCommand("SELECT pg_advisory_lock(@kingbase_migration_lock)").ExecuteScalar(parameters);
+        var acquireCommand = BuildLockCommand("SELECT pg_advisory_lock({0})");
+        var parameters = CreateLockParameters(acquireCommand.ParameterValues);
+        acquireCommand.RelationalCommand.ExecuteScalar(parameters);
         return new KingbaseMigrationDatabaseLock(
-            BuildLockCommand("SELECT pg_advisory_unlock(@kingbase_migration_lock)"),
+            BuildLockCommand("SELECT pg_advisory_unlock({0})").RelationalCommand,
             parameters,
             this);
     }
@@ -112,12 +102,13 @@ internal sealed class KingbaseHistoryRepository : HistoryRepository
         CancellationToken cancellationToken = default)
     {
         await PrepareLockAsync(cancellationToken).ConfigureAwait(false);
-        var parameters = CreateLockParameters();
-        await BuildLockCommand("SELECT pg_advisory_lock(@kingbase_migration_lock)")
+        var acquireCommand = BuildLockCommand("SELECT pg_advisory_lock({0})");
+        var parameters = CreateLockParameters(acquireCommand.ParameterValues);
+        await acquireCommand.RelationalCommand
             .ExecuteScalarAsync(parameters, cancellationToken)
             .ConfigureAwait(false);
         return new KingbaseMigrationDatabaseLock(
-            BuildLockCommand("SELECT pg_advisory_unlock(@kingbase_migration_lock)"),
+            BuildLockCommand("SELECT pg_advisory_unlock({0})").RelationalCommand,
             parameters,
             this);
     }
@@ -132,8 +123,8 @@ internal sealed class KingbaseHistoryRepository : HistoryRepository
         => _mode switch
         {
             KingbaseCompatibilityMode.PostgreSql => "    END IF;\nEND\n$EF$;\n",
-            KingbaseCompatibilityMode.Oracle => "]';\n    END IF;\nEND;\n/\n",
-            KingbaseCompatibilityMode.SqlServer => "END;\n",
+            KingbaseCompatibilityMode.Oracle => "]';\n    END IF;\nEND\n$EF$;\n",
+            KingbaseCompatibilityMode.SqlServer => "    END;\nEND\n$EF$;\n",
             KingbaseCompatibilityMode.MySql =>
                 "    END IF;\nEND$$\nDELIMITER ;\nCALL __ef_kingbase_idempotent();\nDROP PROCEDURE __ef_kingbase_idempotent;\n",
             _ => throw new NotSupportedException($"Unsupported compatibility mode '{_mode}'.")
@@ -153,17 +144,17 @@ internal sealed class KingbaseHistoryRepository : HistoryRepository
         await _guard.ValidateCurrentSchemaAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private RelationalCommandParameterObject CreateLockParameters()
+    private RelationalCommandParameterObject CreateLockParameters(IReadOnlyDictionary<string, object?> parameterValues)
         => new(
             Dependencies.Connection,
-            new Dictionary<string, object?> { ["@kingbase_migration_lock"] = MigrationLockKey },
+            parameterValues,
             null,
             Dependencies.CurrentContext.Context,
             Dependencies.CommandLogger,
             CommandSource.Migrations);
 
-    private IRelationalCommand BuildLockCommand(string sql)
-        => Dependencies.RawSqlCommandBuilder.Build(sql);
+    private RawSqlCommand BuildLockCommand(string sql)
+        => Dependencies.RawSqlCommandBuilder.Build(sql, new object?[] { MigrationLockKey });
 
     private string StringLiteral(string value)
         => _typeMappingSource.FindMapping(typeof(string))!.GenerateSqlLiteral(value);
@@ -180,12 +171,12 @@ internal sealed class KingbaseHistoryRepository : HistoryRepository
             KingbaseCompatibilityMode.PostgreSql =>
                 "DO $EF$\nBEGIN\n    IF " + condition + " THEN\n",
             KingbaseCompatibilityMode.Oracle =>
-                "DECLARE\n    v_count NUMBER;\nBEGIN\n"
+                "DO $EF$\nDECLARE\n    v_count NUMBER;\nBEGIN\n"
                 + $"    SELECT COUNT(*) INTO v_count FROM {table} WHERE {migrationColumn} = {id};\n"
                 + "    IF v_count " + (exists ? "> 0" : "= 0") + " THEN\n"
                 + "        EXECUTE IMMEDIATE q'[\n",
             KingbaseCompatibilityMode.SqlServer =>
-                "IF " + condition + "\nBEGIN\n",
+                "DO $EF$\nBEGIN\n    IF " + condition + "\n    BEGIN\n",
             KingbaseCompatibilityMode.MySql =>
                 "DROP PROCEDURE IF EXISTS __ef_kingbase_idempotent;\nDELIMITER $$\n"
                 + "CREATE PROCEDURE __ef_kingbase_idempotent()\nBEGIN\n"

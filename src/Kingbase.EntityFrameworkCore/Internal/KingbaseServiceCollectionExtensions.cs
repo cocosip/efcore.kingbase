@@ -16,6 +16,8 @@ using Microsoft.EntityFrameworkCore.Query;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.EntityFrameworkCore.Update;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.EntityFrameworkCore.ValueGeneration;
+using Kingbase.EntityFrameworkCore.ValueGeneration;
 
 namespace Kingbase.EntityFrameworkCore.Internal;
 
@@ -45,9 +47,13 @@ internal static class KingbaseServiceCollectionExtensions
             .TryAdd<IRelationalConnection, KingbaseRelationalConnection>()
             .TryAdd<IUpdateSqlGenerator>(
                 provider => new KingbaseUpdateSqlGenerator(
-                    provider.GetRequiredService<UpdateSqlGeneratorDependencies>(),
-                    mode))
+                    provider.GetRequiredService<UpdateSqlGeneratorDependencies>()))
             .TryAdd<IModificationCommandBatchFactory, KingbaseModificationCommandBatchFactory>()
+            .TryAdd<IRelationalCommandBuilderFactory>(
+                provider => new KingbaseRelationalCommandBuilderFactory(
+                    provider.GetRequiredService<RelationalCommandBuilderDependencies>(),
+                    mode))
+            .TryAdd<IExecutionStrategyFactory, KingbaseExecutionStrategyFactory>()
             .TryAdd<IRelationalDatabaseCreator>(
                 provider => new KingbaseDatabaseCreator(
                     provider.GetRequiredService<RelationalDatabaseCreatorDependencies>(),
@@ -58,6 +64,7 @@ internal static class KingbaseServiceCollectionExtensions
                     provider.GetRequiredService<MigrationsSqlGeneratorDependencies>(),
                     new KingbaseSchemaGuard(provider.GetRequiredService<IRelationalConnection>(), mode, schema),
                     mode))
+            .TryAdd<IMigrationCommandExecutor, KingbaseMigrationCommandExecutor>()
             .TryAdd<IHistoryRepository>(
                 provider => new KingbaseHistoryRepository(
                     provider.GetRequiredService<HistoryRepositoryDependencies>(),
@@ -69,6 +76,10 @@ internal static class KingbaseServiceCollectionExtensions
                 provider => new KingbaseQuerySqlGeneratorFactory(
                     provider.GetRequiredService<QuerySqlGeneratorDependencies>(),
                     mode))
+            .TryAdd<IQueryCompilationContextFactory>(
+                provider => new KingbaseQueryCompilationContextFactory(
+                    provider.GetRequiredService<QueryCompilationContextDependencies>(),
+                    provider.GetRequiredService<RelationalQueryCompilationContextDependencies>()))
             .TryAdd<IModelCacheKeyFactory>(
                 provider => new KingbaseModelCacheKeyFactory(
                     provider.GetRequiredService<ModelCacheKeyFactoryDependencies>(),
@@ -83,7 +94,17 @@ internal static class KingbaseServiceCollectionExtensions
                     provider.GetRequiredService<RelationalMemberTranslatorProviderDependencies>(),
                     provider.GetRequiredService<IRelationalTypeMappingSource>(),
                     mode))
-            .TryAdd<IProviderConventionSetBuilder, KingbaseConventionSetBuilder>();
+            .TryAdd<IProviderConventionSetBuilder>(
+                provider => new KingbaseConventionSetBuilder(
+                    provider.GetRequiredService<ProviderConventionSetBuilderDependencies>(),
+                    provider.GetRequiredService<RelationalConventionSetBuilderDependencies>(),
+                    mode))
+            .TryAdd<IValueGeneratorSelector>(
+                provider => new KingbaseValueGeneratorSelector(
+                    provider.GetRequiredService<ValueGeneratorSelectorDependencies>(),
+                    provider.GetRequiredService<IRelationalConnection>(),
+                    provider.GetRequiredService<ISqlGenerationHelper>(),
+                    schema));
 
         if (designTime)
         {
@@ -91,7 +112,11 @@ internal static class KingbaseServiceCollectionExtensions
         }
         else
         {
-            builder.TryAdd<IModelValidator, KingbaseModelValidator>();
+            builder.TryAdd<IModelValidator>(
+                provider => new KingbaseModelValidator(
+                    provider.GetRequiredService<ModelValidatorDependencies>(),
+                    provider.GetRequiredService<RelationalModelValidatorDependencies>(),
+                    mode));
         }
 
         builder.TryAddCoreServices();

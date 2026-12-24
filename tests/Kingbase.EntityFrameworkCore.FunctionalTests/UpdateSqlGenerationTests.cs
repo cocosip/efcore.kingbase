@@ -1,5 +1,6 @@
 using System.Text;
 using Kingbase.EntityFrameworkCore.Update;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -33,40 +34,26 @@ public sealed class UpdateSqlGenerationTests
     }
 
     [Theory]
-    [InlineData(KingbaseCompatibilityMode.PostgreSql, "RETURNING 1", true)]
-    [InlineData(KingbaseCompatibilityMode.Oracle, null, false)]
-    [InlineData(KingbaseCompatibilityMode.MySql, null, false)]
-    [InlineData(KingbaseCompatibilityMode.SqlServer, "RETURNING 1", true)]
-    public void Update_and_delete_use_mode_specific_readback_and_original_key_predicates(
-        KingbaseCompatibilityMode mode,
-        string? expectedReadback,
-        bool expectsResultRow)
+    [InlineData(KingbaseCompatibilityMode.PostgreSql)]
+    [InlineData(KingbaseCompatibilityMode.Oracle)]
+    [InlineData(KingbaseCompatibilityMode.MySql)]
+    [InlineData(KingbaseCompatibilityMode.SqlServer)]
+    public void Update_and_delete_check_affected_rows_with_returning_one_in_every_mode(
+        KingbaseCompatibilityMode mode)
     {
         using var updateContext = CreateContext(mode);
         var (updateSql, updateMapping) = Generate(updateContext, EntityState.Modified);
         Assert.StartsWith("UPDATE ", updateSql, StringComparison.Ordinal);
         Assert.Contains("WHERE ", updateSql, StringComparison.Ordinal);
+        Assert.Contains("RETURNING 1", updateSql, StringComparison.Ordinal);
+        Assert.True(updateMapping.HasFlag(ResultSetMapping.ResultSetWithRowsAffectedOnly));
 
         using var deleteContext = CreateContext(mode);
         var (deleteSql, deleteMapping) = Generate(deleteContext, EntityState.Deleted);
         Assert.StartsWith("DELETE FROM ", deleteSql, StringComparison.Ordinal);
-        Assert.Equal(expectsResultRow, updateMapping.HasFlag(ResultSetMapping.HasResultRow));
-        Assert.Equal(expectsResultRow, deleteMapping.HasFlag(ResultSetMapping.HasResultRow));
-        if (expectedReadback is null)
-        {
-            Assert.Equal(ResultSetMapping.NoResults, updateMapping);
-            Assert.Equal(ResultSetMapping.NoResults, deleteMapping);
-            Assert.DoesNotContain("RETURNING", updateSql, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("RETURNING", deleteSql, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("OUTPUT", updateSql, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("OUTPUT", deleteSql, StringComparison.OrdinalIgnoreCase);
-        }
-        else
-        {
-            Assert.Contains(expectedReadback, updateSql, StringComparison.Ordinal);
-            Assert.Contains(expectedReadback, deleteSql, StringComparison.Ordinal);
-        }
-
+        Assert.Contains("WHERE ", deleteSql, StringComparison.Ordinal);
+        Assert.Contains("RETURNING 1", deleteSql, StringComparison.Ordinal);
+        Assert.True(deleteMapping.HasFlag(ResultSetMapping.ResultSetWithRowsAffectedOnly));
     }
 
     [Fact]
@@ -140,6 +127,68 @@ public sealed class UpdateSqlGenerationTests
         Assert.Contains(Quote(mode, "Id"), sql, StringComparison.Ordinal);
         Assert.Contains(Quote(mode, "UpperName"), sql, StringComparison.Ordinal);
         Assert.Contains("RETURNING ", sql, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(KingbaseCompatibilityMode.PostgreSql)]
+    [InlineData(KingbaseCompatibilityMode.Oracle)]
+    [InlineData(KingbaseCompatibilityMode.MySql)]
+    [InlineData(KingbaseCompatibilityMode.SqlServer)]
+    public void Update_and_delete_predicates_use_original_composite_key_and_nullable_concurrency_token(
+        KingbaseCompatibilityMode mode)
+    {
+        using var updateContext = new ConcurrencyContext(new DbContextOptionsBuilder<ConcurrencyContext>()
+            .UseKingbase(ConnectionString, mode)
+            .EnableKingbaseSchemaManagement("app")
+            .Options);
+        var updated = new ConcurrencyEntity { KeyA = 1, KeyB = 2, Token = null };
+        var updatedEntry = updateContext.Add(updated);
+        updated.Name = "after";
+        updatedEntry.State = EntityState.Modified;
+        updateContext.ChangeTracker.DetectChanges();
+        var updateSql = BuildUpdateOrDeleteSql(updateContext, updatedEntry, EntityState.Modified);
+
+        Assert.Contains(Quote(mode, "KeyA") + " = @p", updateSql, StringComparison.Ordinal);
+        Assert.Contains(Quote(mode, "KeyB") + " = @p", updateSql, StringComparison.Ordinal);
+        Assert.Contains(Quote(mode, "Token") + " IS NULL", updateSql, StringComparison.Ordinal);
+        Assert.Contains("RETURNING 1", updateSql, StringComparison.Ordinal);
+
+        using var deleteContext = new ConcurrencyContext(new DbContextOptionsBuilder<ConcurrencyContext>()
+            .UseKingbase(ConnectionString, mode)
+            .EnableKingbaseSchemaManagement("app")
+            .Options);
+        var deleted = new ConcurrencyEntity { KeyA = 3, KeyB = 4, Name = "before", Token = 7 };
+        var deletedEntry = deleteContext.Add(deleted);
+        deletedEntry.State = EntityState.Deleted;
+        deleteContext.ChangeTracker.DetectChanges();
+        var deleteSql = BuildUpdateOrDeleteSql(deleteContext, deletedEntry, EntityState.Deleted);
+
+        Assert.Contains(Quote(mode, "KeyA") + " = @p", deleteSql, StringComparison.Ordinal);
+        Assert.Contains(Quote(mode, "KeyB") + " = @p", deleteSql, StringComparison.Ordinal);
+        Assert.Contains(Quote(mode, "Token") + " = @p", deleteSql, StringComparison.Ordinal);
+        Assert.Contains("RETURNING 1", deleteSql, StringComparison.Ordinal);
+    }
+
+    private static string BuildUpdateOrDeleteSql(
+        ConcurrencyContext context,
+        EntityEntry<ConcurrencyEntity> entry,
+        EntityState state)
+    {
+        var updateEntry = ((IInfrastructure<InternalEntityEntry>)entry).Instance;
+        var table = context.Model.GetRelationalModel().FindTable("ConcurrencyItems", null)!;
+        var nextParameter = 0;
+        var command = new ModificationCommand(new ModificationCommandParameters(
+            table,
+            sensitiveLoggingEnabled: false,
+            generateParameterName: () => "p" + nextParameter++));
+        command.AddEntry(updateEntry, mainEntry: true);
+        var builder = new StringBuilder();
+        var generator = context.GetService<IUpdateSqlGenerator>();
+        var mapping = state == EntityState.Modified
+            ? generator.AppendUpdateOperation(builder, command, 0)
+            : generator.AppendDeleteOperation(builder, command, 0);
+        Assert.True(mapping.HasFlag(ResultSetMapping.ResultSetWithRowsAffectedOnly));
+        return builder.ToString();
     }
 
     private static QueryContext CreateContext(KingbaseCompatibilityMode mode)
@@ -244,5 +293,34 @@ public sealed class UpdateSqlGenerationTests
             => modelBuilder.Entity<ComputedEntity>()
                 .Property(entity => entity.UpperName)
                 .HasComputedColumnSql("UPPER(Name)");
+    }
+
+    private sealed class ConcurrencyEntity
+    {
+        public int KeyA { get; set; }
+        public int KeyB { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public int? Token { get; set; }
+    }
+
+    private sealed class ConcurrencyContext : DbContext
+    {
+        public ConcurrencyContext(DbContextOptions<ConcurrencyContext> options)
+            : base(options)
+        {
+        }
+
+        public DbSet<ConcurrencyEntity> Items => Set<ConcurrencyEntity>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<ConcurrencyEntity>(entity =>
+            {
+                entity.ToTable("ConcurrencyItems");
+                entity.HasKey(item => new { item.KeyA, item.KeyB });
+                entity.Property(item => item.KeyA).ValueGeneratedNever();
+                entity.Property(item => item.KeyB).ValueGeneratedNever();
+                entity.Property(item => item.Name).HasMaxLength(100).IsRequired();
+                entity.Property(item => item.Token).ValueGeneratedNever().IsConcurrencyToken();
+            });
     }
 }

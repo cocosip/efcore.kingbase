@@ -6,10 +6,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageVersion Include="KingbaseConnector" Version="[0.2.0,0.3.0)" />
+    <PackageVersion Include="KingbaseConnector" Version="0.2.1" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="$(EfCoreVersionRange)" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="$(EfCoreVersionRange)" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="$(EfCoreVersionRange)" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Proxies" Version="$(EfCoreVersionRange)" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational.Specification.Tests" Version="$(EfCoreVersionRange)" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.UserSecrets" Version="$(EfCoreVersionRange)" />
     <PackageVersion Include="Microsoft.Extensions.Configuration" Version="10.0.0" />

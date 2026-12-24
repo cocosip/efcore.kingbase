@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <UserSecretsId>Kingbase.EntityFrameworkCore.LiveTests</UserSecretsId>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Kingbase.EntityFrameworkCore/Kingbase.EntityFrameworkCore.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.UserSecrets" />
+    <Compile Include="../../samples/Shared/SampleDatabase.cs" Link="SampleDatabase.cs" />
+  </ItemGroup>
+</Project>

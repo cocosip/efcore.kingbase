@@ -110,7 +110,7 @@ public sealed class MigrationsSqlGenerationTests
 
     [Theory]
     [InlineData(KingbaseCompatibilityMode.PostgreSql, "\"app\".\"Item\"", "TYPE bigint")]
-    [InlineData(KingbaseCompatibilityMode.Oracle, "\"app\".\"Item\"", "MODIFY (")]
+    [InlineData(KingbaseCompatibilityMode.Oracle, "\"app\".\"Item\"", "TYPE number(19,0)")]
     [InlineData(KingbaseCompatibilityMode.MySql, "`app`.`Item`", "MODIFY COLUMN")]
     [InlineData(KingbaseCompatibilityMode.SqlServer, "[app].[Item]", "ALTER COLUMN")]
     public void Alter_column_uses_mode_specific_syntax_and_scoped_table(
@@ -143,7 +143,7 @@ public sealed class MigrationsSqlGenerationTests
     }
 
     [Fact]
-    public void SqlServer_alter_column_comment_updates_or_adds_extended_property()
+    public void SqlServer_alter_column_comment_updates_extended_property_without_conditional_batch()
     {
         using var context = Create(KingbaseCompatibilityMode.SqlServer);
         var sql = Generate(context, new AlterColumnOperation
@@ -165,18 +165,48 @@ public sealed class MigrationsSqlGenerationTests
         });
 
         Assert.Contains("ALTER TABLE [app].[Item] ALTER COLUMN [Name] nvarchar(80) NULL", sql, StringComparison.Ordinal);
-        Assert.Contains("EXEC sys.sp_updateextendedproperty", sql, StringComparison.Ordinal);
-        Assert.Contains("EXEC sys.sp_addextendedproperty", sql, StringComparison.Ordinal);
-        Assert.Contains("@value = N'新注释'", sql, StringComparison.Ordinal);
-        Assert.Contains("@level2name = N'Name'", sql, StringComparison.Ordinal);
+        Assert.Contains("CALL sys.sp_updateextendedproperty(N'MS_Description', N'新注释', N'SCHEMA', N'app', N'TABLE', N'Item', N'COLUMN', N'Name');", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("CALL sys.sp_addextendedproperty", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("fn_listextendedproperty", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("IF EXISTS", sql, StringComparison.Ordinal);
+        Assert.Contains("N'COLUMN', N'Name'", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("COMMENT ON", sql, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void SqlServer_new_table_and_column_comments_use_single_add_extended_property_calls()
+    {
+        using var context = Create(KingbaseCompatibilityMode.SqlServer);
+        var sql = Generate(context, new CreateTableOperation
+        {
+            Schema = "app",
+            Name = "Item",
+            Comment = "表注释",
+            Columns =
+            {
+                new AddColumnOperation
+                {
+                    Name = "Id",
+                    ClrType = typeof(int),
+                    ColumnType = "integer",
+                    IsNullable = false,
+                    Comment = "列注释"
+                }
+            }
+        });
+
+        Assert.Contains("CALL sys.sp_addextendedproperty(N'MS_Description', N'表注释', N'SCHEMA', N'app', N'TABLE', N'Item', NULL, NULL);", sql, StringComparison.Ordinal);
+        Assert.Contains("CALL sys.sp_addextendedproperty(N'MS_Description', N'列注释', N'SCHEMA', N'app', N'TABLE', N'Item', N'COLUMN', N'Id');", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("sp_updateextendedproperty", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("fn_listextendedproperty", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("IF EXISTS", sql, StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData(KingbaseCompatibilityMode.PostgreSql, "COMMENT ON COLUMN \"app\".\"Item\".\"Name\" IS NULL;")]
     [InlineData(KingbaseCompatibilityMode.Oracle, "COMMENT ON COLUMN \"app\".\"Item\".\"Name\" IS '';")]
     [InlineData(KingbaseCompatibilityMode.MySql, "MODIFY COLUMN")]
-    [InlineData(KingbaseCompatibilityMode.SqlServer, "EXEC sys.sp_dropextendedproperty @name = N'MS_Description'")]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, "CALL sys.sp_dropextendedproperty(N'MS_Description'")]
     public void Alter_column_removing_comment_clears_or_drops_metadata(
         KingbaseCompatibilityMode mode,
         string expectedFragment)
@@ -208,7 +238,7 @@ public sealed class MigrationsSqlGenerationTests
 
         if (mode == KingbaseCompatibilityMode.SqlServer)
         {
-            Assert.Contains("@level2name = N'Name'", sql, StringComparison.Ordinal);
+            Assert.Contains("N'COLUMN', N'Name'", sql, StringComparison.Ordinal);
             Assert.DoesNotContain("sp_addextendedproperty", sql, StringComparison.Ordinal);
             Assert.DoesNotContain("sp_updateextendedproperty", sql, StringComparison.Ordinal);
         }
@@ -218,7 +248,7 @@ public sealed class MigrationsSqlGenerationTests
     [InlineData(KingbaseCompatibilityMode.PostgreSql, "COMMENT ON TABLE \"app\".\"Item\" IS NULL;")]
     [InlineData(KingbaseCompatibilityMode.Oracle, "COMMENT ON TABLE \"app\".\"Item\" IS '';")]
     [InlineData(KingbaseCompatibilityMode.MySql, "ALTER TABLE `app`.`Item` COMMENT = '';")]
-    [InlineData(KingbaseCompatibilityMode.SqlServer, "EXEC sys.sp_dropextendedproperty @name = N'MS_Description'")]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, "CALL sys.sp_dropextendedproperty(N'MS_Description'")]
     public void Alter_table_comment_change_and_removal_are_emitted(
         KingbaseCompatibilityMode mode,
         string expectedRemovalFragment)
@@ -243,11 +273,15 @@ public sealed class MigrationsSqlGenerationTests
         Assert.Contains("新表注释", changeSql, StringComparison.Ordinal);
         if (mode == KingbaseCompatibilityMode.SqlServer)
         {
-            Assert.Contains("sys.sp_updateextendedproperty", changeSql, StringComparison.Ordinal);
-            Assert.Contains("sys.sp_addextendedproperty", changeSql, StringComparison.Ordinal);
-            Assert.Contains("@level1name = N'Item'", changeSql, StringComparison.Ordinal);
-            Assert.Contains("sys.sp_dropextendedproperty", removalSql, StringComparison.Ordinal);
-            Assert.Contains("@level1name = N'Item'", removalSql, StringComparison.Ordinal);
+            Assert.Contains("CALL sys.sp_updateextendedproperty", changeSql, StringComparison.Ordinal);
+            Assert.DoesNotContain("sys.sp_addextendedproperty", changeSql, StringComparison.Ordinal);
+            Assert.DoesNotContain("fn_listextendedproperty", changeSql, StringComparison.Ordinal);
+            Assert.DoesNotContain("IF EXISTS", changeSql, StringComparison.Ordinal);
+            Assert.Contains("N'TABLE', N'Item'", changeSql, StringComparison.Ordinal);
+            Assert.Contains("CALL sys.sp_dropextendedproperty", removalSql, StringComparison.Ordinal);
+            Assert.Contains("N'TABLE', N'Item'", removalSql, StringComparison.Ordinal);
+            Assert.DoesNotContain("fn_listextendedproperty", removalSql, StringComparison.Ordinal);
+            Assert.DoesNotContain("IF EXISTS", removalSql, StringComparison.Ordinal);
             Assert.DoesNotContain("sp_addextendedproperty", removalSql, StringComparison.Ordinal);
             Assert.DoesNotContain("sp_updateextendedproperty", removalSql, StringComparison.Ordinal);
         }
@@ -284,7 +318,7 @@ public sealed class MigrationsSqlGenerationTests
     [InlineData(KingbaseCompatibilityMode.PostgreSql, "ALTER TABLE \"app\".\"Item\" RENAME TO \"Renamed\"")]
     [InlineData(KingbaseCompatibilityMode.MySql, "ALTER TABLE `app`.`Item` RENAME TO `Renamed`")]
     [InlineData(KingbaseCompatibilityMode.Oracle, "ALTER TABLE \"app\".\"Item\" RENAME TO \"Renamed\"")]
-    [InlineData(KingbaseCompatibilityMode.SqlServer, "sp_rename")]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, "ALTER TABLE [app].[Item] RENAME TO [Renamed]")]
     public void Rename_table_is_scoped_and_mode_specific(
         KingbaseCompatibilityMode mode,
         string expectedFragment)
@@ -301,11 +335,33 @@ public sealed class MigrationsSqlGenerationTests
     }
 
     [Theory]
+    [InlineData(KingbaseCompatibilityMode.PostgreSql, "ALTER INDEX \"app\".\"IX_Item_Name\" RENAME TO \"IX_New\"")]
+    [InlineData(KingbaseCompatibilityMode.MySql, "ALTER INDEX `app`.`IX_Item_Name` RENAME TO `IX_New`")]
+    [InlineData(KingbaseCompatibilityMode.Oracle, "ALTER INDEX \"app\".\"IX_Item_Name\" RENAME TO \"IX_New\"")]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, "ALTER INDEX [app].[IX_Item_Name] RENAME TO [IX_New]")]
+    public void Rename_index_uses_alter_index_for_all_modes(
+        KingbaseCompatibilityMode mode,
+        string expectedFragment)
+    {
+        using var context = Create(mode);
+
+        var sql = Generate(context, new RenameIndexOperation
+        {
+            Schema = "app",
+            Table = "Item",
+            Name = "IX_Item_Name",
+            NewName = "IX_New"
+        });
+
+        Assert.Contains(expectedFragment, sql, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(KingbaseCompatibilityMode.PostgreSql, "DROP INDEX \"app\".\"IX_Item_Name\"")]
     [InlineData(KingbaseCompatibilityMode.Oracle, "DROP INDEX \"app\".\"IX_Item_Name\"")]
-    [InlineData(KingbaseCompatibilityMode.MySql, "DROP INDEX `IX_Item_Name` ON `app`.`Item`")]
-    [InlineData(KingbaseCompatibilityMode.SqlServer, "DROP INDEX [IX_Item_Name] ON [app].[Item]")]
-    public void Drop_index_uses_mode_specific_syntax(
+    [InlineData(KingbaseCompatibilityMode.MySql, "DROP INDEX `app`.`IX_Item_Name`")]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, "DROP INDEX [app].[IX_Item_Name]")]
+    public void Drop_index_uses_schema_qualified_alter_index_syntax_in_all_modes(
         KingbaseCompatibilityMode mode,
         string expectedFragment)
     {
@@ -345,16 +401,17 @@ public sealed class MigrationsSqlGenerationTests
     }
 
     [Fact]
-    public void Unsupported_schema_and_sequence_operations_fail_before_any_commands()
+    public void Unsupported_schema_operations_fail_and_scoped_sequence_operations_are_emitted()
     {
         using var context = Create(KingbaseCompatibilityMode.PostgreSql);
 
         Assert.Equal(string.Empty, Generate(
             context,
             new EnsureSchemaOperation { Name = "app" }));
-        Assert.Throws<NotSupportedException>(() => Generate(
-            context,
-            new CreateSequenceOperation { Name = "seq" }));
+        Assert.Contains(
+            "\"app\".\"seq\"",
+            Generate(context, new CreateSequenceOperation { Name = "seq", ClrType = typeof(long), IncrementBy = 1 }),
+            StringComparison.Ordinal);
         Assert.Throws<InvalidOperationException>(() => Generate(
             context,
             new DropTableOperation { Name = "Other", Schema = "other" }));
@@ -387,9 +444,9 @@ public sealed class MigrationsSqlGenerationTests
 
     [Theory]
     [InlineData(KingbaseCompatibilityMode.PostgreSql, "CREATE TABLE IF NOT EXISTS \"app\".\"__EFMigrationsHistory\"")]
-    [InlineData(KingbaseCompatibilityMode.Oracle, "EXECUTE IMMEDIATE 'CREATE TABLE \"app\".\"__EFMigrationsHistory\"")]
+    [InlineData(KingbaseCompatibilityMode.Oracle, "CREATE TABLE IF NOT EXISTS \"app\".\"__EFMigrationsHistory\"")]
     [InlineData(KingbaseCompatibilityMode.MySql, "CREATE TABLE IF NOT EXISTS `app`.`__EFMigrationsHistory`")]
-    [InlineData(KingbaseCompatibilityMode.SqlServer, "IF OBJECT_ID(N'[app].[__EFMigrationsHistory]', N'U') IS NULL")]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, "CREATE TABLE IF NOT EXISTS [app].[__EFMigrationsHistory]")]
     public void History_create_if_not_exists_is_mode_specific_and_scoped(
         KingbaseCompatibilityMode mode,
         string expectedFragment)
@@ -401,15 +458,6 @@ public sealed class MigrationsSqlGenerationTests
 
         Assert.Contains(expectedFragment, script, StringComparison.Ordinal);
         Assert.Contains("__EFMigrationsHistory", script, StringComparison.Ordinal);
-        if (mode == KingbaseCompatibilityMode.Oracle)
-        {
-            Assert.Contains("SQLCODE != -955", script, StringComparison.Ordinal);
-        }
-
-        if (mode == KingbaseCompatibilityMode.SqlServer)
-        {
-            Assert.Contains("\nEND;\n", script, StringComparison.Ordinal);
-        }
     }
 
     [Theory]
@@ -429,19 +477,19 @@ public sealed class MigrationsSqlGenerationTests
     }
 
     [Fact]
-    public void SqlServer_history_guards_use_unicode_string_literals()
+    public void SqlServer_history_guards_use_plain_string_literals_against_history_columns()
     {
         using var context = Create(KingbaseCompatibilityMode.SqlServer, schema: "应用");
         var history = context.GetService<IHistoryRepository>();
 
         var begin = history.GetBeginIfNotExistsScript("迁移");
 
-        Assert.Contains("N'迁移'", begin, StringComparison.Ordinal);
+        Assert.Contains("'迁移'", begin, StringComparison.Ordinal);
         Assert.Contains("[应用].[__EFMigrationsHistory]", begin, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void SqlServer_rename_operations_use_unicode_literals_and_qualified_objects()
+    public void SqlServer_rename_operations_use_quoted_identifiers_and_alter_syntax()
     {
         using var context = Create(KingbaseCompatibilityMode.SqlServer, schema: "应用");
         var sql = Generate(context,
@@ -449,10 +497,10 @@ public sealed class MigrationsSqlGenerationTests
             new RenameColumnOperation { Schema = "应用", Table = "新表", Name = "旧列", NewName = "新列" },
             new RenameIndexOperation { Schema = "应用", Table = "新表", Name = "旧索引", NewName = "新索引" });
 
-        Assert.Contains("EXEC sp_rename N'应用.旧表', N'新表'", sql, StringComparison.Ordinal);
-        Assert.Contains("EXEC sp_rename N'应用.新表.旧列', N'新列', N'COLUMN'", sql, StringComparison.Ordinal);
-        Assert.Contains("EXEC sp_rename N'应用.新表.旧索引', N'新索引', N'INDEX'", sql, StringComparison.Ordinal);
-        Assert.DoesNotContain("EXEC sp_rename '", sql, StringComparison.Ordinal);
+        Assert.Contains("ALTER TABLE [应用].[旧表] RENAME TO [新表]", sql, StringComparison.Ordinal);
+        Assert.Contains("ALTER TABLE [应用].[新表] RENAME COLUMN [旧列] TO [新列]", sql, StringComparison.Ordinal);
+        Assert.Contains("ALTER INDEX [应用].[旧索引] RENAME TO [新索引]", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("sp_rename", sql, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -470,7 +518,7 @@ public sealed class MigrationsSqlGenerationTests
     }
 
     [Fact]
-    public void MySql_drop_constraint_operations_use_mysql_syntax()
+    public void Drop_constraint_operations_use_alter_table_drop_constraint_in_mysql_mode()
     {
         using var context = Create(KingbaseCompatibilityMode.MySql);
         var sql = Generate(context,
@@ -479,28 +527,23 @@ public sealed class MigrationsSqlGenerationTests
             new DropUniqueConstraintOperation { Table = "Item", Name = "AK_Item" },
             new DropCheckConstraintOperation { Table = "Item", Name = "CK_Item" });
 
-        Assert.Contains("ALTER TABLE `app`.`Item` DROP PRIMARY KEY;", sql, StringComparison.Ordinal);
-        Assert.Contains("ALTER TABLE `app`.`Item` DROP FOREIGN KEY `FK_Item`;", sql, StringComparison.Ordinal);
-        Assert.Contains("ALTER TABLE `app`.`Item` DROP INDEX `AK_Item`;", sql, StringComparison.Ordinal);
-        Assert.Contains("ALTER TABLE `app`.`Item` DROP CHECK `CK_Item`;", sql, StringComparison.Ordinal);
-        Assert.DoesNotContain("DROP CONSTRAINT", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("ALTER TABLE `app`.`Item` DROP CONSTRAINT `PK_Item`;", sql, StringComparison.Ordinal);
+        Assert.Contains("ALTER TABLE `app`.`Item` DROP CONSTRAINT `FK_Item`;", sql, StringComparison.Ordinal);
+        Assert.Contains("ALTER TABLE `app`.`Item` DROP CONSTRAINT `AK_Item`;", sql, StringComparison.Ordinal);
+        Assert.Contains("ALTER TABLE `app`.`Item` DROP CONSTRAINT `CK_Item`;", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("DROP PRIMARY KEY", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("DROP FOREIGN KEY", sql, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public void SqlServer_drop_column_drops_existing_default_constraint_first()
+    public void SqlServer_drop_column_uses_live_proven_plain_alter_table()
     {
         using var context = Create(KingbaseCompatibilityMode.SqlServer);
         var sql = Generate(context, new DropColumnOperation { Table = "Item", Name = "Amount" });
 
-        Assert.Contains("FROM sys.default_constraints AS dc", sql, StringComparison.Ordinal);
-        Assert.Contains("WHERE s.name = N'app'", sql, StringComparison.Ordinal);
-        Assert.Contains("t.name = N'Item'", sql, StringComparison.Ordinal);
-        Assert.Contains("c.name = N'Amount'", sql, StringComparison.Ordinal);
-        Assert.Contains("DROP CONSTRAINT [' + REPLACE(@ef_default, N']', N']]') + N']');", sql, StringComparison.Ordinal);
         Assert.Contains("ALTER TABLE [app].[Item] DROP COLUMN [Amount];", sql, StringComparison.Ordinal);
-        Assert.True(
-            sql.IndexOf("DROP CONSTRAINT", StringComparison.Ordinal)
-                < sql.IndexOf("DROP COLUMN", StringComparison.Ordinal));
+        Assert.DoesNotContain("default_constraints", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("DROP CONSTRAINT", sql, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]
@@ -525,6 +568,12 @@ public sealed class MigrationsSqlGenerationTests
         Assert.Contains("20240101_Test", notApplied, StringComparison.Ordinal);
         Assert.NotEqual(notApplied, alreadyApplied);
         Assert.False(string.IsNullOrWhiteSpace(end));
+        if (mode != KingbaseCompatibilityMode.MySql)
+        {
+            Assert.Contains("DO $EF$", notApplied, StringComparison.Ordinal);
+            Assert.Contains("$EF$;", end, StringComparison.Ordinal);
+        }
+
         if (mode == KingbaseCompatibilityMode.Oracle)
         {
             Assert.Contains("EXECUTE IMMEDIATE q'[", notApplied, StringComparison.Ordinal);
@@ -533,7 +582,7 @@ public sealed class MigrationsSqlGenerationTests
     }
 
     [Fact]
-    public void SqlServer_alter_column_default_change_replaces_the_default_constraint()
+    public void SqlServer_alter_column_default_change_uses_set_default()
     {
         using var context = Create(KingbaseCompatibilityMode.SqlServer);
         var operation = new AlterColumnOperation
@@ -555,12 +604,10 @@ public sealed class MigrationsSqlGenerationTests
 
         var sql = Generate(context, operation);
 
-        Assert.Contains("ALTER TABLE [app].[Item] ALTER COLUMN [Amount]", sql, StringComparison.Ordinal);
-        Assert.Contains("DROP CONSTRAINT", sql, StringComparison.Ordinal);
-        Assert.Contains("ADD DEFAULT 0 FOR [Amount]", sql, StringComparison.Ordinal);
-        Assert.Contains("WHERE s.name = N'app'", sql, StringComparison.Ordinal);
-        Assert.Contains("t.name = N'Item'", sql, StringComparison.Ordinal);
-        Assert.Contains("c.name = N'Amount'", sql, StringComparison.Ordinal);
+        Assert.Contains("ALTER TABLE [app].[Item] ALTER COLUMN [Amount] integer NOT NULL;", sql, StringComparison.Ordinal);
+        Assert.Contains("ALTER TABLE [app].[Item] ALTER COLUMN [Amount] SET DEFAULT 0;", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("default_constraints", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("DROP CONSTRAINT", sql, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]
@@ -599,8 +646,10 @@ public sealed class MigrationsSqlGenerationTests
         Assert.Contains("seed", insert, StringComparison.Ordinal);
         Assert.Contains("UPDATE " + expectedTable, update, StringComparison.Ordinal);
         Assert.Contains("WHERE", update, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("RETURNING", update, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("DELETE FROM " + expectedTable, delete, StringComparison.Ordinal);
         Assert.Contains("WHERE", delete, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("RETURNING", delete, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]
@@ -630,5 +679,158 @@ public sealed class MigrationsSqlGenerationTests
         var exception = Assert.Throws<NotSupportedException>(() => Generate(context, operation));
 
         Assert.Contains("SET DEFAULT", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(KingbaseCompatibilityMode.PostgreSql, "\"app\".\"Item\"", "\"app\".\"Child\"")]
+    [InlineData(KingbaseCompatibilityMode.Oracle, "\"app\".\"Item\"", "\"app\".\"Child\"")]
+    [InlineData(KingbaseCompatibilityMode.MySql, "`app`.`Item`", "`app`.`Child`")]
+    [InlineData(KingbaseCompatibilityMode.SqlServer, "[app].[Item]", "[app].[Child]")]
+    public void P0_migration_operations_emit_scoped_sql_and_down_counterparts(
+        KingbaseCompatibilityMode mode,
+        string expectedTable,
+        string expectedChildTable)
+    {
+        using var context = Create(mode);
+        var intType = mode == KingbaseCompatibilityMode.Oracle ? "number(10,0)" : "integer";
+        var longType = mode == KingbaseCompatibilityMode.Oracle ? "number(19,0)" : "bigint";
+        var textType = mode == KingbaseCompatibilityMode.Oracle ? "varchar2(50)" : "character varying(50)";
+        var operations = new (MigrationOperation Operation, string ExpectedTable, string Fragment)[]
+        {
+            (new CreateTableOperation
+            {
+                Name = "CreateMe",
+                Columns =
+                {
+                    new AddColumnOperation
+                    {
+                        Name = "Id",
+                        ClrType = typeof(int),
+                        ColumnType = intType,
+                        IsNullable = false
+                    }
+                }
+            }, expectedTable.Replace("Item", "CreateMe", StringComparison.Ordinal), "CREATE TABLE"),
+            (new DropTableOperation { Name = "Item" }, expectedTable, "DROP TABLE"),
+            (new RenameTableOperation { Name = "Old", NewName = "New" },
+                expectedTable.Replace("Item", "Old", StringComparison.Ordinal), "RENAME"),
+            (new AddColumnOperation
+            {
+                Table = "Item",
+                Name = "Added",
+                ClrType = typeof(string),
+                ColumnType = textType,
+                IsNullable = true
+            }, expectedTable, "ADD"),
+            (new DropColumnOperation { Table = "Item", Name = "Added" }, expectedTable, "DROP COLUMN"),
+            (new RenameColumnOperation
+            {
+                Table = "Item",
+                Name = "OldName",
+                NewName = "NewName"
+            }, expectedTable, "RENAME COLUMN"),
+            (new AlterColumnOperation
+            {
+                Table = "Item",
+                Name = "Amount",
+                ClrType = typeof(long),
+                ColumnType = longType,
+                IsNullable = false,
+                OldColumn = new AddColumnOperation
+                {
+                    Name = "Amount",
+                    ClrType = typeof(int),
+                    ColumnType = intType,
+                    IsNullable = true
+                }
+            }, expectedTable, "ALTER TABLE"),
+            (new AddPrimaryKeyOperation
+            {
+                Table = "Item",
+                Name = "PK_Item_Extra",
+                Columns = ["Id"]
+            }, expectedTable, "PRIMARY KEY"),
+            (new DropPrimaryKeyOperation { Table = "Item", Name = "PK_Item" }, expectedTable, "DROP CONSTRAINT"),
+            (new AddForeignKeyOperation
+            {
+                Table = "Child",
+                Name = "FK_Child_Item",
+                Columns = ["ItemId"],
+                PrincipalTable = "Item",
+                PrincipalColumns = ["Id"],
+                OnDelete = ReferentialAction.Cascade
+            }, expectedChildTable, "FOREIGN KEY"),
+            (new DropForeignKeyOperation
+            {
+                Table = "Child",
+                Name = "FK_Child_Item"
+            }, expectedChildTable, "DROP CONSTRAINT"),
+            (new AddUniqueConstraintOperation
+            {
+                Table = "Item",
+                Name = "UQ_Item_Name",
+                Columns = ["Name"]
+            }, expectedTable, "UNIQUE"),
+            (new DropUniqueConstraintOperation { Table = "Item", Name = "UQ_Item_Name" }, expectedTable, "DROP CONSTRAINT"),
+            (new AddCheckConstraintOperation
+            {
+                Table = "Item",
+                Name = "CK_Item_Id",
+                Sql = "Id > 0"
+            }, expectedTable, "CHECK"),
+            (new DropCheckConstraintOperation { Table = "Item", Name = "CK_Item_Id" }, expectedTable, "DROP CONSTRAINT"),
+            (new CreateIndexOperation
+            {
+                Table = "Item",
+                Name = "IX_Item_Name",
+                Columns = ["Name"]
+            }, expectedTable, "CREATE INDEX"),
+            (new DropIndexOperation { Table = "Item", Name = "IX_Item_Name" },
+                expectedTable.Replace("Item", "IX_Item_Name", StringComparison.Ordinal), "DROP INDEX"),
+            (new RenameIndexOperation
+            {
+                Table = "Item",
+                Name = "IX_Item_Name",
+                NewName = "IX_Item_Name2"
+            }, expectedTable.Replace("Item", "IX_Item_Name", StringComparison.Ordinal), "ALTER INDEX"),
+            (new InsertDataOperation
+            {
+                Table = "Entities",
+                Columns = ["Id", "Name", "Active"],
+                Values = new object?[,] { { 1, "one", true } }
+            }, expectedTable.Replace("Item", "Entities", StringComparison.Ordinal), "INSERT"),
+            (new UpdateDataOperation
+            {
+                Table = "Entities",
+                KeyColumns = ["Id"],
+                KeyValues = new object?[,] { { 1 } },
+                Columns = ["Name"],
+                Values = new object?[,] { { "two" } }
+            }, expectedTable.Replace("Item", "Entities", StringComparison.Ordinal), "UPDATE"),
+            (new DeleteDataOperation
+            {
+                Table = "Entities",
+                KeyColumns = ["Id"],
+                KeyValues = new object?[,] { { 1 } }
+            }, expectedTable.Replace("Item", "Entities", StringComparison.Ordinal), "DELETE")
+        };
+
+        foreach (var (operation, expectedOperationTable, fragment) in operations)
+        {
+            var sql = Generate(context, operation);
+            Assert.False(string.IsNullOrWhiteSpace(sql));
+            Assert.Contains(fragment, sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains(expectedOperationTable, sql, StringComparison.Ordinal);
+            foreach (var forbidden in new[]
+            {
+                "CREATE DATABASE", "DROP DATABASE", "CREATE SCHEMA", "DROP SCHEMA", "CREATE USER", "DROP USER"
+            })
+            {
+                Assert.DoesNotContain(forbidden, sql, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        var rawSql = Generate(context, new SqlOperation { Sql = "SELECT 1 /*verbatim*/" });
+        Assert.Contains("SELECT 1 /*verbatim*/", rawSql, StringComparison.Ordinal);
     }
 }

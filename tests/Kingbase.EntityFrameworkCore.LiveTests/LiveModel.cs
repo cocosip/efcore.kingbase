@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using KingbaseConnector;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 
@@ -27,6 +28,28 @@ public sealed class LiveEntity
     public TimeOnly Time { get; set; }
     public TimeSpan Duration { get; set; }
     public int Version { get; set; }
+    public sbyte? SByteValue { get; set; }
+    public byte? ByteValue { get; set; }
+    public short? ShortValue { get; set; }
+    public ushort? UShortValue { get; set; }
+    public uint? UIntValue { get; set; }
+    public float? FloatValue { get; set; }
+    public double? DoubleValue { get; set; }
+    public LiveStatus StatusNumeric { get; set; }
+    public LiveStatus StatusText { get; set; }
+    public DateTime? TimestampPrecision0 { get; set; }
+    public DateTime? TimestampPrecision3 { get; set; }
+    public TimeOnly? TimePrecision0 { get; set; }
+    public TimeOnly? TimePrecision3 { get; set; }
+    public DateTimeOffset? OffsetPrecision3 { get; set; }
+    public TimeSpan? DurationPrecision3 { get; set; }
+}
+
+public enum LiveStatus
+{
+    Pending,
+    Active,
+    Suspended
 }
 
 public sealed class LiveContext : DbContext
@@ -34,23 +57,27 @@ public sealed class LiveContext : DbContext
     private readonly string _tableName;
     private readonly string _schema;
     private readonly KingbaseCompatibilityMode _mode;
+    private readonly bool _applyFilter;
 
     public LiveContext(
         DbContextOptions<LiveContext> options,
         string tableName,
         string schema,
-        KingbaseCompatibilityMode mode)
+        KingbaseCompatibilityMode mode,
+        bool applyFilter = false)
         : base(options)
     {
         _tableName = tableName;
         _schema = schema;
         _mode = mode;
+        _applyFilter = applyFilter;
     }
 
     public DbSet<LiveEntity> Entities => Set<LiveEntity>();
     public string TableName => _tableName;
     public string Schema => _schema;
     public KingbaseCompatibilityMode Mode => _mode;
+    public bool ApplyFilter => _applyFilter;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -73,6 +100,18 @@ public sealed class LiveContext : DbContext
             entity.Property(value => value.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
             entity.Property(value => value.Uid).ValueGeneratedNever();
             entity.Property(value => value.Version).ValueGeneratedNever().IsConcurrencyToken();
+            entity.Property(value => value.StatusNumeric).HasConversion<int>();
+            entity.Property(value => value.StatusText).HasConversion<string>().HasMaxLength(16);
+            entity.Property(value => value.TimestampPrecision0).HasPrecision(0);
+            entity.Property(value => value.TimestampPrecision3).HasPrecision(3);
+            entity.Property(value => value.TimePrecision0).HasPrecision(0);
+            entity.Property(value => value.TimePrecision3).HasPrecision(3);
+            entity.Property(value => value.OffsetPrecision3).HasPrecision(3);
+            entity.Property(value => value.DurationPrecision3).HasPrecision(3);
+            if (_applyFilter)
+            {
+                entity.HasQueryFilter(value => value.Name != "hidden");
+            }
         });
     }
 
@@ -113,7 +152,7 @@ public sealed class LiveModelCacheKeyFactory : IModelCacheKeyFactory
 {
     public object Create(DbContext context, bool designTime)
         => context is LiveContext live
-            ? (context.GetType(), live.TableName, live.Schema, live.Mode, designTime)
+            ? (context.GetType(), live.TableName, live.Schema, live.Mode, live.ApplyFilter, designTime)
             : (context.GetType(), designTime);
 }
 
@@ -154,22 +193,26 @@ public static class LiveTestSupport
         return new LiveSettings(connectionString, schema);
     }
 
-    public static (LiveContext Context, string TableName) CreateContext(KingbaseCompatibilityMode mode)
+    public static (LiveContext Context, string TableName) CreateContext(
+        KingbaseCompatibilityMode mode,
+        bool applyFilter = false)
     {
         var settings = GetSettings(mode);
         var tableName = "L_" + Guid.NewGuid().ToString("N")[..16];
-        return (CreateContext(mode, tableName, settings), tableName);
+        return (CreateContext(mode, tableName, settings, applyFilter), tableName);
     }
 
     public static LiveContext CreateContext(
         KingbaseCompatibilityMode mode,
         string tableName,
-        LiveSettings settings)
+        LiveSettings settings,
+        bool applyFilter = false)
     {
         var options = new DbContextOptionsBuilder<LiveContext>()
             .UseKingbase(settings.ConnectionString, mode)
             .EnableKingbaseSchemaManagement(settings.Schema)
             .ReplaceService<IModelCacheKeyFactory, LiveModelCacheKeyFactory>()
+            .IgnoreManyServiceProvidersWarning()
             .Options;
         if (Environment.GetEnvironmentVariable("KINGBASE_LIVE_SQL_LOG") is { Length: > 0 } logPath)
         {
@@ -178,8 +221,18 @@ public static class LiveTestSupport
                 .Options;
         }
 
-        return new LiveContext(options, tableName, settings.Schema, mode);
+        return new LiveContext(options, tableName, settings.Schema, mode, applyFilter);
     }
+}
+
+internal static class LiveOptionsExtensions
+{
+    // Live tests intentionally create isolated interceptors/loggers/fixtures per scenario;
+    // this EF test-harness warning is unrelated to provider behavior under test.
+    public static DbContextOptionsBuilder<TContext> IgnoreManyServiceProvidersWarning<TContext>(
+        this DbContextOptionsBuilder<TContext> builder)
+        where TContext : DbContext
+        => builder.ConfigureWarnings(warnings => warnings.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning));
 }
 
 public sealed record LiveSettings(string ConnectionString, string Schema);

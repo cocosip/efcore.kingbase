@@ -12,31 +12,39 @@ public sealed class ModelValidationTests
             .Options;
 
     [Fact]
-    public void Keyless_entity_is_rejected()
+    public void Keyless_entity_builds_query_only_model()
     {
         using var context = new KeylessContext(Options<KeylessContext>());
-        Assert.ThrowsAny<Exception>(() => _ = context.Model);
+        var entity = Assert.Single(context.Model.GetEntityTypes());
+        Assert.Null(entity.FindPrimaryKey());
+        Assert.DoesNotContain("CREATE TABLE", context.Database.GenerateCreateScript(), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public void Tpt_inheritance_is_rejected()
+    public void Tpt_inheritance_builds_models_and_ddl()
     {
         using var context = new TptContext(Options<TptContext>());
-        Assert.ThrowsAny<Exception>(() => _ = context.Model);
+        var script = context.Database.GenerateCreateScript();
+        Assert.Contains("\"app\".\"BaseEntity\"", script, StringComparison.Ordinal);
+        Assert.Contains("\"app\".\"DerivedEntity\"", script, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Tpc_inheritance_is_rejected()
+    public void Tpc_inheritance_builds_models_and_ddl()
     {
         using var context = new TpcContext(Options<TpcContext>());
-        Assert.ThrowsAny<Exception>(() => _ = context.Model);
+        var script = context.Database.GenerateCreateScript();
+        Assert.Contains("\"app\".\"BaseEntity\"", script, StringComparison.Ordinal);
+        Assert.Contains("\"app\".\"DerivedEntity\"", script, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Entity_splitting_is_rejected()
+    public void Entity_splitting_builds_models_and_ddl()
     {
         using var context = new SplittingContext(Options<SplittingContext>());
-        Assert.ThrowsAny<Exception>(() => _ = context.Model);
+        var script = context.Database.GenerateCreateScript();
+        Assert.Contains("\"app\".\"SplitEntity\"", script, StringComparison.Ordinal);
+        Assert.Contains("\"app\".\"SplitDetails\"", script, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -57,7 +65,7 @@ public sealed class ModelValidationTests
     {
         public KeylessContext(DbContextOptions<KeylessContext> options) : base(options) { }
         protected override void OnModelCreating(ModelBuilder modelBuilder)
-            => modelBuilder.Entity<KeylessEntity>().HasNoKey();
+            => modelBuilder.Entity<KeylessEntity>().HasNoKey().ToView("KeylessView");
     }
 
     private sealed class KeylessEntity
@@ -80,14 +88,20 @@ public sealed class ModelValidationTests
     {
         public TptContext(DbContextOptions<TptContext> options) : base(options) { }
         protected override void OnModelCreating(ModelBuilder modelBuilder)
-            => modelBuilder.Entity<BaseEntity>().UseTptMappingStrategy();
+        {
+            modelBuilder.Entity<BaseEntity>().UseTptMappingStrategy();
+            modelBuilder.Entity<DerivedEntity>();
+        }
     }
 
     private sealed class TpcContext : DbContext
     {
         public TpcContext(DbContextOptions<TpcContext> options) : base(options) { }
         protected override void OnModelCreating(ModelBuilder modelBuilder)
-            => modelBuilder.Entity<BaseEntity>().UseTpcMappingStrategy();
+        {
+            modelBuilder.Entity<BaseEntity>().UseTpcMappingStrategy();
+            modelBuilder.Entity<DerivedEntity>();
+        }
     }
 
     private sealed class SplitEntity
