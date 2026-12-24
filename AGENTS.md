@@ -19,22 +19,27 @@ Keep implementation progress, offline evidence and live-server evidence distinct
 
 ### Current baseline
 
-- Develop EF Core 10 work on `efcore/10.0` and do not merge into `master` every round. Keep
-  `master` as the stable snapshot; merge `efcore/10.0` into `master` when EF Core 10 features
-  are nearly complete and work is about to move to EF Core 9/8, unless the user directs otherwise.
-  When development of the next major starts, create a separate version branch for it;
+- Develop EF Core 10 work on `efcore/10.0`; local `dev` tracks the EF10 delivery head. Keep
+  `master` as the stable snapshot and merge into it only when explicitly directed. When
+  development of the next major starts, create a separate version branch for it;
   `efcore/10.0` then remains the maintenance and release branch for EF Core 10.
 - Version branches are `efcore/10.0`, `efcore/9.0` and `efcore/8.0`. Each is a self-contained
   tree with its own provider, tests, docs, version and evidence.
-- Delivery order is EF Core 10 -> EF Core 9 -> EF Core 8 unless a reviewed decision changes it.
+- Delivery order is EF Core 10 -> EF Core 9 -> EF Core 8; EF9 and EF8 are delivered on their
+  own independent branches with branch-local evidence that is never copied between versions.
+- The EF Core 10 declared delivery scope is the 41 P0 features plus the 15 branch-applicable
+  promoted P1/P2 features across all four modes. `QRY-09` (NativeAOT/trimming and precompiled
+  queries) is explicitly not supported on all branches because Microsoft documents native AOT
+  and precompiled queries as experimental and the user decision excludes AOT.
 - The first stable target is P0 for KingbaseES V9 in all four concrete compatibility modes:
   `PostgreSql`, `Oracle`, `MySql` and `SqlServer`.
 - **All compatibility modes are delivered together in the same provider tree and package.**
   Do not split modes into separate projects, branches or packages, do not implement one mode
   as a post-P0 extension, and never use PostgreSQL SQL/type/DDL/query behavior as a fallback
   for another mode. Mode-specific behavior is selected explicitly from the configured mode.
-- P1 and P2 features are not active work until the feature matrix, design and progress tracker
-  are updated to promote them. Never advertise a P1/P2 item as P0-supported.
+- P1 and P2 features are active only where the feature matrix, design and progress tracker
+  record branch-local acceptance. Never advertise an unsupported, N/A or explicitly excluded
+  item as supported.
 
 ## 2. Identity and fixed contracts
 
@@ -329,9 +334,9 @@ dotnet test Kingbase.EntityFrameworkCore.slnx -c Release --no-build
 dotnet pack src/Kingbase.EntityFrameworkCore/Kingbase.EntityFrameworkCore.csproj -c Release -o artifacts/release
 ```
 
-- Develop on `efcore/10.0` and merge into `master` only when EF Core 10 is nearly feature-complete
-  and EF Core 9/8 work is about to start (or when the user explicitly directs a merge). After a
-  new-major branch is split off, `efcore/10.0` is the maintenance/release branch for EF Core 10.
+- Develop on `efcore/10.0`; do not merge into `master` or other version branches every round.
+  Merge into `master` only when explicitly directed. `efcore/9.0` and `efcore/8.0` are
+  delivered on their own independent branches with branch-local evidence.
 - Before finalizing: inspect `git status`/diff, rerun the narrowest relevant check and the
   required build/tests, review any test skips and evidence, and report only verified results.
 - Never push, create tags, publish packages, alter remote settings or enable hosted CI without
