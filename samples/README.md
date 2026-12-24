@@ -99,34 +99,10 @@ generated C# files, snapshot and SQL under the workspace for inspection; `artifa
 `-GenerateOnly` uses a placeholder `sample` schema in the generated SQL; live runs require the
 configured schema and connection strings.
 
-## NativeAOT and compiled-model sample
-
-`KingbaseNativeAotValidation` is the EF Core 9 bounded NativeAOT/precompiled-query profile
-(experimental in EF Core 9 and outside the default solution/CI). It generates the compiled
-model and precompiled-query interceptor at publish time with `Microsoft.EntityFrameworkCore.Tasks`
-9.0.23, then checks metadata annotation preservation, fixed-location precompiled query results,
-compiled-model insert/update/delete and cleanup in the authorized `efcore_live` schema.
-The sample pins Roslyn Workspaces 5.0.0 and requires running `dotnet publish` from a .NET 9 SDK
-(for example the branch-local `artifacts/dotnet9/dotnet.exe`); EF9 Tools' MSBuild locator does
-not work under an SDK-10-only host. Ordinary branch builds/tests still use the installed .NET
-10 SDK.
-
-```powershell
-$env:AOT_MODE = 'PostgreSql'
-dotnet publish samples/KingbaseNativeAotValidation -c Release -r win-x64 `
-  -p:KingbaseMode=PostgreSql -o artifacts/ef9-aot/PostgreSql
-$env:KB_AOT_CONNECTION = '<LiveTests secret ConnectionStrings:KingbasePostgreSql>'
-$env:AOT_LIVE = '1'
-artifacts/ef9-aot/PostgreSql/KingbaseNativeAotValidation.exe
-```
-
-Repeat per mode (`PostgreSql`, `Oracle`, `MySql`, `SqlServer`). For the regular dynamic-query
-comparison, run a JIT build with `AOT_REGULAR=1`; no connection string or credentials are stored
-in the sample or tracked docs.
-
 ## Boundaries
 
 The samples are exploratory/regression helpers for the EF Core 9 branch. They do not replace
 the unit, functional, relational specification, opt-in live (`LiveTests`), package consumer or
-tooling consumer acceptance gates. The feature probe, two-step migration validation and
-EF9-bound NativeAOT/compiled-model sample above are the branch's manual samples.
+tooling consumer acceptance gates. The feature probe and two-step migration validation above
+are the branch's manual samples. NativeAOT/trimming and precompiled queries are experimental
+in EF Core and explicitly out of scope on all branches.

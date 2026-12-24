@@ -17,14 +17,15 @@ The design, feature contract and evidence ledger are the project's source of tru
 
 `efcore/9.0` is a self-contained EF Core 9 branch targeting `net9.0`, `LangVersion` `13.0`,
 package version `9.0.0` and EF Core dependency range `[9.0.0,10.0.0)`. Its active scope is the
-**41 P0 features plus 15 branch-applicable promoted P1/P2 features** across all four
+**41 P0 features plus 14 branch-applicable promoted P1/P2 features** across all four
 compatibility modes. `QRY-08` (EF Core 10 named query filters) is N/A on EF Core 9 because
-the named-filter overloads do not exist; the other 15 promoted features are active and
-branch-locally tested, including EF9 runtime seeding callbacks, EF9 precompiled queries and
-the bounded NativeAOT sample.
+the named-filter overloads do not exist. `QRY-09` (NativeAOT/trimming and precompiled queries)
+is explicitly not supported: Microsoft documents EF NativeAOT/precompiled-query support as
+experimental, and the user decision excludes AOT on all branches. The other 14 promoted
+features are active and branch-locally tested, including EF9 runtime seeding callbacks.
 
-Verified on this branch (branch-local evidence `EV-901`..`EV-913`; all 41 P0 + 15 applicable
-promoted rows accepted, `QRY-08` N/A):
+Verified on this branch (branch-local evidence `EV-901`..`EV-915`; all 41 P0 + 14 applicable
+promoted rows accepted, `QRY-08` and `QRY-09` explicitly not delivered):
 
 - Release build 0 warnings / 0 errors; offline 135 unit + 190 functional + 508 relational
   specification = **833 passed**, 0 skipped on `net9.0`.
@@ -38,12 +39,6 @@ promoted rows accepted, `QRY-08` N/A):
   `HasDbFunction` pass live in all four modes. EF9 compiled models use `dotnet ef dbcontext
   optimize` and carry the `Kingbase:CompatibilityMode` annotation used for safe mismatch
   rejection; migration bundles apply/reapply/rollback to zero in all four modes.
-- Bounded experimental EF9 NativeAOT profile (`samples/KingbaseNativeAotValidation`): per-mode
-  publish with EF9 Design/Tasks 9.0.23 and a .NET 9 SDK host produced precompiled-query
-  executables that matched regular JIT query/write results in all four modes and rejected
-  mismatched compiled-model options. NativeAOT/MSBuild integration remains experimental;
-  publishing requires a .NET 9 SDK because EF9 Tools' MSBuild locator fails under an
-  SDK-10-only host.
 - Manual samples: feature probe dry-run and live 44/44 across all modes; two-step `dotnet ef`
   migration validation add/script/apply/upgrade/rollback/reapply/rollback-to-zero/cleanup
   passed all four modes with `dotnet-ef` 9.0.0.
@@ -54,9 +49,10 @@ promoted rows accepted, `QRY-08` N/A):
   compile, `database update 0` and schema cleanup in all four modes.
 
 EF Core 9 port differences and mode limits are recorded in [docs/design.md](docs/design.md)
-§8.3 and in the package README: EF Core 9 has no named-query-filter overloads; its precompiled
-query internal signature differs; EF9 metadata-only compiled models require model-annotation
-mode validation rather than eager type-mapping access; `RelationalCommand`/`GetColumnType`
+§8.3 and in the package README: EF Core 9 has no named-query-filter overloads; NativeAOT and
+precompiled queries remain EF experimental features and are not delivered; EF9 metadata-only
+compiled models require model-annotation mode validation rather than eager type-mapping access;
+`RelationalCommand`/`GetColumnType`
 signatures differ; migration-bundle generation requires a separate startup project; EF 9 can
 inline temporal collection constants and MySQL mode requires the precise timestamp store-type
 cast in equality/IN lists; Oracle represents empty strings as NULL and SQL Server mode rejects
@@ -139,18 +135,18 @@ SQL/type/literal/parameter baseline, relational model/query/update pipeline, loc
 transactions/savepoints, schema-scoped DDL/`EnsureCreated`/create scripts, migrations/history/
 EF Core 9 migration lock, reverse engineering and tooling. Promoted scope adds TPT/TPC/entity
 splitting, keyless mappings, batching, retry, ambient transactions, seeding callbacks,
-migration bundles, sequences/HiLo, proxies, compiled models/precompiled NativeAOT, advanced
-reverse engineering, native types, stored-procedure writes, COPY/LOB and `HasDbFunction`.
-Known profile limits: EF9 NativeAOT/MSBuild is experimental and its sample requires a .NET 9
-SDK; EF9 compiled models use the compatibility-mode model annotation; migration bundles
-require a separate startup project in the EF9.0.0 design host; Oracle rejects empty-producing
-string transforms because the server represents empty strings as NULL; SQL Server compensates
+migration bundles, sequences/HiLo, proxies, compiled models, advanced reverse engineering,
+native types, stored-procedure writes, COPY/LOB and `HasDbFunction`.
+Known profile limits: EF9 compiled models use the compatibility-mode model annotation;
+migration bundles require a separate startup project in the EF9.0.0 design host; Oracle rejects
+empty-producing string transforms because the server represents empty strings as NULL; SQL Server compensates
 for trailing-space comparisons and rejects stored computed columns before DDL; non-finite
 floating literals are PostgreSQL-only; MySQL mode uses the precise timestamp cast for EF 9
 inlined temporal collection constants.
 
 Out of scope on this branch: driver-layer work, creating or dropping databases/schemas/users,
-EF Core 10 named query filters (`QRY-08`), and distributed/two-phase transactions or other
+EF Core 10 named query filters (`QRY-08`), NativeAOT/precompiled queries (`QRY-09`, EF
+experimental and excluded by user decision), and distributed/two-phase transactions or other
 feature contracts not listed in the branch matrix.
 
 ## Release status
