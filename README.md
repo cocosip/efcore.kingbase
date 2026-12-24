@@ -1,5 +1,9 @@
 # Kingbase EF Core Provider
 
+[![CI/CD](https://github.com/cocosip/efcore.kingbase/actions/workflows/ci-cd.yml/badge.svg?branch=efcore/10.0)](https://github.com/cocosip/efcore.kingbase/actions/workflows/ci-cd.yml)
+[![NuGet](https://img.shields.io/nuget/v/Sharp.Kingbase.EntityFrameworkCore.svg)](https://www.nuget.org/packages/Sharp.Kingbase.EntityFrameworkCore/)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 This repository develops the EF Core provider for KingbaseES V9 using the public API of the
 managed `KingbaseConnector` ADO.NET driver. The first delivery target is EF Core 10 (`net10.0`)
 on branch `efcore/10.0`, with all four concrete compatibility modes delivered together in one
@@ -22,14 +26,18 @@ delivers 56 features (41 P0 + 15 branch-applicable promoted P1/P2); `QRY-09` (Na
 and precompiled queries) is explicitly excluded because Microsoft documents EF NativeAOT and
 precompiled-query support as experimental and the user decision excludes AOT on all branches.
 Accepted features are verified on the declared KingbaseES V009R001C010 profiles in all four
-compatibility modes (EV-090..EV-105). Local verification on clean release tree `090ee16`
-(subsequent evidence-record commit is docs-only): Release
+compatibility modes (EV-090..EV-106). Release tag
+[`v10.0.0`](https://github.com/cocosip/efcore.kingbase/releases/tag/v10.0.0) was cut from
+`fb7e78f`; branch push [run 51535656836](https://github.com/cocosip/efcore.kingbase/actions/runs/51535656836)
+passed Windows and Ubuntu, and tag [run 51536341606](https://github.com/cocosip/efcore.kingbase/actions/runs/51536341606)
+passed Windows Release verification with the exact-version isolated `PackageConsumer`, artifact
+upload and Ubuntu NuGet Trusted Publishing. `Sharp.Kingbase.EntityFrameworkCore` `10.0.0` is
+published on [NuGet](https://www.nuget.org/packages/Sharp.Kingbase.EntityFrameworkCore/10.0.0).
+Local verification on clean release tree `090ee16`: Release
 build 0 warnings/0 errors; 839/839 offline tests passed; 245/245 full live tests passed with 0
 skipped on `KingbaseConnector` `0.2.1` (EV-104, EV-105); manual sample rerun passed FeatureProbe
 dry-run/live async/live sync 44/44 each and migration validation 24 PASS/0 FAIL in all modes
-(EV-105). Hosted CI run `51522004463` passed Windows and Ubuntu on `0792bff`; the local docs-only
-commits after that must still pass their push run before tagging. NuGet Trusted Publishing
-and explicit release authorization remain open gates. Mode-specific applicability is recorded in the
+(EV-105). Mode-specific applicability is recorded in the
 matrix, design and progress ledger: Oracle rejects empty-producing string transforms because the
 server represents empty strings as NULL, SQL Server compensates for trailing-space comparisons
 and rejects stored computed columns before DDL, and the promoted feature limits are in `docs/design.md`
@@ -111,8 +119,9 @@ package contract; `eng/verify_release.py` validates stable tag, manifest version
 commit ancestry. ToolingConsumer remains a separate local acceptance check, not a hosted CI
 step. The NuGet Trusted Publishing policy must authorize repository
 `cocosip/efcore.kingbase`, workflow `ci-cd.yml`, owner `virtual` and package
-`Sharp.Kingbase.EntityFrameworkCore`. Local checks do not execute hosted CI or authorize a
-push, tag or publication.
+`Sharp.Kingbase.EntityFrameworkCore`. Local checks alone do not authorize a push, tag or
+publication; the hosted release of `v10.0.0` was explicitly authorized and observed through the
+tag-gated consumer and publish jobs (`EV-106`).
 
 ## Live configuration
 
