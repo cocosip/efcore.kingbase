@@ -407,10 +407,8 @@ one converts to the other.
 - [Feature matrix](feature-matrix.md) owns stable capability IDs, tiers, mode scope and
   acceptance criteria. It is not a status report.
 - [Development progress](development-progress.md) owns work items, dependencies, status and
-  evidence. Work is developed on `efcore/10.0`; `master` receives a merge only when EF Core 10
-  is nearly complete and EF Core 9/8 work is about to start, or when the user explicitly directs
-  it. After a new-major branch is split off, each branch maintains its own status. Never copy
-  another branch's pass record as acceptance.
+  evidence. Each version branch maintains its own status and evidence; `master` receives a merge
+  only when explicitly directed. Never copy another branch's pass record as acceptance.
 - A contract change updates the design or feature matrix first, then the progress mapping.
   Per-feature temporary reports and daily logs are not added; raw evidence goes to ignored
   `artifacts/`.
