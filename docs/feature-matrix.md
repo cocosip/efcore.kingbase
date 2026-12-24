@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | EF Core 10 branch baseline: 41 P0 + 15 branch-applicable promoted P1/P2 features active across all four compatibility modes; QRY-09 (experimental NativeAOT/precompiled queries) explicitly excluded |
+| Status | EF Core 10 branch (`efcore/10.0`): 41 P0 + 15 branch-applicable promoted P1/P2 features delivered across all four compatibility modes; QRY-09 (experimental NativeAOT/precompiled queries) explicitly excluded |
 | Baseline date | 2026-12-21 |
 | Design | [Kingbase EF Core provider design](design.md) |
 | Progress and evidence | [Development progress](development-progress.md) |
@@ -13,21 +13,21 @@ This document is the single owner of **what the provider promises**, its stable 
 priority, target mode and acceptance criteria. [Design](design.md) owns how it is built.
 [Development progress](development-progress.md) owns execution status and evidence.
 
-The baseline contains **57 features: 41 P0, 13 P1 and 3 P2** after the user scope amendments
-promoted `MODE-01`, `MODE-02` and `MODE-03` to P0. By the user decision on 2026-12-23 P1/P2
-rows were promoted into EF Core 10.0.0 delivery scope across all four concrete modes
-(`PostgreSql`, `Oracle`, `MySql`, `SqlServer`) in the same provider tree/package; on
-2026-12-24 the user excluded `QRY-09` (NativeAOT/trimming and precompiled queries) on all
-branches because Microsoft documents that support as experimental. The
-PostgreSQL-specific type/DDL wording below is the PostgreSQL mode profile; each other mode
-must supply and verify its own profile, with no PostgreSQL fallback. `Auto` remains a driver
-connection policy only and is never an EF mode identity.
+The inventory contains **57 features: 41 P0, 13 P1 and 3 P2**. `MODE-01`, `MODE-02` and
+`MODE-03` are P0; the remaining 16 P1/P2 rows are promoted for delivery on each branch where
+their EF APIs apply. On `efcore/10.0` that is 41 P0 + 15 promoted rows across all four concrete
+modes (`PostgreSql`, `Oracle`, `MySql`, `SqlServer`) in the same provider tree/package.
+`QRY-09` (NativeAOT/trimming and precompiled queries) is explicitly excluded on all branches
+because Microsoft documents that support as experimental. The PostgreSQL-specific type/DDL
+wording below is the PostgreSQL mode profile; each other mode has its own verified profile with
+no PostgreSQL fallback. `Auto` remains a driver connection policy only and is never an EF mode
+identity.
 
 | Term | Meaning |
 | --- | --- |
 | P0 | Required for the first stable release on each EF Core line. Not complete until implemented **and** accepted with the evidence named in the row and the design gates. |
-| P1 | Promoted active for EF Core 10.0.0 delivery except explicitly excluded experimental QRY-09 (user decision 2026-12-24); all four modes; requires full acceptance evidence before ticking progress. |
-| P2 | Promoted active for EF Core 10.0.0 delivery (user decision 2026-12-23); all four modes; requires explicit design/API, capability audit and acceptance evidence before ticking progress. |
+| P1 | Promoted for delivery on each branch where applicable, except explicitly excluded experimental `QRY-09`; all four modes; requires branch-local acceptance evidence before ticking progress. |
+| P2 | Promoted for delivery on each branch where applicable; all four modes; requires explicit design/API, capability audit and branch-local acceptance evidence before ticking progress. |
 | `PostgreSql` mode | KingbaseES V9 in PostgreSQL compatibility mode, connected with explicit `Compatibility Mode=PostgreSql` through `KingbaseConnector`. |
 | `Oracle`, `MySql`, `SqlServer` mode | KingbaseES compatibility modes that require their own mode gate; no capability or evidence is inherited from `PostgreSql` mode. |
 
@@ -112,7 +112,7 @@ Rules:
 | QRY-06 | Raw SQL APIs: `FromSqlRaw`/`FromSqlInterpolated`, `SqlQueryRaw`/`SqlQuery` and `ExecuteSqlRaw`/`ExecuteSqlInterpolated` for the target EF version | P0 | PostgreSql | §6.4 | Tests cover parameterized raw queries (never interpolated into SQL), scalar/result materialization, affected rows for execute APIs and composition over `FromSql` only where EF's composability rules allow; live tests confirm values and errors; non-composable shapes fail per EF contract. |
 | QRY-07 | Primitive collection `Contains` and collection-parameter translation appropriate to each EF version without native array mappings | P0 | PostgreSql | §6.4 | Per branch, tests cover empty, duplicate, NULL-containing and non-empty local collections for integer, string, Guid, temporal and enum element types; generated SQL is asserted not to require native arrays; the chosen EF collection mode is documented; a forced array-typed parameter mode is rejected clearly until `ADV-04`. |
 | QRY-08 | EF 10 named query filters: selective/all disabling and dynamic current-context parameters | P1 | All four modes | §6.4, §8.2 | EF 10 branch only: SQL/live tests cover named filter combinations, selective disabling, `IgnoreQueryFilters` and changed context parameter values producing fresh results; EF 8/9 rows are not applicable. |
-| QRY-09 | NativeAOT/trimming and precompiled queries for EF 9/10 (Microsoft experimental) | P1 | All four modes | §8.2 | Explicitly not delivered on EF Core 8/9/10: Microsoft documents NativeAOT/precompiled-query support as experimental and not suited for production. User decision on 2026-12-24 excludes AOT; no provider precompiled-query hooks, AOT sample, package or acceptance claim is provided. |
+| QRY-09 | NativeAOT/trimming and precompiled queries (Microsoft experimental) | P1 | All four modes | §8.2 | Explicitly not delivered on EF Core 8/9/10: Microsoft documents NativeAOT/precompiled-query support as experimental and not suited for production. No provider precompiled-query hooks, AOT sample, package or acceptance claim is provided. |
 
 ## 5. Writes, Transactions and Schema Lifecycle
 
@@ -172,9 +172,9 @@ Rules:
 | ADV-02 | Compiled models, lazy-loading proxies, compiled-model annotations/runtime generation | P1 | All four modes | §5.3, §8.2 | Each artifact is generated and consumed on the branch with tests; mode mismatch fails clearly; compiled model round-trips queries/writes and proxy options match at generation and runtime; lazy loading tests cover reference/collection loading with documented streaming limits. |
 | ADV-03 | Advanced reverse engineering for views, expression indexes and additional constraint metadata | P1 | All four modes | §7.5 | Live metadata/scaffolding tests cover selected views, expression indexes and constraint definitions; unsupported definitions are reported rather than guessed; generated DDL does not silently manage view internals unless explicitly designed and tested. |
 | ADV-04 | Native `jsonb`, arrays, PostgreSQL enums, ranges and composite/domain mappings plus corresponding query translation | P1 | All four modes | §6.2, §6.4 | Each native type family gets its own mapping, parameter binding, reader, LINQ/query translation and live evidence; array support also resolves the P0 collection-parameter rejection paths safely; no family is accepted by one generic smoke test. |
-| ADV-05 | Stored-procedure write mappings and generated/affected-row result mapping | P2 | All four modes | §6.6 | Active for EF Core 10.0.0 after a driver/server capability audit: insert/update/delete mappings, parameter direction/typing, generated values and transaction ownership are tested live; known driver return-value limitations remain documented. |
-| ADV-06 | Bulk COPY integration, provider-specific LOB streaming and advanced bulk import/export paths | P2 | All four modes | §3.3, §6.6 | Active for EF Core 10.0.0: define EF ownership/cancellation/error contracts and consume only public driver APIs; passing driver COPY tests does not add this EF capability. |
-| ADV-07 | User-defined database function mappings (`HasDbFunction`), provider-specific `EF.Functions` and server-side UDF/table-valued-function translation | P2 | All four modes | §6.4, §6.5 | Active for EF Core 10.0.0: define CLR-to-parameter/result type mapping, nullable and overload rules, schema qualification and query composition; each advertised function is covered by SQL and live semantic tests. |
+| ADV-05 | Stored-procedure write mappings and generated/affected-row result mapping | P2 | All four modes | §6.6 | Active on each applicable branch after a driver/server capability audit: insert/update/delete mappings, parameter direction/typing, generated values and transaction ownership are tested live; known server return-value limitations remain documented. |
+| ADV-06 | Bulk COPY integration, provider-specific LOB streaming and advanced bulk import/export paths | P2 | All four modes | §3.3, §6.6 | Active on each applicable branch: define EF ownership/cancellation/error contracts and consume only public driver APIs; passing driver COPY tests does not add this EF capability. |
+| ADV-07 | User-defined database function mappings (`HasDbFunction`), provider-specific `EF.Functions` and server-side UDF/table-valued-function translation | P2 | All four modes | §6.4, §6.5 | Active on each applicable branch: define CLR-to-parameter/result type mapping, nullable and overload rules, schema qualification and query composition; each advertised function is covered by SQL and live semantic tests. |
 
 ### MODE - Additional Kingbase compatibility modes
 
@@ -201,23 +201,10 @@ Rules:
   stable across branches; do not renumber to hide removals.
 
 
-### Promoted P1/P2 implementation evidence notes (2026-12-23)
+### Promoted P1/P2 implementation notes
 
-Detailed contracts and declared boundaries are in design §13. Evidence rows EV-090..EV-103
-record branch-local runs; EV-103 records the final post-AOT-removal manual sample rerun.
-NativeAOT/precompiled-query evidence EV-092/EV-097/EV-098 is
-withdrawn by the 2026-12-24 scope decision and EV-100. Perimeter rules: compiled-model
-mode mismatch is validated for options-supplied models and auto-discovered compiled models
-(the latter at command creation before opening/executing SQL); native enum/composite bindings require the
-public `KingbaseDataSource.TypeMappings` registry on a supplied connection; native JSONB is
-excluded from SQL Server trailing-space rewriting; SQL Server-mode arrays use `_int4`-style
-catalog names; enum/composite literals are rejected in favor of parameters; stored procedures
-support input parameters through the text-CALL path, and result columns/output/input-output
-parameters through the provider's `CommandType.StoredProcedure` relational-command path.
-Server-mode boundaries:
-SQL Server-mode `CALL` for `INOUT` procedures returns no output row; MySQL SQL-language OUT
-functions fail with SQLSTATE 42P13 while PL/pgSQL OUT routines are supported; large objects
-require an explicit local transaction; COPY
-commands are caller-supplied raw SQL. Reverse-engineering warnings are surfaced through the
-operation reporter; check/ON UPDATE annotations are not silently converted into guessed EF
-constraints.
+Implementation contracts and declared mode boundaries are in [design §12-§13](design.md).
+Branch-local acceptance evidence is recorded in
+[development-progress.md](development-progress.md). `QRY-09` NativeAOT/trimming and
+precompiled-query evidence is withdrawn and retained only as history; no provider
+precompiled-query hooks or AOT sample are delivered.
