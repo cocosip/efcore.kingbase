@@ -144,6 +144,7 @@ internal sealed class KingbaseDatabaseModelFactory : IDatabaseModelFactory
 
         foreach (var table in tables.Values)
         {
+            RemoveDanglingConstraints(table, _reporter);
             foreach (var index in table.Indexes.ToList())
             {
                 if (index.Columns.Any(column => !table.Columns.Contains(column)))
@@ -154,6 +155,42 @@ internal sealed class KingbaseDatabaseModelFactory : IDatabaseModelFactory
         }
 
         return model;
+    }
+
+    internal static void RemoveDanglingConstraints(DatabaseTable table, IOperationReporter reporter)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(reporter);
+        if (table.PrimaryKey is { } primaryKey
+            && primaryKey.Columns.Any(column => !table.Columns.Contains(column)))
+        {
+            table.PrimaryKey = null;
+            reporter.WriteWarning(
+                $"Primary key '{table.Schema}.{table.Name}.{primaryKey.Name}' references a skipped column and was omitted.");
+        }
+
+        foreach (var unique in table.UniqueConstraints.ToList())
+        {
+            if (unique.Columns.Any(column => !table.Columns.Contains(column)))
+            {
+                table.UniqueConstraints.Remove(unique);
+                reporter.WriteWarning(
+                    $"Unique constraint '{table.Schema}.{table.Name}.{unique.Name}' references a skipped column and was omitted.");
+            }
+        }
+
+        foreach (var foreignKey in table.ForeignKeys.ToList())
+        {
+            var principal = foreignKey.PrincipalTable;
+            if (foreignKey.Columns.Any(column => !table.Columns.Contains(column))
+                || principal is null
+                || foreignKey.PrincipalColumns.Any(column => !principal.Columns.Contains(column)))
+            {
+                table.ForeignKeys.Remove(foreignKey);
+                reporter.WriteWarning(
+                    $"Foreign key '{table.Schema}.{table.Name}.{foreignKey.Name}' references a skipped column and was omitted.");
+            }
+        }
     }
 
     private static void ReadTables(
