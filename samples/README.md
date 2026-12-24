@@ -73,7 +73,7 @@ server represents empty strings as NULL.
 ## Migration validation
 
 `KingbaseProviderValidation` validates the real `dotnet ef` flow for a two-step migration. It
-requires PowerShell 7 and an EF Core 10 `dotnet-ef` global/local tool (`dotnet tool install --global dotnet-ef --version 10.0.15`).
+requires PowerShell 7 and an EF Core 10 `dotnet-ef` global/local tool (`dotnet tool install --global dotnet-ef --version 10.0.0`).
 
 ```powershell
 ./samples/KingbaseProviderValidation/Run-Migrations.ps1 -Mode All -GenerateOnly
@@ -103,8 +103,8 @@ configured schema and connection strings.
 
 The samples are exploratory/regression helpers for the EF Core 10 branch. They do not replace
 the unit, functional, relational specification, opt-in live (`LiveTests`), package consumer or
-tooling consumer acceptance gates, and EF Core 8/9 branches are not targeted until the EF Core 10
-work is complete.
+tooling consumer acceptance gates. The feature probe and two-step migration validation above
+are the branch's manual samples.
 
 NativeAOT, trimming and precompiled queries are experimental in EF Core and explicitly out of
 scope on all branches; no AOT sample is shipped.
