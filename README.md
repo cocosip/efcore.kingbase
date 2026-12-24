@@ -22,11 +22,12 @@ delivers 56 features (41 P0 + 15 branch-applicable promoted P1/P2); `QRY-09` (Na
 and precompiled queries) is explicitly excluded because Microsoft documents EF NativeAOT and
 precompiled-query support as experimental and the user decision excludes AOT on all branches.
 Accepted features are verified on the declared KingbaseES V009R001C010 profiles in all four
-compatibility modes (EV-090..EV-103). Current HEAD verification: Release
+compatibility modes (EV-090..EV-104). Verification on clean release tree `d119588`
+(the subsequent evidence-record commit is docs-only): Release
 build 0 warnings/0 errors; 839/839 offline tests passed; 245/245 full live tests passed with 0
-skipped on `KingbaseConnector` `0.2.1` (EV-102); final manual sample rerun passed FeatureProbe
+skipped on `KingbaseConnector` `0.2.1` (EV-104); earlier manual sample rerun passed FeatureProbe
 dry-run/live async/live sync 44/44 each and migration validation 24 PASS/0 FAIL in all modes
-(EV-103). Mode-specific applicability is recorded in the
+(EV-103). Hosted CI and release authorization remain open gates. Mode-specific applicability is recorded in the
 matrix, design and progress ledger: Oracle rejects empty-producing string transforms because the
 server represents empty strings as NULL, SQL Server compensates for trailing-space comparisons
 and rejects stored computed columns before DDL, and the promoted feature limits are in `docs/design.md`
