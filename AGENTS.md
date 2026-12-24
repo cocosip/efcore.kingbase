@@ -271,9 +271,12 @@ samples/
 ```
 
 - `PackageConsumer`, `ToolingConsumer`, `LiveTests` and `samples/*` stay outside the default
-  solution and CI so ordinary builds/tests never require credentials, a live server or a prior
-  pack. Samples are run manually for end-to-end flow checks and are not acceptance-gate
-  replacements.
+  solution so ordinary builds/tests never require credentials, a live server or a prior pack.
+  CI verifies the packed candidate package after every run; matching release tags also run the
+  isolated, credential-free `PackageConsumer` before artifact upload. `ToolingConsumer`,
+  `LiveTests` and samples stay outside hosted CI: run tooling checks locally against the packed
+  provider and authorized profiles, and run samples manually for end-to-end flow checks. None
+  replace acceptance-gate evidence.
 - `TestUtilities` is test-only and must not flow into the provider package.
 - The default solution covers provider + unit/functional/specification tests.
 - `artifacts/`, `bin/`, `obj/`, logs/TRX/nupkgs are ignored; keep raw evidence there only.

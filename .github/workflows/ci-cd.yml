@@ -1,148 +1,127 @@
-name: ci
+name: CI/CD
 
 on:
   push:
     branches:
-      - "efcore/**"
+      - master
+      - 'efcore/**'
     tags:
-      - "v*"
+      - 'v*.*.*'
   pull_request:
     branches:
-      - "efcore/**"
+      - master
+      - 'efcore/**'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: nuget-${{ github.ref }}
+
 jobs:
-  offline:
+  verify:
+    if: github.ref_name != 'dev'
     strategy:
       fail-fast: false
       matrix:
-        os:
-          - ubuntu-latest
-          - windows-latest
+        os: ${{ github.ref_type == 'tag' && fromJSON('["windows-latest"]') || fromJSON('["ubuntu-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install .NET 8 and 9 runtimes
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: |
-            8.0.x
-            9.0.x
-
-      - name: Install .NET 10 SDK
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Restore, build and test offline suites
+    defaults:
+      run:
         shell: pwsh
-        run: |
-          dotnet restore Kingbase.EntityFrameworkCore.slnx
-          dotnet build Kingbase.EntityFrameworkCore.slnx -c Release --no-restore
-          dotnet test Kingbase.EntityFrameworkCore.slnx -c Release --no-build
-
-      - name: Pack and verify provider package
-        shell: pwsh
-        run: |
-          dotnet pack src/Kingbase.EntityFrameworkCore/Kingbase.EntityFrameworkCore.csproj -c Release --no-build -o artifacts/release
-          python eng/verify_package.py artifacts/release/Sharp.Kingbase.EntityFrameworkCore.9.0.0.nupkg
-          python -m unittest discover -s eng -p "test_*.py" -v
-
-      - name: Run isolated local-package consumer
-        shell: pwsh
-        run: dotnet run --project tests/Kingbase.EntityFrameworkCore.PackageConsumer/Kingbase.EntityFrameworkCore.PackageConsumer.csproj -c Release
-
-      - name: Run offline tooling migration flow
-        shell: pwsh
-        env:
-          KINGBASE_TOOLING_ALLOW_OFFLINE: "1"
-          KINGBASE_TOOLING_MODE: PostgreSql
-        run: |
-          dotnet tool install --global dotnet-ef --version 9.0.0
-          dotnet build tests/Kingbase.EntityFrameworkCore.ToolingConsumer/Kingbase.EntityFrameworkCore.ToolingConsumer.csproj -c Release
-          dotnet ef migrations script --project tests/Kingbase.EntityFrameworkCore.ToolingConsumer/Kingbase.EntityFrameworkCore.ToolingConsumer.csproj --startup-project tests/Kingbase.EntityFrameworkCore.ToolingConsumer/Kingbase.EntityFrameworkCore.ToolingConsumer.csproj --configuration Release --no-build --idempotent -o artifacts/tooling-script.sql
-
-      - name: Upload offline artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: kingbase-efcore-offline-${{ matrix.os }}
-          path: |
-            artifacts/release/*.nupkg
-            artifacts/tooling-script.sql
-
-  release-tag:
-    if: startsWith(github.ref, 'refs/tags/')
-    runs-on: ubuntu-latest
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      KingbasePackagePrefix: Sharp
+      NuGetAuditMode: all
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      - name: Install .NET 8 and 9 runtimes
-        uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
-            8.0.x
+            10.0.x
             9.0.x
-
-      - name: Install .NET 10 SDK
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-
+            8.0.x
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
-      - name: Validate stable tag, manifest version and branch ancestry
-        shell: bash
+      - name: Resolve package version
+        id: release
         run: |
-          git fetch --no-tags origin +refs/heads/efcore/10.0:refs/remotes/origin/efcore/10.0
-          python eng/verify_release.py --tag "${GITHUB_REF_NAME}" --branch "efcore/10.0" --commit "${GITHUB_SHA}" --branch-ref "origin/efcore/10.0"
-
-      - name: Restore, build and test offline suites
-        shell: pwsh
+          $project = 'src/Kingbase.EntityFrameworkCore/Kingbase.EntityFrameworkCore.csproj'
+          $version = dotnet msbuild $project -nologo -getProperty:Version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            if ($version -cnotmatch '^\d+\.\d+\.\d+$' -or $env:GITHUB_REF_NAME -cne "v$version") {
+              throw "Release tag '$env:GITHUB_REF_NAME' must match the stable project version '$version'."
+            }
+            $major = ($version -split '\.')[0]
+            git fetch --no-tags origin "+refs/heads/efcore/$major.0:refs/remotes/origin/efcore/$major.0"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            python eng/verify_release.py --tag $env:GITHUB_REF_NAME --branch "efcore/$major.0" --commit $env:GITHUB_SHA --branch-ref "refs/remotes/origin/efcore/$major.0"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            $version = "$version-ci.$env:GITHUB_RUN_NUMBER.$env:GITHUB_RUN_ATTEMPT"
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - name: Run Release tests
+        run: dotnet test Kingbase.EntityFrameworkCore.slnx -c Release -m:1 -nr:false
+      - name: Pack and verify the package
+        env:
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
         run: |
-          dotnet restore Kingbase.EntityFrameworkCore.slnx
-          dotnet build Kingbase.EntityFrameworkCore.slnx -c Release --no-restore
-          dotnet test Kingbase.EntityFrameworkCore.slnx -c Release --no-build
-
-      - name: Pack and verify provider package
-        shell: pwsh
-        run: |
-          dotnet pack src/Kingbase.EntityFrameworkCore/Kingbase.EntityFrameworkCore.csproj -c Release --no-build -o artifacts/release
-          python eng/verify_package.py artifacts/release/Sharp.Kingbase.EntityFrameworkCore.9.0.0.nupkg
+          $project = 'src/Kingbase.EntityFrameworkCore/Kingbase.EntityFrameworkCore.csproj'
+          $version = $env:RELEASE_VERSION
+          $package = "artifacts/release/Sharp.Kingbase.EntityFrameworkCore.$version.nupkg"
+          dotnet pack $project -c Release --no-restore "-p:PackageVersion=$version" -o artifacts/release -m:1 -nr:false
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python eng/verify_package.py $package --version $version --source-revision $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s eng -p "test_*.py" -v
+      - name: Run isolated package consumer
+        if: github.ref_type == 'tag'
+        env:
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          $project = 'tests/Kingbase.EntityFrameworkCore.PackageConsumer/Kingbase.EntityFrameworkCore.PackageConsumer.csproj'
+          $version = $env:RELEASE_VERSION
+          dotnet restore $project --packages artifacts/release-cache "-p:KingbaseProviderVersion=$version" -p:NuGetAudit=true
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet run --project $project -c Release --no-restore "-p:KingbaseProviderVersion=$version"
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type == 'tag'
+        with:
+          name: nuget-package
+          path: artifacts/release/*.nupkg
+          if-no-files-found: error
 
-      - name: Run isolated local-package consumer
-        shell: pwsh
-        run: dotnet run --project tests/Kingbase.EntityFrameworkCore.PackageConsumer/Kingbase.EntityFrameworkCore.PackageConsumer.csproj -c Release
-
-      - name: Run offline tooling migration flow
+  publish:
+    if: github.ref_type == 'tag'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: nuget-package
+          path: packages
+      - uses: NuGet/login@v1
+        id: login
+        with:
+          user: virtual
+      - name: Publish verified package
         shell: pwsh
         env:
-          KINGBASE_TOOLING_ALLOW_OFFLINE: "1"
-          KINGBASE_TOOLING_MODE: PostgreSql
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
         run: |
-          dotnet tool install --global dotnet-ef --version 9.0.0
-          dotnet build tests/Kingbase.EntityFrameworkCore.ToolingConsumer/Kingbase.EntityFrameworkCore.ToolingConsumer.csproj -c Release
-          dotnet ef migrations script --project tests/Kingbase.EntityFrameworkCore.ToolingConsumer/Kingbase.EntityFrameworkCore.ToolingConsumer.csproj --startup-project tests/Kingbase.EntityFrameworkCore.ToolingConsumer/Kingbase.EntityFrameworkCore.ToolingConsumer.csproj --configuration Release --no-build --idempotent -o artifacts/tooling-script.sql
-
-      - name: Upload verified release candidate
-        uses: actions/upload-artifact@v4
-        with:
-          name: kingbase-efcore-release-candidate
-          path: |
-            artifacts/release/*.nupkg
-            artifacts/tooling-script.sql
-
-  # Live, live-tooling and publishing jobs are intentionally not configured here.
-  # Release tags are verified and uploaded only; publication requires configured
-  # NuGet Trusted Publishing and explicit authorization (see docs/design.md §4.5/§10.4).
+          $packages = @(Get-ChildItem -LiteralPath packages -Filter '*.nupkg' -File)
+          if ($packages.Count -ne 1) { throw 'Expected one verified NuGet package.' }
+          dotnet nuget push $packages[0].FullName --source https://api.nuget.org/v3/index.json --api-key $env:NUGET_API_KEY

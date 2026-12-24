@@ -24,11 +24,11 @@ is explicitly not supported: Microsoft documents EF NativeAOT/precompiled-query 
 experimental, and the user decision excludes AOT on all branches. The other 14 promoted
 features are active and branch-locally tested, including EF9 runtime seeding callbacks.
 
-Verified on this branch (branch-local evidence `EV-901`..`EV-916`; all 41 P0 + 14 applicable
+Verified on this branch (branch-local evidence `EV-901`..`EV-917`; all 41 P0 + 14 applicable
 promoted rows accepted, `QRY-08` and `QRY-09` explicitly not delivered):
 
-- Release build 0 warnings / 0 errors; offline 135 unit + 190 functional + 508 relational
-  specification = **833 passed**, 0 skipped on `net9.0`.
+- Release build 0 warnings / 0 errors; offline 138 unit + 190 functional + 508 relational
+  specification = **836 passed**, 0 skipped on `net9.0`.
 - Isolated full opt-in live suite **245 passed**, 0 skipped (165 P0 + 80 promoted) on
   KingbaseES V009R001C010 across
   `PostgreSql`, `Oracle`, `MySql` and `SqlServer` modes with provider 9.0.0, EF Core 9.0.0,
@@ -43,8 +43,8 @@ promoted rows accepted, `QRY-08` and `QRY-09` explicitly not delivered):
   async `--mode all` and live sync `--mode all --sync` each passed 44/44 across all modes;
   two-step `dotnet ef` migration validation add/script/apply/upgrade/rollback/reapply/
   rollback-to-zero/cleanup passed all four modes with `dotnet-ef` 9.0.0 (`EV-916`).
-- Fresh 9.0.0 package verified (`net9.0`, 3 dependencies, 4 modes); 11 script self-tests and
-  isolated `PackageConsumer` passed all four modes; isolated packed-package `ToolingConsumer`
+- Fresh 9.0.0 package verified (`net9.0`, 3 dependencies, 4 modes) with matching source revision;
+  13 script self-tests and isolated `PackageConsumer` passed all four modes; isolated packed-package `ToolingConsumer`
   temp projects passed build, `migrations add`, idempotent `migrations script`, `database
   update`, `dbcontext scaffold` with explicit `UseKingbase` mode, sanitized generated-code
   compile, `database update 0` and schema cleanup in all four modes.
@@ -86,7 +86,7 @@ specification suites. Standalone projects stay outside it:
 
 - `tests/Kingbase.EntityFrameworkCore.PackageConsumer` is a local-nupkg-only consumer (no
   provider `ProjectReference`): restore it from `artifacts/release` after packing and run it
-  with `-c Release`.
+  with `-c Release`; pass `-p:KingbaseProviderVersion=<version>` for a validation version.
 - `tests/Kingbase.EntityFrameworkCore.ToolingConsumer` is a standalone `dotnet ef` consumer
   using the packed package (checked-in `Initial` migration regenerated with `dotnet-ef` 9.0.0).
   Offline script generation uses `KINGBASE_TOOLING_ALLOW_OFFLINE=1`; live update/scaffold
@@ -152,5 +152,18 @@ feature contracts not listed in the branch matrix.
 
 ## Release status
 
-No push, tag or package publication is performed by local build/test/pack success. Hosted CI
-and the stable release decision remain open; see [development-progress.md](docs/development-progress.md).
+`.github/workflows/ci-cd.yml` follows the `efcore.oceanbase` CI/CD release model: pushes and
+pull requests to `master`/`efcore/**` and manual dispatches run Windows + Ubuntu verification;
+non-tag runs pack a validation version `<Version>-ci.<run_number>.<run_attempt>`; only a
+matching stable `v<major>.<minor>.<patch>` tag whose commit belongs to `efcore/<major>.0`
+runs the tag-only Windows check plus the isolated PackageConsumer, uploads the verified package,
+and hands it to the tag-gated `publish` job for NuGet Trusted Publishing (GitHub OIDC, no
+stored API key). Verification runs Release solution tests, package content/TFM/dependency/README
+and git source-revision checks, and verifier self-tests. `eng/verify_package.py` checks the
+package contract; `eng/verify_release.py` validates stable tag, manifest version, branch and
+commit ancestry. ToolingConsumer remains a separate local acceptance check, not a hosted CI
+step. The NuGet Trusted Publishing policy must authorize repository `cocosip/efcore.kingbase`,
+workflow `ci-cd.yml`, owner `virtual` and package `Sharp.Kingbase.EntityFrameworkCore`.
+Local checks do not execute hosted CI or authorize a push, tag or publication. Hosted CI and
+the explicit release decision remain open gates (`BR-G6`/`BR-G8`); see
+[development-progress.md](docs/development-progress.md).
