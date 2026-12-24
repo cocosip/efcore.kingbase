@@ -768,6 +768,11 @@ internal sealed class KingbaseTypeMappingSource : RelationalTypeMappingSource
             throw new NotSupportedException($"The store type '{spec.StoreType}' is not supported for string in Oracle mode.");
         }
 
+        if (info.Precision is not null || info.Scale is not null)
+        {
+            throw new NotSupportedException("Text mappings do not support precision or scale.");
+        }
+
         var size = explicitSpec?.Size ?? info.Size;
         var fixedLength = explicitSpec?.Base == "character"
             || explicitSpec is null && info.IsFixedLength == true;
@@ -775,9 +780,16 @@ internal sealed class KingbaseTypeMappingSource : RelationalTypeMappingSource
             || explicitSpec?.Base == "text" && size is null
             || explicitSpec is null && size is null && info.IsFixedLength != true;
 
-        if (explicitSpec?.Base == "text" && (info.Size is not null || info.IsFixedLength == true))
+        if (explicitSpec is { } clobSpec
+            && clobSpec.Base is "text" or "clob"
+            && (info.Size is not null || info.IsFixedLength == true))
         {
             throw new NotSupportedException("Oracle CLOB cannot enforce a length or fixed-length facet.");
+        }
+
+        if (explicitSpec?.Base == "character varying" && info.IsFixedLength == true)
+        {
+            throw new NotSupportedException("character varying cannot be configured as fixed length.");
         }
 
         if (explicitSpec?.Base == "character" && info.IsFixedLength == false)
@@ -1000,6 +1012,11 @@ internal sealed class KingbaseTypeMappingSource : RelationalTypeMappingSource
             if (spec.Base is not ("text" or "character varying" or "character"))
             {
                 throw new NotSupportedException($"The store type '{spec.StoreType}' is not supported for string in P0.");
+            }
+
+            if (info.Precision is not null || info.Scale is not null)
+            {
+                throw new NotSupportedException("Text mappings do not support precision or scale.");
             }
 
             if (spec.Base == "text" && (info.Size is not null || info.IsFixedLength == true))
