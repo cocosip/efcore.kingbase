@@ -1097,7 +1097,8 @@ PostgreSQL behavior.
 - `PackageConsumer` restores from `artifacts/release` (or the candidate feed) with the expected
   package version and publishes only the local feed for the provider package; all other
   dependencies come from public NuGet. It asserts package ID/version, only the branch TFM asset,
-  dependency ranges (EF and driver), README presence and absence of unexpected internal files.
+  dependency ranges (EF and driver), the `Microsoft.Extensions.Caching.Memory` `8.0.1` security
+  floor, README presence and absence of unexpected internal files.
   It then executes a minimal provider flow and reports failures via a non-zero exit code.
 - The non-tag CI branch run may use validation package versions; the stable-tag gate runs the
   consumer against the exact candidate version. A successful pack alone is not consumer proof.

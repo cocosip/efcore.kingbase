@@ -17,6 +17,7 @@ EXPECTED_DEPENDENCIES = {
     "KingbaseConnector": "0.2.1",
     "Microsoft.EntityFrameworkCore": "[8.0.0,9.0.0)",
     "Microsoft.EntityFrameworkCore.Relational": "[8.0.0,9.0.0)",
+    "Microsoft.Extensions.Caching.Memory": "8.0.1",
 }
 MODES = ("PostgreSql", "Oracle", "MySql", "SqlServer")
 SOURCE_REVISION = re.compile(r"^[0-9a-f]{40}$")

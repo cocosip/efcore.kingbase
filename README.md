@@ -43,7 +43,7 @@ Verified on this branch (branch-local evidence `EV-801`..`EV-814`, full accepted
 - Manual samples: feature probe dry-run, live async and live sync 44/44 across all modes;
   two-step `dotnet ef` migration validation add/script/apply/upgrade/rollback/reapply/
   rollback-to-zero/cleanup passed all four modes with `dotnet-ef` 8.0.0.
-- Fresh 8.0.0 package verified (`net8.0`, 3 dependencies, 4 modes) with matching source revision;
+- Fresh 8.0.0 package verified (`net8.0`, 4 dependencies, 4 modes) with matching source revision;
   13 script self-tests and
   isolated `PackageConsumer` passed all four modes; isolated packed-package `ToolingConsumer`
   temp projects passed build, `migrations add`, idempotent `migrations script`, `database

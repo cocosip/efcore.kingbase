@@ -25,7 +25,8 @@ def nuspec(
     dependencies = dependency if dependency is not None else """
         <dependency id="KingbaseConnector" version="0.2.1" />
         <dependency id="Microsoft.EntityFrameworkCore" version="[8.0.0,9.0.0)" />
-        <dependency id="Microsoft.EntityFrameworkCore.Relational" version="[8.0.0,9.0.0)" />"""
+        <dependency id="Microsoft.EntityFrameworkCore.Relational" version="[8.0.0,9.0.0)" />
+        <dependency id="Microsoft.Extensions.Caching.Memory" version="8.0.1" />"""
     repository = f'<repository type="git" commit="{revision}" />' if revision is not None else ""
     return f"""<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">

@@ -74,6 +74,9 @@ The provider's schema guard, deterministic create script, typed parameters/liter
 four-mode SQL generation and design-time services follow the same contracts as the other
 version lines, with branch-local evidence recorded in the repository progress ledger.
 
+Dependency security: the package declares `Microsoft.Extensions.Caching.Memory` `8.0.1` or later
+so consumers do not resolve the vulnerable `8.0.0` transitive version through EF Core 8.0.0.
+
 EF Core 8 collection `Contains` over non-empty, duplicate, NULL-containing and local collections
 expands to scalar parameters/literals without native array mappings. EF Core 8 itself does not
 translate empty inline collections (`Array.Empty<T>().Contains(...)`); the provider leaves EF's
