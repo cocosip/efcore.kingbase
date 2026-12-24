@@ -27,7 +27,7 @@ mappings, batching, retry, ambient transactions, migration bundles, sequences/Hi
 models/proxies, advanced reverse engineering, native types, stored procedures, COPY/LOB and
 `HasDbFunction`) are active and tested on EF8.
 
-Verified on this branch (branch-local evidence `EV-801`..`EV-814`, full accepted checklist in
+Verified on this branch (branch-local evidence `EV-801`..`EV-815`, full accepted checklist in
 [development-progress.md](docs/development-progress.md)):
 
 - Release build 0 warnings / 0 errors; offline 138 unit + 181 functional + 504 relational
@@ -49,7 +49,10 @@ Verified on this branch (branch-local evidence `EV-801`..`EV-814`, full accepted
   temp projects passed build, `migrations add`, idempotent `migrations script`, `database
   update`, `dbcontext scaffold` with explicit `UseKingbase` mode, sanitized generated-code
   compile, `database update 0` and schema cleanup in all four modes. EF 8 migration bundles
-  require a separate startup project during `dotnet ef migrations bundle` generation.
+  require a separate startup project during `dotnet ef migrations bundle` generation. The fourth
+  dependency is the `Microsoft.Extensions.Caching.Memory` `8.0.1` security floor; the final
+  audit-remediated tree passes clean `NuGetAuditMode=all` restore, all samples, compiled models,
+  migration bundles and live tests (`EV-815`).
 
 EF Core 8 port differences and mode limits are recorded in [docs/design.md](docs/design.md)
 §8.3 and in the package README: EF Core 8 has no migration database lock, no seeding callbacks
