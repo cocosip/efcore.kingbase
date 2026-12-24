@@ -1,5 +1,9 @@
 # Kingbase EF Core Provider — EF Core 9 Branch
 
+[![CI/CD](https://github.com/cocosip/efcore.kingbase/actions/workflows/ci-cd.yml/badge.svg?branch=efcore/9.0)](https://github.com/cocosip/efcore.kingbase/actions/workflows/ci-cd.yml)
+[![NuGet](https://img.shields.io/nuget/v/Sharp.Kingbase.EntityFrameworkCore.svg)](https://www.nuget.org/packages/Sharp.Kingbase.EntityFrameworkCore/)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 This repository branch (`efcore/9.0`) develops the EF Core 9 provider for KingbaseES V9 using
 the public API of the managed `KingbaseConnector` ADO.NET driver. All four concrete
 compatibility modes are delivered together in one provider tree and package:
@@ -24,7 +28,14 @@ is explicitly not supported: Microsoft documents EF NativeAOT/precompiled-query 
 experimental, and the user decision excludes AOT on all branches. The other 14 promoted
 features are active and branch-locally tested, including EF9 runtime seeding callbacks.
 
-Verified on this branch (branch-local evidence `EV-901`..`EV-918`; all 41 P0 + 14 applicable
+Release tag [`v9.0.0`](https://github.com/cocosip/efcore.kingbase/releases/tag/v9.0.0) was cut from
+`735f5ed`; branch push [run 51535656564](https://github.com/cocosip/efcore.kingbase/actions/runs/51535656564)
+passed Windows and Ubuntu, and tag [run 51536341092](https://github.com/cocosip/efcore.kingbase/actions/runs/51536341092)
+passed Windows Release verification with the exact-version isolated `PackageConsumer`, artifact
+upload and Ubuntu NuGet Trusted Publishing. `Sharp.Kingbase.EntityFrameworkCore` `9.0.0` is
+published on [NuGet](https://www.nuget.org/packages/Sharp.Kingbase.EntityFrameworkCore/9.0.0).
+
+Verified on this branch (branch-local evidence `EV-901`..`EV-919`; all 41 P0 + 14 applicable
 promoted rows accepted, `QRY-08` and `QRY-09` explicitly not delivered):
 
 - Release build 0 warnings / 0 errors; offline 138 unit + 190 functional + 508 relational
@@ -166,6 +177,6 @@ package contract; `eng/verify_release.py` validates stable tag, manifest version
 commit ancestry. ToolingConsumer remains a separate local acceptance check, not a hosted CI
 step. The NuGet Trusted Publishing policy must authorize repository `cocosip/efcore.kingbase`,
 workflow `ci-cd.yml`, owner `virtual` and package `Sharp.Kingbase.EntityFrameworkCore`.
-Local checks do not execute hosted CI or authorize a push, tag or publication. Hosted CI and
-the explicit release decision remain open gates (`BR-G6`/`BR-G8`); see
+Local checks alone do not authorize a push, tag or publication; the hosted release of `v9.0.0`
+was explicitly authorized and observed through the tag-gated consumer and publish jobs (`EV-919`); see
 [development-progress.md](docs/development-progress.md).
