@@ -134,6 +134,31 @@ public sealed class TypeFacetTests
         => AssertModelRejected(mode, builder =>
             builder.Entity<TestEntity>().Property(value => value.Name).HasColumnType("geography"));
 
+    [Fact]
+    public void Oracle_clob_rejects_length_and_fixed_length_facets()
+    {
+        AssertModelRejected(KingbaseCompatibilityMode.Oracle, builder =>
+            builder.Entity<TestEntity>().Property(value => value.Name).HasColumnType("clob").HasMaxLength(10));
+        AssertModelRejected(KingbaseCompatibilityMode.Oracle, builder =>
+            builder.Entity<TestEntity>().Property(value => value.Name).HasColumnType("clob").IsFixedLength());
+        AssertModelRejected(KingbaseCompatibilityMode.Oracle, builder =>
+            builder.Entity<TestEntity>().Property(value => value.Name).HasColumnType("character varying(16)").IsFixedLength());
+    }
+
+    [Fact]
+    public void Oracle_clob_without_facets_maps_to_clob()
+    {
+        var options = new DbContextOptionsBuilder<OracleClobContext>()
+            .UseKingbase(TestSupport.ConnectionString, KingbaseCompatibilityMode.Oracle)
+            .Options;
+        using var context = new OracleClobContext(options);
+
+        var columnType = context.Model.FindEntityType(typeof(TestEntity))!
+            .FindProperty(nameof(TestEntity.Name))!
+            .GetColumnType();
+        Assert.Equal("clob", columnType);
+    }
+
     [Theory]
     [MemberData(nameof(Modes))]
     public void Explicit_supported_store_types_map_with_mode_specific_declarations(KingbaseCompatibilityMode mode)
@@ -249,5 +274,16 @@ public sealed class TypeFacetTests
                 entity.Property(item => item.Name).HasColumnType("character varying(16)");
                 entity.Property(item => item.Amount).HasColumnType("numeric(10,2)");
             });
+    }
+
+    private sealed class OracleClobContext : DbContext
+    {
+        public OracleClobContext(DbContextOptions<OracleClobContext> options)
+            : base(options)
+        {
+        }
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<TestEntity>().Property(value => value.Name).HasColumnType("clob");
     }
 }
