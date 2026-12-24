@@ -65,8 +65,10 @@ sequences/HiLo, compiled models and lazy proxies, advanced reverse engineering, 
 stored-procedure write mappings, COPY/LOB streaming and `HasDbFunction`. EF Core 8 uses the
 single-filter query-filter API (named query filters are EF 10-only) and expression-tree
 `ExecuteUpdate`/`ExecuteDelete` setters; it has no database migration lock, no seeding
-callbacks, no precompiled-query provider hooks and no `EF.Parameter` API, so `QRY-08`,
-`QRY-09` and `MIG-03` are N/A. EF 8.0.0 migration-bundle generation requires a separate
+callbacks and no `EF.Parameter` API, so `QRY-08` and `MIG-03` are N/A on EF8 because those
+EF9/10 APIs are absent. NativeAOT/trimming and precompiled queries (`QRY-09`) are
+experimental in EF Core and explicitly not supported on all branches; no provider
+precompiled-query hooks or AOT sample are shipped. EF 8.0.0 migration-bundle generation requires a separate
 startup project because the CLI design-time host locks the target assembly.
 The provider's schema guard, deterministic create script, typed parameters/literals,
 four-mode SQL generation and design-time services follow the same contracts as the other

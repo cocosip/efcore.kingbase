@@ -1,14 +1,16 @@
 # Kingbase EF Core Feature Matrix
 
 > **EF Core 8 branch baseline (`efcore/8.0`)**: active scope is 41 P0 features plus the 13
-> branch-applicable promoted P1/P2 features across all four modes. `QRY-08`, `QRY-09` and
-> `MIG-03` are N/A on EF8 because EF10 named filters, precompiled-query hooks and EF9 seeding
-> callbacks are absent from EF Core 8. Branch evidence is in
+> branch-applicable promoted P1/P2 features across all four modes. `QRY-08` (EF10 named
+> filters) and `MIG-03` (EF9 seeding callbacks) are N/A on EF8 because those APIs are absent.
+> `QRY-09` (NativeAOT/trimming and precompiled queries) is explicitly not supported because
+> Microsoft documents that support as experimental and the user decision excludes AOT on all
+> branches. Branch evidence is in
 > [development-progress.md](development-progress.md).
 
 | Field | Value |
 | --- | --- |
-| Status | EF Core 8 branch baseline: 41 P0 + 13 branch-applicable P1/P2 features active and accepted across all four compatibility modes; QRY-08, QRY-09 and MIG-03 are N/A on EF8 |
+| Status | EF Core 8 branch baseline: 41 P0 + 13 branch-applicable P1/P2 features active and accepted across all four compatibility modes; QRY-08 and MIG-03 are N/A on EF8 (APIs absent); QRY-09 (experimental NativeAOT/precompiled queries) is explicitly not supported on all branches |
 | Baseline date | 2026-12-21 |
 | Design | [Kingbase EF Core provider design](design.md) |
 | Progress and evidence | [Development progress](development-progress.md) |
@@ -24,9 +26,11 @@ promoted `MODE-01`, `MODE-02` and `MODE-03` to P0. By the user decision on 2026-
 P1/P2 rows were promoted into active EF Core 10.0.0 delivery scope across all four concrete
 modes (`PostgreSql`, `Oracle`, `MySql`, `SqlServer`) in the same provider tree/package. On
 `efcore/8.0`, the user expanded the branch scope to all **13 branch-applicable P1/P2 rows**
-(10 P1 + 3 P2) after branch-specific audit; `QRY-08` (EF10 named filters), `QRY-09`
-(EF9/10 precompiled query/NativeAOT hooks) and `MIG-03` (EF9/10 seeding callbacks) are N/A on
-EF8 and are not claimed. The
+(10 P1 + 3 P2) after branch-specific audit; `QRY-08` (EF10 named filters) and `MIG-03`
+(EF9/10 seeding callbacks) are N/A on EF8 because those APIs are absent. On 2026-12-24 the
+user excluded `QRY-09` (NativeAOT/trimming and precompiled queries) on all branches because
+Microsoft documents that support as experimental; EF8 does not deliver or claim that profile.
+The
 PostgreSQL-specific type/DDL wording below is the PostgreSQL mode profile; each other mode
 must supply and verify its own profile, with no PostgreSQL fallback. `Auto` remains a driver
 connection policy only and is never an EF mode identity.
@@ -120,7 +124,7 @@ Rules:
 | QRY-06 | Raw SQL APIs: `FromSqlRaw`/`FromSqlInterpolated`, `SqlQueryRaw`/`SqlQuery` and `ExecuteSqlRaw`/`ExecuteSqlInterpolated` for the target EF version | P0 | PostgreSql | §6.4 | Tests cover parameterized raw queries (never interpolated into SQL), scalar/result materialization, affected rows for execute APIs and composition over `FromSql` only where EF's composability rules allow; live tests confirm values and errors; non-composable shapes fail per EF contract. |
 | QRY-07 | Primitive collection `Contains` and collection-parameter translation appropriate to each EF version without native array mappings | P0 | PostgreSql | §6.4 | Per branch, tests cover empty, duplicate, NULL-containing and non-empty local collections for integer, string, Guid, temporal and enum element types; generated SQL is asserted not to require native arrays; the chosen EF collection mode is documented; a forced array-typed parameter mode is rejected clearly until `ADV-04`. On EF Core 8, empty inline collections are covered by asserting EF 8's standard translation error (`Empty collections are not supported as inline query roots`) instead of emitting native array SQL; non-empty/duplicate/NULL/local collections expand to scalar SQL. |
 | QRY-08 | EF 10 named query filters: selective/all disabling and dynamic current-context parameters | P1 | All four modes | §6.4, §8.2 | EF 10 branch only: SQL/live tests cover named filter combinations, selective disabling, `IgnoreQueryFilters` and changed context parameter values producing fresh results; EF 8/9 rows are not applicable. |
-| QRY-09 | Precompiled queries and bounded NativeAOT/trimming profile for EF 9/10 where officially supported | P1 | All four modes | §8.2 | Only after the branch's official requirements and a declared publish profile exist: precompiled and regular queries return identical results; NativeAOT build/publish and consumer run are recorded; otherwise explicitly not supported. |
+| QRY-09 | NativeAOT/trimming and precompiled queries (Microsoft experimental) | P1 | All four modes | §8.2 | Explicitly not supported/not delivered on EF Core 8/9/10: Microsoft documents EF NativeAOT/trimming and precompiled-query support as experimental, and the user decision on 2026-12-24 excludes AOT on all branches. No provider precompiled-query hooks, publish profile or AOT sample is accepted or shipped; EF8 also has no such hooks. |
 
 ## 5. Writes, Transactions and Schema Lifecycle
 
@@ -211,9 +215,10 @@ Rules:
 
 ### Promoted P1/P2 implementation evidence notes (2026-12-23)
 
-Detailed contracts and declared boundaries are in design §13. Evidence rows EV-090..EV-092
-record final four-mode runs. Perimeter rules: NativeAOT precompiled queries are a bounded
-fixed-location compiled-model profile and regular dynamic queries are JIT-only; compiled-model
+Detailed contracts and declared boundaries are in design §13. Branch-local evidence rows
+EV-807..EV-813 record the audit and final four-mode runs. Perimeter rules: `QRY-09` NativeAOT/trimming and
+precompiled queries are explicitly not supported on all branches (Microsoft experimental;
+user decision 2026-12-24); compiled-model
 mode mismatch is validated for options-supplied models and auto-discovered compiled models
 (the latter at command creation before opening/executing SQL); native enum/composite bindings require the
 public `KingbaseDataSource.TypeMappings` registry on a supplied connection; native JSONB is
@@ -229,7 +234,9 @@ commands are caller-supplied raw SQL. Reverse-engineering warnings are surfaced 
 operation reporter; check/ON UPDATE annotations are not silently converted into guessed EF
 constraints.
 
-Branch notes: the NativeAOT/precompiled-query profile and EF9/EF10 seeding callbacks above are
-EF Core 9/10 contracts and N/A on EF Core 8. EF Core 8 accepts the 13 applicable promoted rows
-with branch-local evidence EV-807..EV-812 in [development-progress.md](development-progress.md);
+Branch notes: `QRY-09` NativeAOT/precompiled queries are experimental in EF Core and explicitly
+not supported on all branches; EF8 ships no AOT sample or provider precompiled-query hooks.
+EF9/EF10 seeding callbacks (`MIG-03`) and EF10 named filters (`QRY-08`) are N/A on EF Core 8.
+EF Core 8 accepts the 13 applicable promoted rows with branch-local evidence EV-807..EV-813 in
+[development-progress.md](development-progress.md);
 its migration bundles require a separate startup project for `dotnet ef 8.0.0` generation.

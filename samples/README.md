@@ -104,5 +104,5 @@ configured schema and connection strings.
 The samples are exploratory/regression helpers for the EF Core 8 branch. They do not replace
 the unit, functional, relational specification, opt-in live (`LiveTests`), package consumer or
 tooling consumer acceptance gates. The feature probe and two-step migration validation above
-are the branch's manual samples; the EF Core 10 NativeAOT/compiled-model sample is not part of
-the EF Core 8 branch scope.
+are the branch's manual samples. NativeAOT, trimming and precompiled queries (`QRY-09`) are
+experimental in EF Core and explicitly not supported on all branches; no AOT sample is shipped.

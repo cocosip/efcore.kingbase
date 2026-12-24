@@ -26,8 +26,10 @@ Keep implementation progress, offline evidence and live-server evidence distinct
   tree with its own provider, tests, docs, version and evidence.
 - Delivery order is EF Core 10 -> EF Core 9 -> EF Core 8; the EF Core 8 branch is now active.
 - The active EF Core 8 delivery scope is the 41 P0 features plus the 13 branch-applicable
-  promoted P1/P2 features across all four modes. `QRY-08`, `QRY-09` and `MIG-03` are N/A on
-  EF8 because their EF APIs are absent. EF Core 9 remains its own audit target; EF Core 9 and
+  promoted P1/P2 features across all four modes. `QRY-08` and `MIG-03` are N/A on EF8 because
+  their EF APIs are absent. `QRY-09` (NativeAOT/trimming and precompiled queries) is explicitly
+  not supported on all branches because Microsoft documents that support as experimental and
+  the user decision excludes AOT. EF Core 9 remains its own audit target; EF Core 9 and
   10 acceptance evidence is never copied to EF Core 8.
 - The first stable target is P0 for KingbaseES V9 in all four concrete compatibility modes:
   `PostgreSql`, `Oracle`, `MySql` and `SqlServer`.

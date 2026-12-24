@@ -924,7 +924,7 @@ against each target EF major's official APIs and the selected patch before porti
 | Primitive collection parameters | Version-specific parameter dictionary/translation APIs; test the selected 8.x patch | `EF.Constant`/`EF.Parameter` and collection translation modes; verify signatures | EF 10 parameter-processing/caching pipeline and collection options; do not assume EF 9 signatures |
 | Bulk DML setters | Expression-tree setters | Expression-tree setters | Lambda/action setters (`ExecuteUpdate`/`ExecuteDelete` construction differs) |
 | Seeding and migration locks | No `UseSeeding`/`UseAsyncSeeding` and no `IMigrationsDatabaseLock`; document the serialized-migration/`HasData` contract | Seeding callbacks and `IMigrationsDatabaseLock` available | Same interfaces as 9; verify patch behavior |
-| Compiled queries / AOT | Out of P0/P1 scope | Experimental precompiled query support considered only under a bounded P1 profile | Precompiled queries/AOT considered only under a bounded P1 profile |
+| Compiled queries / AOT | Out of scope; explicitly not supported | Experimental in EF; explicitly not delivered (`QRY-09` excluded) | Experimental in EF; explicitly not delivered (`QRY-09` excluded) |
 | EF internals | Version-local; no shared source across branches | Version-local; independent registration and translator signatures | Version-local; independent registration and translator signatures |
 
 EF 10 is implemented first. Once the first vertical slice exists, EF 9 and EF 8 branches may be
@@ -946,13 +946,17 @@ behavior and explicit limitations, not blindly compile EF 10 code.
 **EF Core 8 branch scope and observed port differences (2026-12-24).** The `efcore/8.0`
 branch is self-contained with TFM `net8.0`, `LangVersion` `12.0`, EF dependency range
 `[8.0.0,9.0.0)` and package version `8.0.0`; its active delivery scope is the 41 P0 rows plus
-the 13 branch-applicable promoted P1/P2 rows across all four modes (`QRY-08`, `QRY-09` and
-`MIG-03` are N/A on EF8). EF Core 8-specific port observations and the P1/P2 audit results:
+the 13 branch-applicable promoted P1/P2 rows across all four modes (`QRY-08` and `MIG-03` are
+N/A on EF8 because those APIs are absent; `QRY-09` native AOT and precompiled queries are
+explicitly excluded on all branches as experimental by user decision 2026-12-24). EF Core
+8-specific port observations and the P1/P2 audit results:
 
 - Named query filters (`HasQueryFilter(name, ...)`, `IgnoreQueryFilters(names)`) are EF 10
   APIs and are not available; EF 8 uses the single-filter contract (QRY-08 is EF 10-only).
-- EF 8 has no precompiled-query hooks; the EF9/EF10 precompiled context/factory overrides are
-  removed and QRY-09 is N/A on EF8.
+- EF 8 has no precompiled-query hooks. NativeAOT/trimming and precompiled queries remain
+  experimental in EF Core and are explicitly not supported on all branches; `QRY-09` is
+  excluded, no sample is shipped and the EF9/EF10 precompiled context/factory overrides do
+  not exist here.
 - EF 8 has no `IMigrationsDatabaseLock`, `LockReleaseBehavior`, `MigrationExecutionState` or
   migration command lock path. `KingbaseMigrationDatabaseLock` and the history lock overrides
   are removed; EF 8 migrations require external serialization and EF 8 has no pending-model
@@ -973,9 +977,10 @@ the 13 branch-applicable promoted P1/P2 rows across all four modes (`QRY-08`, `Q
 - EF 8 promoted P1/P2 audit: `MOD-04`, `MOD-05`, `UPD-05`, `TXN-04`, `TXN-05`, `MIG-04`,
   `ADV-01`, `ADV-02` (proxies + compiled models), `ADV-03`, `ADV-04`, `ADV-05`, `ADV-06` and
   `ADV-07` compile against EF8 without new provider source overrides and pass branch-local
-  functional/live/manual evidence in all four modes. `MIG-03` (`UseSeeding`/
-  `UseAsyncSeeding`), `QRY-08` (named filters) and `QRY-09` (precompiled/NativeAOT) are N/A:
-  their APIs/hooks do not exist on EF8. EF8 compiled models are generated with
+  functional/live/manual evidence in all four modes. `MIG-03` (`UseSeeding`/`UseAsyncSeeding`)
+  and `QRY-08` (named filters) are N/A because their APIs do not exist on EF8. `QRY-09`
+  (NativeAOT/trimming and precompiled queries) is explicitly not supported on all branches as
+  experimental by user decision 2026-12-24; EF8 also has no such hooks or sample. EF8 compiled models are generated with
   `dotnet ef dbcontext optimize` and reject mode mismatch before connection; migration bundles
   use a separate startup project with `dotnet ef migrations bundle` because EF 8.0.0 CLI's
   design-time host loads the target startup assembly (documented tooling limitation, not a
@@ -1139,7 +1144,8 @@ All 16 P1/P2 items were promoted to active EF Core 10.0.0 scope by user decision
 2026-12-23. Their implementation contracts are in §12-§13, and each promoted EF Core 10
 feature row is accepted with per-mode offline/live evidence. On the `efcore/8.0` branch the
 active delivery scope is the 41 P0 rows plus the 13 branch-applicable promoted P1/P2 contracts
-below; `QRY-08`, `QRY-09` and `MIG-03` are N/A on EF8.
+below; `QRY-08` and `MIG-03` are N/A on EF8 (APIs absent), and `QRY-09` is explicitly
+excluded on all branches as experimental.
 
 ### 11.2 Risks and mitigations
 
@@ -1203,7 +1209,8 @@ EF Core official guidance:
 ## 12. Active P1/P2 Promotion (EF Core 10.0.0)
 
 > EF Core 8 branch note: this promotion is active on `efcore/8.0` for the 13 applicable rows
-> (41 P0 + 13 P1/P2); `QRY-08`, `QRY-09` and `MIG-03` are N/A on EF8.
+> (41 P0 + 13 P1/P2); `QRY-08` and `MIG-03` are N/A on EF8, and `QRY-09` (experimental
+> NativeAOT/trimming and precompiled queries) is explicitly excluded on all branches.
 
 By user decision on 2026-12-23, every P1 and P2 feature in the matrix is active EF Core 10.0.0
 scope in all four concrete compatibility modes. The four accepted mode limitations recorded in
@@ -1234,8 +1241,9 @@ Design rules for the promoted features:
 ## 13. Promoted Feature Implementation Contracts (EF Core 10.0.0)
 
 > EF Core 8 branch note: retained for parity reference from the EF Core 10 baseline; applicable
-> P1/P2 rows are active on the EF 8 branch and accepted in its progress ledger, while `QRY-08`,
-> `QRY-09` and `MIG-03` remain N/A on EF8.
+> P1/P2 rows are active on the EF 8 branch and accepted in its progress ledger, while `QRY-08`
+> and `MIG-03` are N/A on EF8 (APIs absent) and `QRY-09` is explicitly excluded on all
+> branches as experimental.
 
 - **MOD-04/MOD-05/QRY-08:** TPT, TPC, entity splitting, keyless view/query-only mappings and
   EF 10 named filters use EF relational metadata/conventions. Keyless and view entities are
@@ -1255,20 +1263,18 @@ Design rules for the promoted features:
   non-temporary generator. Sequence migration operations are schema-scoped; raw migration SQL
   and unsupported schema scopes use the schema guard. `nextval('"schema"."sequence"')` is used
   on all four modes.
-- **QRY-09:** The EF Core 10 bounded NativeAOT profile is `samples/KingbaseNativeAotValidation` (outside
-  the default solution). It uses EF 10.0.16 Design/Tasks plus Roslyn 5.0.0 workspaces, official
-  `PublishAot=true`/`InterceptorsNamespaces` settings, non-sealed entities, and a constant query
-  at a fixed source location. Per-mode publish bakes the compiled model; results are compared
-  with the regular query on the JIT build. CS9270, IL2026/IL3050/IL2104/IL3053 and
-  EF1002/EF1003 are suppressed only in that standalone experimental sample. Dynamic/JIT-only
-  query shapes remain outside the NativeAOT profile.
+- **QRY-09 (explicitly excluded):** NativeAOT/trimming and precompiled queries are
+  experimental in EF Core. By user decision on 2026-12-24 they are not supported or delivered
+  on EF Core 8/9/10. No provider precompiled-query hooks, publish profile or NativeAOT sample
+  is accepted or shipped; regular compiled models (without NativeAOT) remain supported by
+  ADV-02. This row is excluded scope, not a pending deliverable.
 - **ADV-02:** Lazy proxies are opt-in via `UseLazyLoadingProxies()` on non-sealed entities with
   virtual navigations; live loading/collection probes pass all modes. Compiled-model mode
   validation is performed when the compiled model is supplied in `CoreOptionsExtension.Model`
   and when a relational command targets a context model whose type mappings were generated
   for another Kingbase compatibility mode. The command-time check runs before command
   creation/opening/execution, so an auto-discovered compiled model generated for one mode
-  fails clearly before a precompiled query can execute.
+  fails clearly before commands execute.
 - **ADV-03:** Reverse engineering reads views as `DatabaseView` (keyless), reports and skips
   expression indexes rather than guessing, preserves representable filtered/descending indexes,
   records check constraints and non-default FK `ON UPDATE` as metadata annotations with
