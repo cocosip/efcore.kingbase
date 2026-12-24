@@ -38,7 +38,10 @@ internal static class PromotedLiveSupport
         Func<Task> run)
     {
         await using var catalog = new DbContext(
-            new DbContextOptionsBuilder().UseKingbase(settings.ConnectionString, mode).Options);
+            new DbContextOptionsBuilder<DbContext>()
+                .UseKingbase(settings.ConnectionString, mode)
+                .IgnoreManyServiceProvidersWarning()
+                .Options);
         var helper = catalog.GetService<ISqlGenerationHelper>();
         var scopeSql = "SELECT current_schema() AS " + helper.DelimitIdentifier("Value");
         var sessionSchema = (await catalog.Database.SqlQueryRaw<string>(scopeSql).ToListAsync()).Single();
@@ -1393,6 +1396,7 @@ public sealed class LivePromotedModelTests
             var options = new DbContextOptionsBuilder<NativeContext>()
                 .UseKingbase(connection, mode)
                 .EnableKingbaseSchemaManagement(schema)
+                .IgnoreManyServiceProvidersWarning()
                 .Options;
             await using var context = new NativeContext(
                 options,

@@ -134,6 +134,16 @@ internal sealed class KingbaseRelationalCommand : RelationalCommand
 
     private static void ValidateContextModel(DbContext context, KingbaseCompatibilityMode mode)
     {
+        if (context.Model.FindAnnotation(Metadata.KingbaseAnnotationNames.CompatibilityMode)?.Value is string generatedModeText
+            && Enum.TryParse<KingbaseCompatibilityMode>(generatedModeText, ignoreCase: true, out var generatedMode)
+            && generatedMode != mode)
+        {
+            throw new InvalidOperationException(
+                $"Compiled model '{context.Model}' was generated for Kingbase compatibility mode "
+                + $"'{generatedMode}', but options select '{mode}'. "
+                + "Regenerate the compiled model for the configured mode.");
+        }
+
         foreach (var entityType in context.Model.GetEntityTypes())
         {
             foreach (var property in entityType.GetProperties())

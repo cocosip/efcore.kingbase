@@ -7,4 +7,5 @@ internal static class KingbaseAnnotationNames
     internal const string HiLoSequenceName = Prefix + "HiLoSequenceName";
     internal const string HiLoSequenceSchema = Prefix + "HiLoSequenceSchema";
     internal const string HiLoSequenceBlockSize = Prefix + "HiLoSequenceBlockSize";
+    internal const string CompatibilityMode = Prefix + "CompatibilityMode";
 }

@@ -83,19 +83,15 @@ internal sealed class KingbaseOptionsExtension : RelationalOptionsExtension
             throw new InvalidOperationException("Kingbase retry options are out of range.");
         }
 
-        if (options.FindExtension<CoreOptionsExtension>()?.Model is { } compiledModel)
+        if (options.FindExtension<CoreOptionsExtension>()?.Model is { } compiledModel
+            && compiledModel.FindAnnotation(Metadata.KingbaseAnnotationNames.CompatibilityMode)?.Value is string generatedModeText
+            && Enum.TryParse<KingbaseCompatibilityMode>(generatedModeText, ignoreCase: true, out var generatedMode)
+            && generatedMode != CompatibilityMode)
         {
-            foreach (var property in compiledModel.GetEntityTypes().SelectMany(entity => entity.GetProperties()))
-            {
-                if (property.GetTypeMapping() is Storage.KingbaseTypeMapping mapping
-                    && mapping.Mode != CompatibilityMode)
-                {
-                    throw new InvalidOperationException(
-                        $"Compiled model '{compiledModel}' was generated for Kingbase compatibility mode "
-                        + $"'{mapping.Mode}', but options select '{CompatibilityMode}'. "
-                        + "Regenerate the compiled model for the configured mode.");
-                }
-            }
+            throw new InvalidOperationException(
+                $"Compiled model '{compiledModel}' was generated for Kingbase compatibility mode "
+                + $"'{generatedMode}', but options select '{CompatibilityMode}'. "
+                + "Regenerate the compiled model for the configured mode.");
         }
     }
 

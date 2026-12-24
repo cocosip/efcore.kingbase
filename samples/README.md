@@ -106,24 +106,5 @@ the unit, functional, relational specification, opt-in live (`LiveTests`), packa
 tooling consumer acceptance gates, and EF Core 8/9 branches are not targeted until the EF Core 10
 work is complete.
 
-## NativeAOT compiled-model sample
-
-`KingbaseNativeAotValidation` is the experimental bounded NativeAOT profile. It must be run from
-an AOT publish per mode, not from an ordinary `dotnet build`/`dotnet run` (compiled-model
-generation happens during publish):
-
-```powershell
-dotnet publish samples/KingbaseNativeAotValidation -c Release -r win-x64 -p:PublishAot=true -p:KingbaseMode=PostgreSql -o artifacts/nativeaot/PostgreSql
-$env:AOT_MODE = 'PostgreSql'
-$env:AOT_LIVE = '1'
-$env:KB_AOT_CONNECTION = '<ConnectionStrings:KingbasePostgreSql value>'
-./artifacts/nativeaot/PostgreSql/KingbaseNativeAotValidation.exe
-```
-
-The sample prints `rows=1:fixed` and `annotations-and-writes=ok` and exits non-zero on failure.
-It currently uses the authorized schema `efcore_live` and test-owned table `kbaot_items` directly;
-override or parameterize those in the sample before running against a different authorized
-schema. Running the PostgreSQL-generated executable with another mode's options is the
-mode-mismatch check: it must fail at relational command creation before executing SQL. The
-bounded profile fixes the query at one source location and uses non-sealed entities; dynamic
-queries are JIT-only and outside this sample.
+NativeAOT, trimming and precompiled queries are experimental in EF Core and explicitly out of
+scope on all branches; no AOT sample is shipped.

@@ -18,10 +18,13 @@ The design, feature contract and evidence ledger are the project's source of tru
 
 The provider tree, type profiles, query/update/migration SQL generation, schema guard, design-time
 services and offline test suites are implemented on `efcore/10.0`. The EF Core 10 declared scope
-is 57 features (41 P0 + 16 promoted P1/P2), all accepted on the declared KingbaseES V009R001C010
-profiles in all four compatibility modes (EV-090..EV-099). Current HEAD verification: Release
-build 0 warnings/0 errors; 832/832 offline tests passed; 245/245 full live tests passed with 0
-skipped on `KingbaseConnector` `0.2.1` (EV-099). Mode-specific applicability is recorded in the
+delivers 56 features (41 P0 + 15 branch-applicable promoted P1/P2); `QRY-09` (NativeAOT/trimming
+and precompiled queries) is explicitly excluded because Microsoft documents EF NativeAOT and
+precompiled-query support as experimental and the user decision excludes AOT on all branches.
+Accepted features are verified on the declared KingbaseES V009R001C010 profiles in all four
+compatibility modes (EV-090..EV-102). Current HEAD verification: Release
+build 0 warnings/0 errors; 836/836 offline tests passed; 245/245 full live tests passed with 0
+skipped on `KingbaseConnector` `0.2.1` (EV-102). Mode-specific applicability is recorded in the
 matrix, design and progress ledger: Oracle rejects empty-producing string transforms because the
 server represents empty strings as NULL, SQL Server compensates for trailing-space comparisons
 and rejects stored computed columns before DDL, and the promoted feature limits are in `docs/design.md`
@@ -65,9 +68,8 @@ offline SQL/contract checks separate from live evidence:
 
 `samples/KingbaseProviderFeatureProbe` and `samples/KingbaseProviderValidation` are standalone
 manual flow probes with rich entity/type scenarios and a real two-step `dotnet ef` migration
-apply/rollback loop. `samples/KingbaseNativeAotValidation` is the experimental bounded NativeAOT
-compiled-model sample. They are intentionally not in `Kingbase.EntityFrameworkCore.slnx` or CI;
-run the first two locally against authorized databases using the same User Secrets as `LiveTests`:
+apply/rollback loop. They are intentionally not in `Kingbase.EntityFrameworkCore.slnx` or CI;
+run them locally against authorized databases using the same User Secrets as `LiveTests`:
 
 ```powershell
 dotnet run --project samples/KingbaseProviderFeatureProbe -c Release -- --list
@@ -142,6 +144,6 @@ registry; SQL Server-mode arrays use `_int4`-style DDL and CLR array parameters;
 stored-procedure mappings with non-input parameters or result columns use the provider's
 `CommandType.StoredProcedure` command path (input-only mappings keep text `CALL`); SQL Server
 CALL INOUT returns no row and MySQL SQL-language OUT functions are server-rejected while
-PL/pgSQL works; NativeAOT/precompiled queries are an experimental fixed-location compiled-model
-profile, with dynamic queries remaining JIT-only; compiled-model mode mismatch fails clearly
-at command creation before SQL executes. Detailed contracts are in `docs/design.md` §13.
+PL/pgSQL works; compiled-model mode mismatch fails clearly before commands execute. NativeAOT,
+trimming and precompiled queries (`QRY-09`) are experimental in EF Core and explicitly not
+supported or shipped. Detailed contracts are in `docs/design.md` §13.

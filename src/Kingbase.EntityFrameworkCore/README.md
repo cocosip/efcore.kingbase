@@ -56,8 +56,10 @@ emitted verbatim and is not parsed for schema scope.
 
 ## Promoted EF Core 10 features
 
-All P1/P2 features promoted for EF Core 10.0.0 are available in this same package for all four
-compatibility modes, with mode-specific limits where declared:
+All applicable P1/P2 features promoted for EF Core 10.0.0 are available in this same package
+for all four compatibility modes, with mode-specific limits where declared. NativeAOT,
+trimming and precompiled queries (`QRY-09`) remain experimental in EF Core and are explicitly
+not supported:
 
 - TPT/TPC inheritance, entity splitting, keyless/query-only mappings, views and EF 10 named query
   filters; keyless/view mappings are read-only for `SaveChanges` and excluded from provider DDL.
@@ -73,8 +75,7 @@ compatibility modes, with mode-specific limits where declared:
   executed with the packed provider.
 - Compiled models and lazy-loading proxies. A compiled model generated for one compatibility
   mode is rejected at relational command creation when options select another mode, before SQL
-  executes. NativeAOT/precompiled queries use the experimental bounded fixed-location profile
-  (non-sealed entities, constant query); dynamic queries remain JIT-only.
+  executes.
 - `UseKingbaseEnum(...)`, `UseKingbaseComposite(...)`, `UseKingbaseDomain(...)`, range mappings
   and one-dimensional primitive arrays, plus `json`/`jsonb` mappings for `string`. Enum/composite
   mappings require pre-provisioned schema types and a supplied `KingbaseConnection` from a

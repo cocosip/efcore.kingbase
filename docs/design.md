@@ -925,7 +925,7 @@ against each target EF major's official APIs and the selected patch before porti
 | Primitive collection parameters | Version-specific parameter dictionary/translation APIs; test the selected 8.x patch | `EF.Constant`/`EF.Parameter` and collection translation modes; verify signatures | EF 10 parameter-processing/caching pipeline and collection options; do not assume EF 9 signatures |
 | Bulk DML setters | Expression-tree setters | Expression-tree setters | Lambda/action setters (`ExecuteUpdate`/`ExecuteDelete` construction differs) |
 | Seeding and migration locks | No `UseSeeding`/`UseAsyncSeeding` and no `IMigrationsDatabaseLock`; document the serialized-migration/`HasData` contract | Seeding callbacks and `IMigrationsDatabaseLock` available | Same interfaces as 9; verify patch behavior |
-| Compiled queries / AOT | Out of P0/P1 scope | Experimental precompiled query support considered only under a bounded P1 profile | Precompiled queries/AOT considered only under a bounded P1 profile |
+| Compiled queries / AOT | Out of scope; explicitly not supported | Experimental in EF; explicitly not delivered (`QRY-09` excluded) | Experimental in EF; explicitly not delivered (`QRY-09` excluded) |
 | EF internals | Version-local; no shared source across branches | Version-local; independent registration and translator signatures | Version-local; independent registration and translator signatures |
 
 EF 10 is implemented first. Once the first vertical slice exists, EF 9 and EF 8 branches may be
@@ -1094,13 +1094,15 @@ The detailed work breakdown, dependencies, status and evidence live in the
 | M0 | Design and feature baseline | This design, feature matrix and initial progress plan reviewed; proposed decisions/prerequisites resolved |
 | M1 | EF 10 scaffold and vertical slice | On `efcore/10.0`: Release build, options/connection basic flow and a live PostgreSQL-mode CRUD/readback smoke pass with offline SQL assertions |
 | M2 | EF 10 P0 implementation and offline verification | Every P0 feature implemented for EF 10 with its required offline unit/relational/SQL/script/specification evidence and documented limits; live-required acceptance remains pending where applicable |
-| M3 | EF 10 live, tooling, package and CI acceptance | Every declared EF 10 feature acceptance criterion (41 P0 + 16 promoted P1/P2), including the live four-mode suite, plus PackageConsumer, ToolingConsumer and hosted CI gates pass on the declared profiles |
+| M3 | EF 10 live, tooling, package and CI acceptance | Every declared EF 10 feature acceptance criterion (41 P0 + 15 applicable promoted P1/P2; `QRY-09` excluded), including the live four-mode suite, plus PackageConsumer, ToolingConsumer and hosted CI gates pass on the declared profiles |
 | M4 | EF 9 and EF 8 independent delivery | Each branch has its own complete tree, ported P0 features, tests, package/tooling/live evidence and documented version differences |
 | M5 | Release readiness | All P0 gates pass per branch, feature/progress docs are consistent, package/version/tag checks pass and explicit release authorization is recorded |
 
 All 16 P1/P2 items were promoted to active EF Core 10.0.0 scope by user decision on
-2026-12-23. Their implementation contracts are in §12-§13, and each promoted feature row is
-accepted with per-mode offline/live evidence (EV-090 through EV-099). Hosted CI and release
+2026-12-23; on 2026-12-24 the user excluded QRY-09 (NativeAOT/trimming and precompiled
+queries) on all branches because Microsoft documents it as experimental. The 15 applicable
+promoted rows are accepted with per-mode offline/live evidence (EV-090 through EV-102).
+Hosted CI and release
 publication remain separate gates; EF Core 8/9 delivery remains unscheduled until the EF Core 10
 release decision.
 
@@ -1211,20 +1213,23 @@ Design rules for the promoted features:
   non-temporary generator. Sequence migration operations are schema-scoped; raw migration SQL
   and unsupported schema scopes use the schema guard. `nextval('"schema"."sequence"')` is used
   on all four modes.
-- **QRY-09:** The bounded NativeAOT profile is `samples/KingbaseNativeAotValidation` (outside
-  the default solution). It uses EF 10.0.16 Design/Tasks plus Roslyn 5.0.0 workspaces, official
-  `PublishAot=true`/`InterceptorsNamespaces` settings, non-sealed entities, and a constant query
-  at a fixed source location. Per-mode publish bakes the compiled model; results are compared
-  with the regular query on the JIT build. CS9270, IL2026/IL3050/IL2104/IL3053 and
-  EF1002/EF1003 are suppressed only in that standalone experimental sample. Dynamic/JIT-only
-  query shapes remain outside the NativeAOT profile.
+- **QRY-09 (explicitly not supported):** NativeAOT/trimming and precompiled queries are
+  experimental in EF Core 8/9/10 and not suited for production. By user decision on
+  2026-12-24 AOT is excluded on every branch: no NativeAOT sample, provider precompiled-query
+  hooks, package claim or acceptance is provided.
 - **ADV-02:** Lazy proxies are opt-in via `UseLazyLoadingProxies()` on non-sealed entities with
   virtual navigations; live loading/collection probes pass all modes. Compiled-model mode
   validation is performed when the compiled model is supplied in `CoreOptionsExtension.Model`
   and when a relational command targets a context model whose type mappings were generated
   for another Kingbase compatibility mode. The command-time check runs before command
   creation/opening/execution, so an auto-discovered compiled model generated for one mode
-  fails clearly before a precompiled query can execute.
+  fails clearly before commands execute.
+  Regular EF 10 `dotnet ef dbcontext optimize` output is metadata-only and initializes its
+  runtime dependencies after options validation, so the provider records
+  `Kingbase:CompatibilityMode` as a finalizing model annotation and validates that
+  annotation without touching type mappings during options validation; the annotation is
+  also checked at command creation for auto-discovered models. Type-mapping mismatch
+  validation remains as a fallback for models that embed provider mappings.
 - **ADV-03:** Reverse engineering reads views as `DatabaseView` (keyless), reports and skips
   expression indexes rather than guessing, preserves representable filtered/descending indexes,
   records check constraints and non-default FK `ON UPDATE` as metadata annotations with
