@@ -1,6 +1,6 @@
-# Kingbase EF Core 10 samples
+# Kingbase EF Core 9 samples
 
-These standalone console projects are manual end-to-end flow probes. They target the EF Core 10
+These standalone console projects are manual end-to-end flow probes. They target the EF Core 9
 provider tree in this repository and are intentionally **not** part of
 `Kingbase.EntityFrameworkCore.slnx`, the unit/functional/specification suites or CI. Run them
 locally when checking that realistic entity models, types, features and `dotnet ef` workflows
