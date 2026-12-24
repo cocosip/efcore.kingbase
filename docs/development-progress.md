@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `efcore/9.0` EF Core 9 baseline accepted: all 41 P0 rows and 14 branch-applicable promoted P1/P2 rows checked with branch-local evidence; QRY-08 (EF10 named filters) and QRY-09 (experimental NativeAOT/precompiled queries) are explicitly excluded; offline, full four-mode live, manual samples, compiled models, bundles, package/consumer and packed tooling flows pass (`EV-901`..`EV-916`); hosted CI and release publication remain separate gates |
+| Status | `efcore/9.0` EF Core 9 line delivered and published: all 41 P0 rows and 14 branch-applicable promoted P1/P2 rows accepted with branch-local evidence (`EV-901`..`EV-919`); `QRY-08` (EF10 named filters) is N/A and `QRY-09` (experimental NativeAOT/precompiled queries) is explicitly excluded. Offline, full four-mode live, manual samples, compiled models, bundles, package/consumer and packed tooling flows pass; `Sharp.Kingbase.EntityFrameworkCore` `9.0.0` is published on NuGet (`EV-919`). |
 | Baseline date | 2026-12-24 |
 | Current branch | `efcore/9.0` (self-contained EF Core 9 branch; `efcore/10.0` remains the EF Core 10 maintenance/release branch, `master` remains the stable snapshot) |
 | Based on | [Design](design.md) and [Feature matrix](feature-matrix.md) |
