@@ -942,17 +942,34 @@ behavior and explicit limitations, not blindly compile EF 10 code.
 4. Update only that branch's feature/progress evidence. A fix from another branch is cherry-
    picked or reimplemented deliberately with its own regression test.
 
-**EF Core 9 branch scope and observed port differences (2026-12-23).** The `efcore/9.0`
+**EF Core 9 branch scope and observed port differences (2026-12-24).** The `efcore/9.0`
 branch is self-contained with TFM `net9.0`, `LangVersion` `13.0`, EF dependency range
-`[9.0.0,10.0.0)` and package version `9.0.0`; its active delivery scope is the 41 P0 rows
-across all four modes. The 16 P1/P2 rows are promoted only for EF Core 10.0.0 and are not
-claimed, tested or advertised as EF Core 9 acceptance. EF Core 9-specific port observations:
+`[9.0.0,10.0.0)` and package version `9.0.0`; its active delivery scope is the 41 P0 rows plus
+the 15 branch-applicable promoted P1/P2 rows across all four modes. `QRY-08` (EF10 named
+filters) is N/A on EF9; `QRY-09` and `MIG-03` are EF9-applicable and require branch-local
+evidence. EF Core 9-specific port observations and promoted audit:
 
 - Named query filters (`HasQueryFilter(name, ...)`, `IgnoreQueryFilters(names)`) are EF 10
   APIs and are not available; EF 9 uses the single-filter contract (QRY-08 is EF 10-only).
-- EF 9 does have precompiled-query internals but with the version-local
-  `CreatePrecompiled(bool, IReadOnlySet<string>)`/5-argument context constructor; the branch
-  compiles against those signatures without claiming the EF 10-only P1 promotion (QRY-09).
+- EF 9 has precompiled-query hooks with version-local
+  `CreatePrecompiled(bool, IReadOnlySet<string>)`/5-argument context constructor and supports
+  `SupportsPrecompiledQuery`; the provider compiles against those EF9 signatures. QRY-09 uses
+  the tracked bounded sample `samples/KingbaseNativeAotValidation` (outside default
+  solution/CI): per-mode `dotnet publish` with EF9 Tasks 9.0.23, Design 9.0.23 and Roslyn
+  Workspaces 5.0.0 generates a compiled model plus precompiled-query interceptor; fixed-location
+  precompiled queries and regular queries execute live with identical results, and compiled
+  model/metadata mismatch is rejected at relational command creation. NativeAOT and MSBuild
+  integration are experimental in EF9. Publishing requires a .NET 9 SDK with these EF9 packages
+  because EF9 Tools uses the older MSBuild locator path; an SDK-10-only host fails precompile
+  query discovery with "No instances of MSBuild could be detected". This is a tooling
+  environment limitation, not a fallback or provider change.
+- EF 9 provides `UseSeeding`/`UseAsyncSeeding`; MIG-03 is verified by branch-local live tests
+  (sync/async callbacks, idempotent re-creation and failure without partial rows), not by EF10
+  evidence. The other applicable promoted rows (TPT/TPC/splitting, keyless SQL/view, batching,
+  retry, ambient transactions, HiLo/sequences, proxies, advanced reverse engineering,
+  stored-procedure writes, COPY/LOB, `HasDbFunction`, native types and migration bundles) pass
+  branch-local four-mode evidence. EF9 retains the precise timestamp literal cast needed by
+  inlined temporal collection constants in MySQL mode.
 - EF 9 `RelationalCommand` has the 3-argument constructor and no `LogCommandText`; EF 9
   `GetColumnType` is nullable. The version-local ports preserve command creation and fail
   clearly if a column type cannot be resolved.
@@ -1122,9 +1139,9 @@ The detailed work breakdown, dependencies, status and evidence live in the
 
 All 16 P1/P2 items were promoted to active EF Core 10.0.0 scope by user decision on
 2026-12-23. Their implementation contracts are in §12-§13, and each promoted EF Core 10
-feature row is accepted with per-mode offline/live evidence. On the `efcore/9.0` branch the
-active delivery scope remains the 41 P0 rows; the promoted P1/P2 contracts below are retained
-as design reference only and are not part of EF Core 9 acceptance.
+feature row is accepted with per-mode offline/live evidence. On `efcore/9.0`, the active
+delivery scope is the 41 P0 rows plus the 15 branch-applicable promoted P1/P2 rows; `QRY-08`
+is N/A on EF9.
 
 ### 11.2 Risks and mitigations
 
@@ -1187,9 +1204,8 @@ EF Core official guidance:
 
 ## 12. Active P1/P2 Promotion (EF Core 10.0.0)
 
-> EF Core 9 branch note: this promotion is EF Core 10.0.0 scope. The `efcore/9.0` branch does
-> not claim these P1/P2 features as accepted; its active scope is the 41 P0 rows in the feature
-> matrix and the EF 9 branch progress ledger.
+> EF Core 9 branch note: this promotion is active on `efcore/9.0` for the 15 applicable rows
+> (41 P0 + 15 P1/P2); `QRY-08` named filters remain EF10-only and N/A on EF9.
 
 By user decision on 2026-12-23, every P1 and P2 feature in the matrix is active EF Core 10.0.0
 scope in all four concrete compatibility modes. The four accepted mode limitations recorded in
@@ -1219,8 +1235,9 @@ Design rules for the promoted features:
 
 ## 13. Promoted Feature Implementation Contracts (EF Core 10.0.0)
 
-> EF Core 9 branch note: retained for parity reference from the EF Core 10 baseline; not active
-> EF Core 9 acceptance until the branch's feature matrix/progress explicitly promote a row.
+> EF Core 9 branch note: retained for parity reference from the EF Core 10 baseline; the 15
+> applicable P1/P2 rows are active on EF9 and accepted in its branch progress ledger, while
+> `QRY-08` remains N/A on EF9.
 
 - **MOD-04/MOD-05/QRY-08:** TPT, TPC, entity splitting, keyless view/query-only mappings and
   EF 10 named filters use EF relational metadata/conventions. Keyless and view entities are
@@ -1247,6 +1264,10 @@ Design rules for the promoted features:
   with the regular query on the JIT build. CS9270, IL2026/IL3050/IL2104/IL3053 and
   EF1002/EF1003 are suppressed only in that standalone experimental sample. Dynamic/JIT-only
   query shapes remain outside the NativeAOT profile.
+  On EF Core 9 the same tracked sample uses EF9 Design/Tasks 9.0.23, Roslyn Workspaces 5.0.0
+  and a .NET 9 SDK host for publish; the generated metadata-only compiled model and
+  precompiled-query interceptor are mode-specific, and both precompiled and regular runs
+  return identical rows/write round-trips in all four modes.
 - **ADV-02:** Lazy proxies are opt-in via `UseLazyLoadingProxies()` on non-sealed entities with
   virtual navigations; live loading/collection probes pass all modes. Compiled-model mode
   validation is performed when the compiled model is supplied in `CoreOptionsExtension.Model`
@@ -1254,6 +1275,12 @@ Design rules for the promoted features:
   for another Kingbase compatibility mode. The command-time check runs before command
   creation/opening/execution, so an auto-discovered compiled model generated for one mode
   fails clearly before a precompiled query can execute.
+  EF Core 9 emits a metadata-only compiled model whose runtime dependencies are initialized
+  after options validation, so the provider records `Kingbase:CompatibilityMode` as a
+  finalizing model annotation and validates that annotation without touching type mappings
+  during options validation; the annotation is also checked at command creation for
+  auto-discovered models. Type-mapping mismatch validation remains as a fallback for models
+  that embed provider mappings.
 - **ADV-03:** Reverse engineering reads views as `DatabaseView` (keyless), reports and skips
   expression indexes rather than guessing, preserves representable filtered/descending indexes,
   records check constraints and non-default FK `ON UPDATE` as metadata annotations with

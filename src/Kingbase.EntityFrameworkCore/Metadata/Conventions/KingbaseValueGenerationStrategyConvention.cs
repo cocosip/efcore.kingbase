@@ -6,10 +6,22 @@ namespace Kingbase.EntityFrameworkCore.Metadata.Conventions;
 
 internal sealed class KingbaseValueGenerationStrategyConvention : IModelFinalizingConvention
 {
+    private readonly KingbaseCompatibilityMode _mode;
+
+    public KingbaseValueGenerationStrategyConvention(KingbaseCompatibilityMode mode)
+    {
+        _mode = mode;
+    }
+
     public void ProcessModelFinalizing(
         IConventionModelBuilder modelBuilder,
         IConventionContext<IConventionModelBuilder> context)
     {
+        modelBuilder.HasAnnotation(
+            KingbaseAnnotationNames.CompatibilityMode,
+            _mode.ToString(),
+            fromDataAnnotation: false);
+
         foreach (var entityType in modelBuilder.Metadata.GetEntityTypes())
         {
             if (entityType.FindPrimaryKey() is not { } primaryKey)

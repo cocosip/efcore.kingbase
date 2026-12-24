@@ -56,10 +56,15 @@ emitted verbatim and is not parsed for schema scope.
 
 ## EF Core 9 scope
 
-This package targets the EF Core 9 P0 baseline across all four compatibility modes. The 16
-P1/P2 features promoted for EF Core 10.0.0 are not part of the EF Core 9 support contract.
-EF Core 9 uses the single-filter query-filter API (named query filters are EF 10-only),
-expression-tree `ExecuteUpdate`/`ExecuteDelete` setters, and the EF Core 9 migration lock.
+This package targets the EF Core 9 baseline plus 15 branch-applicable promoted P1/P2 features
+across all four compatibility modes. EF Core 9 uses the single-filter query-filter API
+(`QRY-08` named query filters are EF 10-only and N/A on EF9), expression-tree
+`ExecuteUpdate`/`ExecuteDelete` setters, and the EF Core 9 migration lock. The applicable
+promoted features include TPT/TPC/entity splitting, keyless SQL/view mappings, opt-in batching,
+managed retry, single-resource ambient transactions, runtime seeding callbacks
+(`UseSeeding`/`UseAsyncSeeding`), migration bundles, HiLo/sequences, lazy proxies, compiled
+models and precompiled/NativeAOT queries, advanced reverse engineering, native types,
+stored-procedure writes, COPY/LOB streaming and `HasDbFunction`.
 The provider's schema guard, deterministic create script, typed parameters/literals,
 four-mode SQL generation and design-time services follow the same contracts as the other
 version lines, with branch-local evidence recorded in the repository progress ledger.

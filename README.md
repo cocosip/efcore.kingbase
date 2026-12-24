@@ -17,19 +17,33 @@ The design, feature contract and evidence ledger are the project's source of tru
 
 `efcore/9.0` is a self-contained EF Core 9 branch targeting `net9.0`, `LangVersion` `13.0`,
 package version `9.0.0` and EF Core dependency range `[9.0.0,10.0.0)`. Its active scope is the
-**41 P0 features** across all four compatibility modes. The 16 P1/P2 features promoted for
-EF Core 10.0.0 are not active EF Core 9 scope; EF Core 10 named query filters are unavailable
-in EF Core 9. Promoted P1/P2 tests and the EF Core 10 NativeAOT sample are not carried on this
-branch.
+**41 P0 features plus 15 branch-applicable promoted P1/P2 features** across all four
+compatibility modes. `QRY-08` (EF Core 10 named query filters) is N/A on EF Core 9 because
+the named-filter overloads do not exist; the other 15 promoted features are active and
+branch-locally tested, including EF9 runtime seeding callbacks, EF9 precompiled queries and
+the bounded NativeAOT sample.
 
-Verified on this branch (branch-local evidence `EV-901`..`EV-907`; all 41 P0 rows accepted):
+Verified on this branch (branch-local evidence `EV-901`..`EV-913`; all 41 P0 + 15 applicable
+promoted rows accepted, `QRY-08` N/A):
 
-- Release build 0 warnings / 0 errors; offline 135 unit + 182 functional + 508 relational
-  specification = **825 passed**, 0 skipped on `net9.0`.
-- Full opt-in live suite **165 passed**, 0 skipped (including the new four-mode metadata
-  reverse-engineering test) on KingbaseES V009R001C010 across
+- Release build 0 warnings / 0 errors; offline 135 unit + 190 functional + 508 relational
+  specification = **833 passed**, 0 skipped on `net9.0`.
+- Isolated full opt-in live suite **245 passed**, 0 skipped (165 P0 + 80 promoted) on
+  KingbaseES V009R001C010 across
   `PostgreSql`, `Oracle`, `MySql` and `SqlServer` modes with provider 9.0.0, EF Core 9.0.0,
   `KingbaseConnector` 0.2.1, .NET SDK 10.0.403.
+- EF9 promoted coverage: TPT/TPC/entity splitting, keyless SQL/view mappings, opt-in batching,
+  retry, ambient transactions, runtime seeding callbacks, sequences/HiLo, lazy proxies,
+  advanced reverse engineering, native types, stored-procedure writes, COPY/LOB and
+  `HasDbFunction` pass live in all four modes. EF9 compiled models use `dotnet ef dbcontext
+  optimize` and carry the `Kingbase:CompatibilityMode` annotation used for safe mismatch
+  rejection; migration bundles apply/reapply/rollback to zero in all four modes.
+- Bounded experimental EF9 NativeAOT profile (`samples/KingbaseNativeAotValidation`): per-mode
+  publish with EF9 Design/Tasks 9.0.23 and a .NET 9 SDK host produced precompiled-query
+  executables that matched regular JIT query/write results in all four modes and rejected
+  mismatched compiled-model options. NativeAOT/MSBuild integration remains experimental;
+  publishing requires a .NET 9 SDK because EF9 Tools' MSBuild locator fails under an
+  SDK-10-only host.
 - Manual samples: feature probe dry-run and live 44/44 across all modes; two-step `dotnet ef`
   migration validation add/script/apply/upgrade/rollback/reapply/rollback-to-zero/cleanup
   passed all four modes with `dotnet-ef` 9.0.0.
@@ -41,10 +55,12 @@ Verified on this branch (branch-local evidence `EV-901`..`EV-907`; all 41 P0 row
 
 EF Core 9 port differences and mode limits are recorded in [docs/design.md](docs/design.md)
 §8.3 and in the package README: EF Core 9 has no named-query-filter overloads; its precompiled
-query internal signature differs; `RelationalCommand`/`GetColumnType` signatures differ; EF 9
-can inline temporal collection constants and MySQL mode requires the precise timestamp
-store-type cast in equality/IN lists; Oracle represents empty strings as NULL and SQL Server
-mode rejects stored computed-column DDL before DDL.
+query internal signature differs; EF9 metadata-only compiled models require model-annotation
+mode validation rather than eager type-mapping access; `RelationalCommand`/`GetColumnType`
+signatures differ; migration-bundle generation requires a separate startup project; EF 9 can
+inline temporal collection constants and MySQL mode requires the precise timestamp store-type
+cast in equality/IN lists; Oracle represents empty strings as NULL and SQL Server mode rejects
+stored computed-column DDL before DDL.
 
 ## Branch model
 
@@ -118,20 +134,24 @@ authorized schema and clean up only those tables.
 
 ## EF Core 9 scope and limits
 
-Active P0 scope covers the four-mode configuration/connection safety, mode-specific
+Active scope covers the four-mode configuration/connection safety, mode-specific
 SQL/type/literal/parameter baseline, relational model/query/update pipeline, local
 transactions/savepoints, schema-scoped DDL/`EnsureCreated`/create scripts, migrations/history/
-EF Core 9 migration lock, reverse engineering and tooling. Known profile limits: Oracle rejects
-empty-producing string transforms because the server represents empty strings as NULL; SQL
-Server compensates for trailing-space comparisons and rejects stored computed columns before
-DDL; non-finite floating literals are PostgreSQL-only; MySQL mode uses the precise timestamp
-cast for EF 9 inlined temporal collection constants.
+EF Core 9 migration lock, reverse engineering and tooling. Promoted scope adds TPT/TPC/entity
+splitting, keyless mappings, batching, retry, ambient transactions, seeding callbacks,
+migration bundles, sequences/HiLo, proxies, compiled models/precompiled NativeAOT, advanced
+reverse engineering, native types, stored-procedure writes, COPY/LOB and `HasDbFunction`.
+Known profile limits: EF9 NativeAOT/MSBuild is experimental and its sample requires a .NET 9
+SDK; EF9 compiled models use the compatibility-mode model annotation; migration bundles
+require a separate startup project in the EF9.0.0 design host; Oracle rejects empty-producing
+string transforms because the server represents empty strings as NULL; SQL Server compensates
+for trailing-space comparisons and rejects stored computed columns before DDL; non-finite
+floating literals are PostgreSQL-only; MySQL mode uses the precise timestamp cast for EF 9
+inlined temporal collection constants.
 
 Out of scope on this branch: driver-layer work, creating or dropping databases/schemas/users,
-EF Core 10 named query filters, and the 16 P1/P2 features promoted only for EF Core 10.0.0
-(retries, ambient transactions, batching, native arrays/JSON/ranges, COPY/LOB, sequences,
-compiled models/proxies, stored-procedure write mappings and `HasDbFunction`), unless the
-feature matrix/progress is explicitly updated to promote an item on EF Core 9.
+EF Core 10 named query filters (`QRY-08`), and distributed/two-phase transactions or other
+feature contracts not listed in the branch matrix.
 
 ## Release status
 

@@ -27,17 +27,19 @@ Keep implementation progress, offline evidence and live-server evidence distinct
   tree with its own provider, tests, docs, version and evidence.
 - Delivery order is EF Core 10 -> EF Core 9 -> EF Core 8; the EF Core 9 branch is active while
   EF Core 8 remains planned on its own branch.
-- The active EF Core 9 delivery scope is the 41 P0 features across all four modes. The 16
-  P1/P2 features promoted for EF Core 10.0.0 are not active EF Core 9 scope unless the branch
-  matrix/progress is explicitly updated first.
+- The active EF Core 9 delivery scope is the 41 P0 features plus the 15 branch-applicable
+  promoted P1/P2 features across all four modes. `QRY-08` (EF10 named query filters) is N/A on
+  EF9 because its APIs are absent. EF Core 9 acceptance evidence is branch-local and is never
+  copied from EF Core 10 or EF Core 8.
 - The first stable target is P0 for KingbaseES V9 in all four concrete compatibility modes:
   `PostgreSql`, `Oracle`, `MySql` and `SqlServer`.
 - **All compatibility modes are delivered together in the same provider tree and package.**
   Do not split modes into separate projects, branches or packages, do not implement one mode
   as a post-P0 extension, and never use PostgreSQL SQL/type/DDL/query behavior as a fallback
   for another mode. Mode-specific behavior is selected explicitly from the configured mode.
-- P1 and P2 features are not active work until the feature matrix, design and progress tracker
-  are updated to promote them. Never advertise a P1/P2 item as P0-supported.
+- P1 and P2 features are active only where the feature matrix, design and branch progress
+  tracker record branch-local acceptance. Never advertise an unsupported or N/A item as
+  supported.
 
 ## 2. Identity and fixed contracts
 

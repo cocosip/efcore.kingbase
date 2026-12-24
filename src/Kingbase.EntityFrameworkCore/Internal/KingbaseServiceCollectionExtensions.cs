@@ -94,7 +94,11 @@ internal static class KingbaseServiceCollectionExtensions
                     provider.GetRequiredService<RelationalMemberTranslatorProviderDependencies>(),
                     provider.GetRequiredService<IRelationalTypeMappingSource>(),
                     mode))
-            .TryAdd<IProviderConventionSetBuilder, KingbaseConventionSetBuilder>()
+            .TryAdd<IProviderConventionSetBuilder>(
+                provider => new KingbaseConventionSetBuilder(
+                    provider.GetRequiredService<ProviderConventionSetBuilderDependencies>(),
+                    provider.GetRequiredService<RelationalConventionSetBuilderDependencies>(),
+                    mode))
             .TryAdd<IValueGeneratorSelector>(
                 provider => new KingbaseValueGeneratorSelector(
                     provider.GetRequiredService<ValueGeneratorSelectorDependencies>(),
