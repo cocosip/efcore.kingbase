@@ -1,16 +1,26 @@
 # Sharp.Kingbase.EntityFrameworkCore
 
-Entity Framework Core 10 provider for KingbaseES V9 through the managed `KingbaseConnector`
-ADO.NET driver's public API. All four concrete compatibility modes are delivered together in
-this one package:
+Entity Framework Core 10 provider for KingbaseES V9 built on the public API of the managed
+`KingbaseConnector` ADO.NET driver. This package targets `net10.0` and delivers all four
+explicit compatibility modes together:
 
-- `PostgreSql`
-- `Oracle`
-- `MySql`
-- `SqlServer`
+`PostgreSql`, `Oracle`, `MySql`, `SqlServer`
 
-`Auto` is not an EF option identity. The mode selects SQL, type profiles, literals, DDL,
-pagination and functions explicitly; one mode is never used as a fallback for another.
+`Auto` is not an EF option identity. The selected mode explicitly chooses SQL, type profiles,
+literals, DDL, pagination and functions; one mode is never used as a fallback for another.
+
+## Install
+
+```powershell
+dotnet add package Sharp.Kingbase.EntityFrameworkCore
+dotnet add package Microsoft.EntityFrameworkCore.Design   # for dotnet ef commands
+```
+
+The package accepts `Microsoft.EntityFrameworkCore` and `Microsoft.EntityFrameworkCore.Relational`
+in `[10.0.0,11.0.0)`. Design-time tooling is a separate consumer dependency and is not required
+at runtime.
+
+## Quick start
 
 ```csharp
 using Kingbase.EntityFrameworkCore;
@@ -22,132 +32,124 @@ var options = new DbContextOptionsBuilder<AppDbContext>()
     .Options;
 ```
 
-For a caller-supplied connection use the `UseKingbase(DbConnection, KingbaseCompatibilityMode)`
-overload. The supplied `KingbaseConnection` must already carry the matching explicit
-compatibility mode; the provider never rewrites it. Provider-created connection strings may
-omit the mode or use `Auto`, which is normalized to the selected explicit mode before use.
+- `UseKingbase(string, KingbaseCompatibilityMode)` parses the connection string with the public
+  driver builder. Omitted or `Auto` mode is normalized to the selected explicit mode; a
+  conflicting mode fails before any connection is created. Other driver settings are preserved.
+- `UseKingbase(DbConnection, KingbaseCompatibilityMode)` accepts only a supplied
+  `KingbaseConnection` whose connection string already carries the matching explicit mode. The
+  provider never rewrites it and follows EF's connection ownership rules.
+- `EnableKingbaseSchemaManagement(schema)` opts into provider-managed DDL in one pre-provisioned
+  schema. It is required for `EnsureCreated`, `CreateTables`, `GenerateCreateScript` and
+  migrations; model/script generation stays offline.
+- `Database.IsKingbase()` returns true only for a context configured with this provider.
 
-## Schema safety
+Schema safety: the provider never creates or drops databases, schemas or users, and
+`EnsureDeleted` throws `NotSupportedException`. Before DDL, the session current schema and all
+model objects must resolve to the opted-in schema; a mismatch fails before the first mutating
+command. `migrationBuilder.Sql(...)` / `SqlOperation` is a verbatim raw-SQL escape hatch and is
+not parsed or scope-checked.
 
-The provider never creates or drops databases, schemas or users, and `EnsureDeleted` throws
-`NotSupportedException`. Schema-changing APIs require `EnableKingbaseSchemaManagement(schema)`
-and fail before DDL when the session current schema differs from that scope. Model objects
-explicitly mapped to another schema are rejected, and the provider never creates the opted-in
-schema. `migrationBuilder.Sql(...)` / `SqlOperation` is an explicit raw escape hatch that is
-emitted verbatim and is not parsed for schema scope.
+## Supported surface
 
-## Supported surface in this package
-
-- Options, mode/connection validation, provider services and mode-aware model/service cache keys.
+- Options, mode/connection validation, provider services and mode-aware model, service and
+  compiled-query cache identity.
 - Mode-aware identifier quoting (`"..."`, backticks, brackets), literals, typed parameters and
   explicit profiles for booleans/integers, exact decimals, floating values, text, binary, Guid
   and temporal CLR types. Oracle mode uses its own `NUMBER`, `VARCHAR2`/`CLOB`, `BLOB` and
   `CHAR(36)` Guid profile.
-- Relational CRUD/query pipeline: generated-value readback and affected-row concurrency checks
-  use `RETURNING` in all four compatibility modes (tracked entity updates/deletes emit
-  `RETURNING 1`; non-tracked migration data operations stay plain so idempotent DO blocks
-  execute), explicit concurrency tokens including nullable values, local transactions and
-  savepoints, and set-based `ExecuteUpdate`/`ExecuteDelete` through EF's standard services.
-- `EnsureCreated`/`CreateTables`/`GenerateCreateScript`, schema-guarded DDL generation, a
-  migrations history repository, EF 9/10 migration lock and a bounded migrations SQL generator.
+- Relational query/update pipeline: generated-value readback and affected-row concurrency checks
+  use `RETURNING` in all four modes (tracked entity updates/deletes emit `RETURNING 1`;
+  non-tracked migration data commands stay plain so idempotent `DO` blocks execute). Explicit
+  concurrency tokens including nullable values, local transactions/savepoints and set-based
+  `ExecuteUpdate`/`ExecuteDelete` are supported.
+- `EnsureCreated`/`CreateTables`/`GenerateCreateScript`, deterministic schema-guarded DDL, a
+  migrations history repository, the EF Core 10 migration database lock and bounded migration
+  SQL generation. Unsupported migration operations fail during command generation.
 - Provider configuration code generation, design-time services and catalog-based reverse
   engineering for tables, columns, keys, unique constraints, ordinary indexes, identity/serial,
-  defaults and computed columns.
+  defaults and computed columns where the profile supports them.
 
-## Promoted EF Core 10 features
+### Promoted EF Core 10 features
 
-All applicable P1/P2 features promoted for EF Core 10.0.0 are available in this same package
-for all four compatibility modes, with mode-specific limits where declared. NativeAOT,
-trimming and precompiled queries (`QRY-09`) remain experimental in EF Core and are explicitly
-not supported:
+All 15 branch-applicable promoted P1/P2 features are included in this package for all four modes,
+with the mode limits below. NativeAOT, trimming and precompiled queries (`QRY-09`) are
+experimental in EF Core and explicitly not supported.
 
-- TPT/TPC inheritance, entity splitting, keyless/query-only mappings, views and EF 10 named query
-  filters; keyless/view mappings are read-only for `SaveChanges` and excluded from provider DDL.
-- `EnableKingbaseBatching(maxBatchSize)` (opt-in, 2..1000): multi-command batches preserve
-  generated-value readback, concurrency checks and rollback on failure.
-- `EnableKingbaseRetryOnFailure(maxRetryCount, maxRetryDelay)` (opt-in): only SQLSTATE
-  `40001`/`40P01` retries within the configured bounds; cancellation, connection loss (`08006`),
-  other SQLSTATEs, timeouts, unknown commit outcomes and DDL/migrations are never replayed.
-- Ambient single-resource `TransactionScope` enlistment through the driver; distributed/two-phase
+- TPT/TPC inheritance, entity splitting, keyless/query-only mappings, views and EF 10 named
+  query filters; keyless/view mappings are read-only for `SaveChanges` and excluded from provider DDL.
+- `EnableKingbaseBatching(maxBatchSize)` (opt-in, 2..1000) preserves generated-value readback,
+  concurrency checks and rollback on failure; default remains one command per batch.
+- `EnableKingbaseRetryOnFailure(maxRetryCount, maxRetryDelay)` (opt-in) retries only SQLSTATE
+  `40001`/`40P01`. Cancellation, connection loss (`08006`), other SQLSTATEs, timeouts, unknown
+  commit outcomes and DDL/migrations are never replayed.
+- Single-resource ambient `TransactionScope` through the driver; distributed/two-phase
   transactions remain unsupported.
-- `UseKingbaseHiLo(...)` / sequences with schema-scoped sequence migration operations;
-  `UseSeeding`/`UseAsyncSeeding` runtime seeding callbacks; migration bundles generated and
-  executed with the packed provider.
-- Compiled models and lazy-loading proxies. A compiled model generated for one compatibility
-  mode is rejected at relational command creation when options select another mode, before SQL
-  executes.
-- `UseKingbaseEnum(...)`, `UseKingbaseComposite(...)`, `UseKingbaseDomain(...)`, range mappings
-  and one-dimensional primitive arrays, plus `json`/`jsonb` mappings for `string`. Enum/composite
+- `UseKingbaseHiLo(...)`/sequences with schema-scoped sequence operations;
+  `UseSeeding`/`UseAsyncSeeding`; migration bundles generated and executed with the packed provider.
+- Compiled models and lazy proxies; a compiled model generated for one mode is rejected before
+  SQL when options select another mode.
+- `UseKingbaseEnum(...)`, `UseKingbaseComposite(...)`, `UseKingbaseDomain(...)`, range mappings,
+  one-dimensional primitive arrays and `json`/`jsonb` mappings for `string`. Enum/composite
   mappings require pre-provisioned schema types and a supplied `KingbaseConnection` from a
-  `KingbaseDataSource` whose public `TypeMappings` registry maps the exact schema-qualified type;
-  provider DDL never creates or drops enums, composites, domains, ranges or views. Arrays use the
-  driver catalog type name (for example `_int4`), including SQL Server-mode DDL; enum/composite
+  `KingbaseDataSource` whose public `TypeMappings` registry maps the exact schema-qualified type.
+  Provider DDL never creates or drops enums, composites, domains, ranges or views. Arrays use the
+  driver catalog type name (for example `_int4`), including SQL Server-mode DDL. Enum/composite
   SQL literals are rejected in favor of parameters.
 - Stored-procedure insert/update/delete mappings: input-only mappings use text `CALL`; mappings
   with output/input-output parameters, return values or result columns use
   `CommandType.StoredProcedure` and EF result/output propagation. SQL Server `CALL` `INOUT`
-  procedures return no row to map; MySQL SQL-language `OUT` functions return SQLSTATE 42P13
-  while PL/pgSQL `OUT` routines work; `ReturnValue` mapping is not separately tested.
+  returns no row; MySQL SQL-language `OUT` functions fail with SQLSTATE 42P13 while PL/pgSQL
+  routines work. `ReturnValue` mapping is not separately tested.
 - `KingbaseCopyImportAsync`/`KingbaseCopyExportAsync` (binary COPY),
-  `KingbaseTextCopyImportAsync`/`KingbaseTextCopyExportAsync` (text COPY) and
+  `KingbaseTextCopyImportAsync`/`KingbaseTextCopyExportAsync` (text COPY),
   `CreateKingbaseLargeObjectAsync`/`OpenKingbaseLargeObjectAsync`/`UnlinkKingbaseLargeObjectAsync`
-  (LOB streaming). COPY SQL is caller-supplied raw SQL; large objects require an explicit healthy
-  local EF transaction, and leases dispose their driver stream. EF opens/closes only connections
-  it opened, propagates cancellation and preserves the primary error.
-- `HasDbFunction` scalar/table-valued mappings and `EF.Functions.KingbaseLeft`,
-  `KingbaseSplitPart` and `KingbaseConcatWs`; provider DDL never creates user-defined functions.
+  (LOB streaming) and `HasDbFunction`/`EF.Functions.KingbaseLeft`/`KingbaseSplitPart`/`KingbaseConcatWs`.
+  COPY SQL is caller-supplied raw SQL; large objects require an explicit healthy local EF
+  transaction and leases dispose their driver stream. Provider DDL never creates user-defined functions.
 - Advanced reverse engineering reads views as keyless `DatabaseView`, sequences and
-  representable filtered/descending indexes, records check constraints and non-default foreign
-  key `ON UPDATE` metadata with warnings, and skips expression indexes with a warning rather
-  than guessing.
+  representable filtered/descending indexes, records check constraints and non-default FK
+  `ON UPDATE` metadata with warnings, and skips expression indexes with a warning.
 
 ### Supported query function overloads
 
-The advertised translation list is intentionally bounded; anything outside it (including
-unlisted rounding overloads and culture-sensitive comparisons) must fall through to EF's
-translation error rather than client-side evaluation:
+The advertised list is intentionally bounded; anything outside it (including unlisted rounding
+overloads and culture-sensitive comparisons) raises EF's standard translation error instead of
+being evaluated client-side:
 
 - Strings (`PostgreSql`, `MySql`, `SqlServer`): `Length`, `Contains(string)`, `StartsWith(string)`,
   `EndsWith(string)`, `ToUpper()`, `ToLower()`, `Trim()`, `TrimStart()`, `TrimEnd()`,
   `Substring(int)` / `Substring(int, int)`, `Replace(string, string)`, `IndexOf(string)`,
-  `string.IsNullOrEmpty(string)`, and EF's `EF.Functions.Like` baseline. In `SqlServer` mode
-  length uses `CHAR_LENGTH` and string equality/inequality adds a `CHAR_LENGTH` guard so
-  trailing spaces remain significant as in .NET.
+  `string.IsNullOrEmpty(string)` and `EF.Functions.Like`. In `SqlServer` mode length uses
+  `CHAR_LENGTH` and string equality/inequality adds a `CHAR_LENGTH` guard so trailing spaces
+  remain significant as in .NET.
 - Strings (`Oracle`): `Length`, `Contains(string)`, `StartsWith(string)`, `EndsWith(string)`,
-  `ToUpper()`, `ToLower()`, `IndexOf(string)`, `string.IsNullOrEmpty(string)`, and
-  `EF.Functions.Like` only. KingbaseES Oracle compatibility mode represents empty strings as
-  NULL, so `Trim`/`TrimStart`/`TrimEnd`/`Substring`/`Replace` are intentionally untranslated
-  and fail with EF's standard translation error in SQL predicates; this avoids silently
-  returning NULL where .NET returns `""`.
+  `ToUpper()`, `ToLower()`, `IndexOf(string)`, `string.IsNullOrEmpty(string)` and
+  `EF.Functions.Like` only. KingbaseES Oracle mode represents empty strings as NULL, so
+  `Trim`/`TrimStart`/`TrimEnd`/`Substring`/`Replace` are intentionally untranslated.
 - Math: `Math.Abs`, `Ceiling`, `Floor`, `Truncate`, `Pow`, `Sqrt`, and single-argument
-  `Math.Round(decimal)` / `decimal.Round(decimal)` with .NET midpoint-to-even handling. Other
-  `Round` overloads (floating-point or scale/midpoint overloads) are not advertised.
+  `Math.Round(decimal)` / `decimal.Round(decimal)` with .NET midpoint-to-even handling.
 - Temporal components (`Year`, `Month`, `Day`, `Hour`, `Minute`, `Second`) for mapped
-  `DateTime`/`DateTimeOffset`/`DateOnly`/`TimeOnly`, and `AddYears`/`AddMonths` for
-  `DateTime`/`DateTimeOffset`/`DateOnly`, `AddDays` for `DateTime`/`DateTimeOffset`/`DateOnly`,
-  `AddHours`/`AddMinutes` for `DateTime`/`DateTimeOffset`/`TimeOnly`, and `AddSeconds` for
+  `DateTime`/`DateTimeOffset`/`DateOnly`/`TimeOnly`; `AddYears`/`AddMonths` for
+  `DateTime`/`DateTimeOffset`/`DateOnly`; `AddDays` for `DateTime`/`DateTimeOffset`/`DateOnly`;
+  `AddHours`/`AddMinutes` for `DateTime`/`DateTimeOffset`/`TimeOnly`; `AddSeconds` for
   `DateTime`/`DateTimeOffset`.
 
-Mode-specific SQL shapes are generated for these translations, but live semantic acceptance
-remains gated by the evidence ledger in the repository; SQL shape checks alone are not live
-proof. Stored computed columns are supported in `PostgreSql`, `Oracle` and `MySql` modes;
-the declared KingbaseES V9 `SqlServer` profile has no stored computed-column DDL, so models
-configured with `HasComputedColumnSql` are rejected before any DDL in `SqlServer` mode.
-
-Binary SQL literals use each mode's hex syntax (`decode(...,'hex')`, `hextoraw(...)`, `X'...'`,
-or `0x...`). In P0, non-finite `float`/`double` SQL literals (defaults/seed data) are emitted
-only in `PostgreSql` mode; Oracle/MySQL/SQLServer modes reject them until the declared live
-profile proves support.
+Mode limits: stored computed columns are supported in `PostgreSql`, `Oracle` and `MySql` modes;
+`SqlServer` mode rejects `HasComputedColumnSql` before DDL. Binary SQL literals use each mode's
+hex syntax (`decode(...,'hex')`, `hextoraw(...)`, `X'...'`, `0x...`). Non-finite `float`/`double`
+SQL literals are emitted only in `PostgreSql` mode; other modes reject them before SQL.
 
 ## Migrations and tooling
 
-Install `Microsoft.EntityFrameworkCore.Design` in the application for `dotnet ef`. Design-time
-services are discovered from this provider assembly. Scaffolding requires the scaffold
-connection string to contain an explicit `Compatibility Mode=PostgreSql|Oracle|MySql|SqlServer`
-and generated configuration calls `UseKingbase(connectionString, KingbaseCompatibilityMode.X)`.
-Embedded migrations and `GenerateCreateScript` use the same schema guard and generator; add
-`EnableKingbaseSchemaManagement(schema)` to the application context before applying DDL.
+Install `Microsoft.EntityFrameworkCore.Design` for `dotnet ef`; design-time services are
+discovered from this provider assembly. Add `EnableKingbaseSchemaManagement(schema)` to the
+application context before applying DDL. `EnsureCreated`, `GenerateCreateScript` and migrations
+use the same schema guard and generator.
 
-This package is the EF Core 10 line (`net10.0`, version `10.0.0`). EF Core 8 and 9 are separate
-version branches and are not assets of this package. The repository's progress ledger distinguishes
-implemented/offline-checked work from live, package and tooling acceptance.
+Scaffolding (`dotnet ef dbcontext scaffold`) requires a connection string with an explicit
+`Compatibility Mode=PostgreSql|Oracle|MySql|SqlServer`; missing or `Auto` mode fails clearly.
+Generated configuration calls `UseKingbase(connectionString, KingbaseCompatibilityMode.X)`.
+Migrations and DDL are never retried, and EF Core 10 migrations use the provider database lock.
+
+This package is the EF Core 10 line (`net10.0`, package version `10.0.0`). EF Core 8 and 9 are
+separate self-contained version branches and are not assets of this package.
