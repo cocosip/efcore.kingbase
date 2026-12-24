@@ -20,17 +20,18 @@ Keep implementation progress, offline evidence and live-server evidence distinct
 ### Current baseline
 
 - This branch is `efcore/9.0`: develop EF Core 9 work here. `efcore/10.0` remains the
-  maintenance/release branch for EF Core 10 and `master` remains the stable snapshot. Start
-  EF Core 8 work on a separate `efcore/8.0` branch when directed; do not merge branches every
-  round.
+  maintenance/release branch for EF Core 10, `efcore/8.0` is its own delivered branch and
+  `master` remains the stable snapshot. Do not merge branches every round.
 - Version branches are `efcore/10.0`, `efcore/9.0` and `efcore/8.0`. Each is a self-contained
   tree with its own provider, tests, docs, version and evidence.
-- Delivery order is EF Core 10 -> EF Core 9 -> EF Core 8; the EF Core 9 branch is active while
-  EF Core 8 remains planned on its own branch.
-- The active EF Core 9 delivery scope is the 41 P0 features plus the 15 branch-applicable
-  promoted P1/P2 features across all four modes. `QRY-08` (EF10 named query filters) is N/A on
-  EF9 because its APIs are absent. EF Core 9 acceptance evidence is branch-local and is never
-  copied from EF Core 10 or EF Core 8.
+- Delivery order is EF Core 10 -> EF Core 9 -> EF Core 8; each branch keeps its own delivered
+  scope and branch-local evidence. The active EF Core 9 delivery scope is the 41 P0 features
+  plus the 14 branch-applicable promoted P1/P2 features across all four modes. `QRY-08` (EF10
+  named query filters) is N/A on EF9 because its APIs are absent. `QRY-09` (NativeAOT/trimming
+  and precompiled queries) is explicitly not supported on all branches because Microsoft
+  documents native AOT and precompiled queries as experimental and the user decision excludes
+  AOT. EF Core 9 acceptance evidence is branch-local and is never copied from EF Core 10 or
+  EF Core 8.
 - The first stable target is P0 for KingbaseES V9 in all four concrete compatibility modes:
   `PostgreSql`, `Oracle`, `MySql` and `SqlServer`.
 - **All compatibility modes are delivered together in the same provider tree and package.**
@@ -38,8 +39,8 @@ Keep implementation progress, offline evidence and live-server evidence distinct
   as a post-P0 extension, and never use PostgreSQL SQL/type/DDL/query behavior as a fallback
   for another mode. Mode-specific behavior is selected explicitly from the configured mode.
 - P1 and P2 features are active only where the feature matrix, design and branch progress
-  tracker record branch-local acceptance. Never advertise an unsupported or N/A item as
-  supported.
+  tracker record branch-local acceptance. Never advertise an unsupported, N/A or explicitly
+  excluded item as supported.
 
 ## 2. Identity and fixed contracts
 

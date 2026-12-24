@@ -208,9 +208,10 @@ Rules:
 
 ### Promoted P1/P2 implementation evidence notes (2026-12-23)
 
-Detailed contracts and declared boundaries are in design §13. Evidence rows EV-090..EV-092
-record final four-mode runs. QRY-09 NativeAOT/precompiled queries were withdrawn on
-2026-12-24 as experimental and are not delivered; compiled-model
+Detailed contracts and declared boundaries are in design §13. Branch-local evidence
+EV-901..EV-916 records final runs; EV-916 records the post-AOT-removal manual sample rerun.
+QRY-09 NativeAOT/precompiled queries were withdrawn on 2026-12-24 as experimental and are
+not delivered; compiled-model
 mode mismatch is validated for options-supplied models and auto-discovered compiled models
 (the latter at command creation before opening/executing SQL); native enum/composite bindings require the
 public `KingbaseDataSource.TypeMappings` registry on a supplied connection; native JSONB is
@@ -228,6 +229,7 @@ constraints.
 
 EF Core 9 accepts 14 applicable promoted rows (`QRY-08` named filters remain EF10-only;
 `QRY-09` NativeAOT/precompiled queries are explicitly excluded) with branch-local evidence
-EV-908..EV-915 in [development-progress.md](development-progress.md). Live seeding callbacks
+EV-908..EV-916 in [development-progress.md](development-progress.md), including the final
+post-AOT-removal manual sample rerun EV-916. Live seeding callbacks
 and the remaining promoted features were executed against EF9, not inherited from EF10.
 EF Core 8 is a separate branch with its own branch-local evidence and excluded rows.

@@ -24,7 +24,7 @@ is explicitly not supported: Microsoft documents EF NativeAOT/precompiled-query 
 experimental, and the user decision excludes AOT on all branches. The other 14 promoted
 features are active and branch-locally tested, including EF9 runtime seeding callbacks.
 
-Verified on this branch (branch-local evidence `EV-901`..`EV-915`; all 41 P0 + 14 applicable
+Verified on this branch (branch-local evidence `EV-901`..`EV-916`; all 41 P0 + 14 applicable
 promoted rows accepted, `QRY-08` and `QRY-09` explicitly not delivered):
 
 - Release build 0 warnings / 0 errors; offline 135 unit + 190 functional + 508 relational
@@ -39,9 +39,10 @@ promoted rows accepted, `QRY-08` and `QRY-09` explicitly not delivered):
   `HasDbFunction` pass live in all four modes. EF9 compiled models use `dotnet ef dbcontext
   optimize` and carry the `Kingbase:CompatibilityMode` annotation used for safe mismatch
   rejection; migration bundles apply/reapply/rollback to zero in all four modes.
-- Manual samples: feature probe dry-run and live 44/44 across all modes; two-step `dotnet ef`
-  migration validation add/script/apply/upgrade/rollback/reapply/rollback-to-zero/cleanup
-  passed all four modes with `dotnet-ef` 9.0.0.
+- Manual samples: feature probe `--list` reports 11 scenarios; `--dry-run --mode all`, live
+  async `--mode all` and live sync `--mode all --sync` each passed 44/44 across all modes;
+  two-step `dotnet ef` migration validation add/script/apply/upgrade/rollback/reapply/
+  rollback-to-zero/cleanup passed all four modes with `dotnet-ef` 9.0.0 (`EV-916`).
 - Fresh 9.0.0 package verified (`net9.0`, 3 dependencies, 4 modes); 11 script self-tests and
   isolated `PackageConsumer` passed all four modes; isolated packed-package `ToolingConsumer`
   temp projects passed build, `migrations add`, idempotent `migrations script`, `database
@@ -62,9 +63,9 @@ stored computed-column DDL before DDL.
 
 - `efcore/9.0` is the EF Core 9 branch; `efcore/10.0` remains the EF Core 10 maintenance/release
   branch and `master` remains the stable snapshot.
-- EF Core 8 work will start on a separate `efcore/8.0` branch; no cross-branch references or
+- `efcore/8.0` is its own self-contained EF Core 8 branch; no cross-branch references or
   shared compiled provider artifacts are allowed. Evidence is branch-local and never copied
-  from EF Core 10.
+  from EF Core 10 or EF Core 8.
 
 ## Build and test (offline)
 
