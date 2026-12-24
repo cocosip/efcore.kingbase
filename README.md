@@ -24,7 +24,7 @@ is explicitly not supported: Microsoft documents EF NativeAOT/precompiled-query 
 experimental, and the user decision excludes AOT on all branches. The other 14 promoted
 features are active and branch-locally tested, including EF9 runtime seeding callbacks.
 
-Verified on this branch (branch-local evidence `EV-901`..`EV-917`; all 41 P0 + 14 applicable
+Verified on this branch (branch-local evidence `EV-901`..`EV-918`; all 41 P0 + 14 applicable
 promoted rows accepted, `QRY-08` and `QRY-09` explicitly not delivered):
 
 - Release build 0 warnings / 0 errors; offline 138 unit + 190 functional + 508 relational
@@ -42,12 +42,14 @@ promoted rows accepted, `QRY-08` and `QRY-09` explicitly not delivered):
 - Manual samples: feature probe `--list` reports 11 scenarios; `--dry-run --mode all`, live
   async `--mode all` and live sync `--mode all --sync` each passed 44/44 across all modes;
   two-step `dotnet ef` migration validation add/script/apply/upgrade/rollback/reapply/
-  rollback-to-zero/cleanup passed all four modes with `dotnet-ef` 9.0.0 (`EV-916`).
+  rollback-to-zero/cleanup passed all four modes with `dotnet-ef` 9.0.0 (`EV-918`).
 - Fresh 9.0.0 package verified (`net9.0`, 3 dependencies, 4 modes) with matching source revision;
   13 script self-tests and isolated `PackageConsumer` passed all four modes; isolated packed-package `ToolingConsumer`
   temp projects passed build, `migrations add`, idempotent `migrations script`, `database
   update`, `dbcontext scaffold` with explicit `UseKingbase` mode, sanitized generated-code
-  compile, `database update 0` and schema cleanup in all four modes.
+  compile, `database update 0` and schema cleanup in all four modes. Audit-remediated final tree:
+  `NuGetAuditMode=all` clean restore, compiled models and migration bundles passed in all modes
+  (`EV-918`).
 
 EF Core 9 port differences and mode limits are recorded in [docs/design.md](docs/design.md)
 §8.3 and in the package README: EF Core 9 has no named-query-filter overloads; NativeAOT and
