@@ -219,12 +219,13 @@ the modes being shared.
 
 ## 7. Engineering conventions
 
-- Build with an installed .NET 10 SDK (supports `.slnx`); `global.json` selects the VSTest
-  runner and no SDK version is pinned. Test on the branch's target runtime (`net10.0`,
-  `net9.0`, `net8.0`). Unit, functional and live tests use the official `xunit.v3.mtp-off`
-  package; `SpecificationTests` stays on xUnit v2 with the official
-  `xunit.runner.visualstudio` adapter because the EF Core specification-test package is
-  compiled against xUnit v2. Do not require an older SDK to build.
+- Build with an installed .NET 10 SDK (supports `.slnx`); `global.json` selects the
+  Microsoft.Testing.Platform test runner and no SDK version is pinned. Test on the branch's
+  target runtime (`net10.0`, `net9.0`, `net8.0`). Unit, functional and live tests use the
+  official `xunit.v3` package. `SpecificationTests` has no direct `xunit` reference: because
+  the EF Core specification-test package is compiled against xUnit v2, it consumes that
+  package's transitive xUnit v2 test types through the official `xunit.runner.visualstudio`
+  adapter and runs through `dotnet vstest`. Do not require an older SDK to build.
 - Central Package Management is mandatory. Use bounded EF dependency ranges above, the direct
   exact driver package (`KingbaseConnector` `0.2.2`) and a single tested EF patch set per branch.
 - `Nullable=enable`, `ImplicitUsings=disable`, `TreatWarningsAsErrors=true`,
@@ -337,6 +338,7 @@ offline completion:
 dotnet restore Kingbase.EntityFrameworkCore.slnx
 dotnet build Kingbase.EntityFrameworkCore.slnx -c Release   # must be 0 warnings / 0 errors
 dotnet test Kingbase.EntityFrameworkCore.slnx -c Release --no-build
+dotnet vstest tests/Kingbase.EntityFrameworkCore.SpecificationTests/bin/Release/net8.0/Kingbase.EntityFrameworkCore.SpecificationTests.dll
 dotnet pack src/Kingbase.EntityFrameworkCore/Kingbase.EntityFrameworkCore.csproj -c Release -o artifacts/release
 ```
 

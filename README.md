@@ -171,16 +171,19 @@ and limits are in [Provider package README](src/Kingbase.EntityFrameworkCore/REA
 
 ## Build and test
 
-Prerequisites: an installed .NET 10 SDK (the root `global.json` selects VSTest without pinning
-an SDK version) and a .NET 8 runtime for executing the `net8.0` tests. Unit, functional and
-live tests use xUnit v3 through the official `xunit.v3.mtp-off` package; the selected EF Core
-relational specification suites stay on xUnit v2 with the official `xunit.runner.visualstudio`
-adapter because the specification-test package is compiled against xUnit v2.
+Prerequisites: an installed .NET 10 SDK (the root `global.json` selects Microsoft.Testing.Platform
+without pinning an SDK version) and a .NET 8 runtime for executing the `net8.0` tests. Unit,
+functional and live tests use xUnit v3 through the official `xunit.v3` package. The selected
+EF Core relational specification suites have no direct `xunit` reference: because the
+specification-test package is compiled against xUnit v2, they consume its transitive xUnit v2
+test types through the official `xunit.runner.visualstudio` adapter and run through
+`dotnet vstest`.
 
 ```powershell
 dotnet restore Kingbase.EntityFrameworkCore.slnx
 dotnet build Kingbase.EntityFrameworkCore.slnx -c Release
 dotnet test Kingbase.EntityFrameworkCore.slnx -c Release --no-build
+dotnet vstest tests/Kingbase.EntityFrameworkCore.SpecificationTests/bin/Release/net8.0/Kingbase.EntityFrameworkCore.SpecificationTests.dll
 dotnet pack src/Kingbase.EntityFrameworkCore/Kingbase.EntityFrameworkCore.csproj -c Release -o artifacts/release
 python eng/verify_package.py artifacts/release/Sharp.Kingbase.EntityFrameworkCore.8.0.1.nupkg
 python -m unittest discover -s eng -p "test_*.py" -v

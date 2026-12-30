@@ -68,16 +68,11 @@ jobs:
           }
           "version=$version" >> $env:GITHUB_OUTPUT
       - name: Run Release tests
-        run: >-
-          dotnet test Kingbase.EntityFrameworkCore.slnx -c Release -m:1 -nr:false
-          --logger trx --results-directory artifacts/test-results
-      - name: Upload Release test results on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: test-results-${{ matrix.os }}-${{ github.run_attempt }}
-          path: artifacts/test-results
-          if-no-files-found: ignore
+        run: dotnet test Kingbase.EntityFrameworkCore.slnx -c Release
+      - name: Run Release specification tests
+        run: |
+          dotnet build tests/Kingbase.EntityFrameworkCore.SpecificationTests/Kingbase.EntityFrameworkCore.SpecificationTests.csproj -c Release
+          dotnet vstest tests/Kingbase.EntityFrameworkCore.SpecificationTests/bin/Release/net8.0/Kingbase.EntityFrameworkCore.SpecificationTests.dll
       - name: Pack and verify the package
         env:
           RELEASE_VERSION: ${{ steps.release.outputs.version }}

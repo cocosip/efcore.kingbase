@@ -358,10 +358,12 @@ one converts to the other.
   EF Core 8 branch: `net8.0`, `12.0`. All set `Nullable=enable`, `ImplicitUsings=disable`,
   `TreatWarningsAsErrors=true`, `Deterministic=true` and a branch-local `Version`.
 - The build SDK is independent of the target TFM. All branches use the `.slnx` solution format;
-  `global.json` selects the VSTest runner and pins no `.NET 10` version. Unit, functional and
-  live test projects use the official `xunit.v3.mtp-off` package; `SpecificationTests` stays on
-  xUnit v2 with the official `xunit.runner.visualstudio` adapter because the EF Core
-  specification-test package is compiled against xUnit v2. Any installed .NET 10 SDK can build;
+  `global.json` selects the Microsoft.Testing.Platform test runner and pins no `.NET 10`
+  version. Unit, functional and live test projects use the official `xunit.v3` package;
+  `SpecificationTests` has no direct `xunit` reference: because the EF Core specification-test
+  package is compiled against xUnit v2, it consumes that package's transitive xUnit v2 test
+  types through the official `xunit.runner.visualstudio` adapter and runs through
+  `dotnet vstest`. Any installed .NET 10 SDK can build;
   the newer SDK can target
   `net8.0`, `net9.0` and `net10.0`, while `.NET 8` SDK tooling cannot read `.slnx`. EF 8 and
   EF 9 branches keep their matching TFM, EF package range and test runtime (`net8.0`/`net9.0`);
@@ -938,7 +940,7 @@ patch/minor within that major. Package assets contain only the branch's matching
 provider package has a `netstandard` or multi-EF asset.
 
 The build SDK is not part of the package contract: all branches build with an installed .NET 10
-SDK (`.slnx` support; `global.json` selects VSTest without pinning an SDK version), while tests execute on the branch's target runtime (`net8.0` for EF 8,
+SDK (`.slnx` support; `global.json` selects Microsoft.Testing.Platform without pinning an SDK version), while tests execute on the branch's target runtime (`net8.0` for EF 8,
 `net9.0` for EF 9, `net10.0` for EF 10). Installing only the oldest SDK on an older branch is
 not a supported build setup.
 
