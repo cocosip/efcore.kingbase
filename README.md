@@ -12,7 +12,7 @@ together in this provider tree and package:
 `PostgreSql`, `Oracle`, `MySql`, `SqlServer`
 
 This branch (`efcore/10.0`) targets `net10.0`, uses the EF Core dependency range
-`[10.0.0,11.0.0)` and ships package line `10.0.0`.
+`[10.0.0,11.0.0)` and ships package line `10.0.1`.
 
 Project references:
 
@@ -25,9 +25,9 @@ Project references:
 
 | Package | Version | Downloads | Purpose |
 | --- | --- | --- | --- |
-| `Sharp.Kingbase.EntityFrameworkCore` | [![NuGet](https://img.shields.io/badge/nuget-v10.0.0-orange.svg)](https://www.nuget.org/packages/Sharp.Kingbase.EntityFrameworkCore/10.0.0) | [![NuGet Downloads](https://img.shields.io/nuget/dt/Sharp.Kingbase.EntityFrameworkCore.svg)](https://www.nuget.org/packages/Sharp.Kingbase.EntityFrameworkCore/) | EF Core 10 provider for KingbaseES V9 (`net10.0`) across PostgreSQL, Oracle, MySQL and SQL Server compatibility modes. |
+| `Sharp.Kingbase.EntityFrameworkCore` | [![NuGet](https://img.shields.io/badge/nuget-v10.0.1-orange.svg)](https://www.nuget.org/packages/Sharp.Kingbase.EntityFrameworkCore/10.0.1) | [![NuGet Downloads](https://img.shields.io/nuget/dt/Sharp.Kingbase.EntityFrameworkCore.svg)](https://www.nuget.org/packages/Sharp.Kingbase.EntityFrameworkCore/) | EF Core 10 provider for KingbaseES V9 (`net10.0`) across PostgreSQL, Oracle, MySQL and SQL Server compatibility modes. |
 
-The provider package is published as `Sharp.Kingbase.EntityFrameworkCore` `10.0.0` on NuGet.
+The provider package is published as `Sharp.Kingbase.EntityFrameworkCore` `10.0.1` on NuGet.
 
 ## Current status
 
@@ -156,15 +156,18 @@ are in [Provider package README](src/Kingbase.EntityFrameworkCore/README.md) and
 
 ## Build and test
 
-Prerequisites: an installed .NET 10 SDK (no pinned `global.json`) and a .NET 10 runtime for
-executing the `net10.0` tests.
+Prerequisites: an installed .NET 10 SDK (the root `global.json` selects VSTest without pinning
+an SDK version) and a .NET 10 runtime for executing the `net10.0` tests. Unit, functional and
+live tests use xUnit v3 through the official `xunit.v3.mtp-off` package; the selected EF Core
+relational specification suites stay on xUnit v2 with the official `xunit.runner.visualstudio`
+adapter because the specification-test package is compiled against xUnit v2.
 
 ```powershell
 dotnet restore Kingbase.EntityFrameworkCore.slnx
 dotnet build Kingbase.EntityFrameworkCore.slnx -c Release
 dotnet test Kingbase.EntityFrameworkCore.slnx -c Release --no-build
 dotnet pack src/Kingbase.EntityFrameworkCore/Kingbase.EntityFrameworkCore.csproj -c Release -o artifacts/release
-python eng/verify_package.py artifacts/release/Sharp.Kingbase.EntityFrameworkCore.10.0.0.nupkg
+python eng/verify_package.py artifacts/release/Sharp.Kingbase.EntityFrameworkCore.10.0.1.nupkg
 python -m unittest discover -s eng -p "test_*.py" -v
 ```
 

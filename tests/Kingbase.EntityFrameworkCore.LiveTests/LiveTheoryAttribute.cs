@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Xunit;
 
 namespace Kingbase.EntityFrameworkCore.LiveTests;
@@ -5,7 +6,10 @@ namespace Kingbase.EntityFrameworkCore.LiveTests;
 [AttributeUsage(AttributeTargets.Method)]
 public sealed class LiveTheoryAttribute : TheoryAttribute
 {
-    public LiveTheoryAttribute()
+    public LiveTheoryAttribute(
+        [CallerFilePath] string? sourceFilePath = null,
+        [CallerLineNumber] int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
     {
         if (Environment.GetEnvironmentVariable("KINGBASE_RUN_LIVE_TESTS") != "1")
         {

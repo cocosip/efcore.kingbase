@@ -151,5 +151,5 @@ Scaffolding (`dotnet ef dbcontext scaffold`) requires a connection string with a
 Generated configuration calls `UseKingbase(connectionString, KingbaseCompatibilityMode.X)`.
 Migrations and DDL are never retried, and EF Core 10 migrations use the provider database lock.
 
-This package is the EF Core 10 line (`net10.0`, package version `10.0.0`). EF Core 8 and 9 are
+This package is the EF Core 10 line (`net10.0`, package version `10.0.1`). EF Core 8 and 9 are
 separate self-contained version branches and are not assets of this package.
