@@ -4,7 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
-    <KingbaseProviderVersion Condition="'$(KingbaseProviderVersion)' == ''">9.0.0</KingbaseProviderVersion>
+    <KingbaseProviderVersion Condition="'$(KingbaseProviderVersion)' == ''">9.0.1</KingbaseProviderVersion>
     <RestoreSources>$(MSBuildThisFileDirectory)../../artifacts/release;https://api.nuget.org/v3/index.json</RestoreSources>
     <UserSecretsId>Kingbase.EntityFrameworkCore.ToolingConsumer</UserSecretsId>
     <IsPackable>false</IsPackable>

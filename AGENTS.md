@@ -51,10 +51,10 @@ Keep implementation progress, offline evidence and live-server evidence distinct
 | Runtime namespace | `Kingbase.EntityFrameworkCore` |
 | Options-builder namespace | `Microsoft.EntityFrameworkCore` |
 | Design-time namespace | `Kingbase.EntityFrameworkCore.Design` |
-| Driver | `KingbaseConnector` `0.2.1` (direct reference), public APIs only |
-| EF Core 10 | `net10.0`, `LangVersion` `latest`, EF `[10.0.0,11.0.0)`, version `10.0.0` |
-| EF Core 9 | `net9.0`, `LangVersion` `13.0`, EF `[9.0.0,10.0.0)`, version `9.0.0` |
-| EF Core 8 | `net8.0`, `LangVersion` `12.0`, EF `[8.0.0,9.0.0)`, version `8.0.0` |
+| Driver | `KingbaseConnector` `0.2.2` (direct reference), public APIs only |
+| EF Core 10 | `net10.0`, `LangVersion` `latest`, EF `[10.0.0,11.0.0)`, version `10.0.1` |
+| EF Core 9 | `net9.0`, `LangVersion` `13.0`, EF `[9.0.0,10.0.0)`, version `9.0.1` |
+| EF Core 8 | `net8.0`, `LangVersion` `12.0`, EF `[8.0.0,9.0.0)`, version `8.0.1` |
 
 - The provider enum is `Kingbase.EntityFrameworkCore.KingbaseCompatibilityMode`, not the driver
   enum. P0 exposes `PostgreSql`, `Oracle`, `MySql` and `SqlServer`. `Auto` is never accepted in
@@ -220,11 +220,14 @@ the modes being shared.
 
 ## 7. Engineering conventions
 
-- Build with an installed .NET 10 SDK (supports `.slnx`); no SDK version is pinned in
-  `global.json` (the file may be absent). Test on the branch's target runtime (`net10.0`,
-  `net9.0`, `net8.0`). Do not require an older SDK to build.
+- Build with an installed .NET 10 SDK (supports `.slnx`); `global.json` selects the VSTest
+  runner and no SDK version is pinned. Test on the branch's target runtime (`net10.0`,
+  `net9.0`, `net8.0`). Unit, functional and live tests use the official `xunit.v3.mtp-off`
+  package; `SpecificationTests` stays on xUnit v2 with the official
+  `xunit.runner.visualstudio` adapter because the EF Core specification-test package is
+  compiled against xUnit v2. Do not require an older SDK to build.
 - Central Package Management is mandatory. Use bounded EF dependency ranges above, the direct
-  exact driver package (`KingbaseConnector` `0.2.1`) and a single tested EF patch set per branch.
+  exact driver package (`KingbaseConnector` `0.2.2`) and a single tested EF patch set per branch.
 - `Nullable=enable`, `ImplicitUsings=disable`, `TreatWarningsAsErrors=true`,
   `Deterministic=true`, branch-local `Version`, XML docs for the provider package.
 - Reuse EF relational/public extension points and BCL/native driver features before adding code.

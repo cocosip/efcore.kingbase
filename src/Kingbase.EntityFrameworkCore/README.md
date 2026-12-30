@@ -158,5 +158,5 @@ Generated configuration calls `UseKingbase(connectionString, KingbaseCompatibili
 Migrations and DDL are never retried, and EF Core 9 migrations use the provider database lock.
 Migration bundles require a separate startup project for generation in the EF Core 9 design host.
 
-This package is the EF Core 9 line (`net9.0`, package version `9.0.0`). EF Core 8 and 10 are
+This package is the EF Core 9 line (`net9.0`, package version `9.0.1`). EF Core 8 and 10 are
 separate self-contained version branches and are not assets of this package.

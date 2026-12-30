@@ -23,7 +23,7 @@ def nuspec(
     revision: str | None = SOURCE_REVISION,
 ) -> str:
     dependencies = dependency if dependency is not None else """
-        <dependency id="KingbaseConnector" version="0.2.1" />
+        <dependency id="KingbaseConnector" version="0.2.2" />
         <dependency id="Microsoft.EntityFrameworkCore" version="[9.0.0,10.0.0)" />
         <dependency id="Microsoft.EntityFrameworkCore.Relational" version="[9.0.0,10.0.0)" />"""
     repository = f'<repository type="git" commit="{revision}" />' if revision is not None else ""
@@ -102,7 +102,7 @@ class VerifyPackageTests(unittest.TestCase):
 
     def test_rejects_version_mismatch(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            self.assert_rejected(write_package(Path(directory) / "bad.nupkg", version="9.0.1"), "version")
+            self.assert_rejected(write_package(Path(directory) / "bad.nupkg", version="9.0.2"), "version")
 
     def test_rejects_source_revision_mismatch_missing_or_malformed(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -122,7 +122,7 @@ class VerifyPackageTests(unittest.TestCase):
     def test_rejects_design_dependency(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             bad_dependency = """
-        <dependency id="KingbaseConnector" version="0.2.1" />
+        <dependency id="KingbaseConnector" version="0.2.2" />
         <dependency id="Microsoft.EntityFrameworkCore" version="[9.0.0,10.0.0)" />
         <dependency id="Microsoft.EntityFrameworkCore.Relational" version="[9.0.0,10.0.0)" />
         <dependency id="Microsoft.EntityFrameworkCore.Design" version="[9.0.0,10.0.0)" />"""

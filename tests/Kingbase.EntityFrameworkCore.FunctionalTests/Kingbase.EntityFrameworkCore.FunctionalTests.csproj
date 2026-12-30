@@ -1,10 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <OutputType>Exe</OutputType>
     <IsTestProject>true</IsTestProject>
     <AssemblyName>Kingbase.EntityFrameworkCore.FunctionalTests</AssemblyName>
     <RootNamespace>Kingbase.EntityFrameworkCore.FunctionalTests</RootNamespace>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
-    <NoWarn>$(NoWarn);EF1001</NoWarn>
+    <NoWarn>$(NoWarn);EF1001;xUnit1051</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -13,7 +14,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
-    <PackageReference Include="xunit" />
-    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="xunit.v3.mtp-off" />
   </ItemGroup>
 </Project>
