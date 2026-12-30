@@ -164,5 +164,5 @@ Scaffolding (`dotnet ef dbcontext scaffold`) requires a connection string with a
 `Compatibility Mode=PostgreSql|Oracle|MySql|SqlServer`; missing or `Auto` mode fails clearly.
 Generated configuration calls `UseKingbase(connectionString, KingbaseCompatibilityMode.X)`.
 
-This package is the EF Core 8 line (`net8.0`, package version `8.0.0`). EF Core 9 and 10 are
+This package is the EF Core 8 line (`net8.0`, package version `8.0.1`). EF Core 9 and 10 are
 separate self-contained version branches and are not assets of this package.

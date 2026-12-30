@@ -358,8 +358,11 @@ one converts to the other.
   EF Core 8 branch: `net8.0`, `12.0`. All set `Nullable=enable`, `ImplicitUsings=disable`,
   `TreatWarningsAsErrors=true`, `Deterministic=true` and a branch-local `Version`.
 - The build SDK is independent of the target TFM. All branches use the `.slnx` solution format;
-  no `.NET 10` version is pinned in `global.json` (the file may be absent). Any installed
-  .NET 10 SDK can build; the newer SDK can target
+  `global.json` selects the VSTest runner and pins no `.NET 10` version. Unit, functional and
+  live test projects use the official `xunit.v3.mtp-off` package; `SpecificationTests` stays on
+  xUnit v2 with the official `xunit.runner.visualstudio` adapter because the EF Core
+  specification-test package is compiled against xUnit v2. Any installed .NET 10 SDK can build;
+  the newer SDK can target
   `net8.0`, `net9.0` and `net10.0`, while `.NET 8` SDK tooling cannot read `.slnx`. EF 8 and
   EF 9 branches keep their matching TFM, EF package range and test runtime (`net8.0`/`net9.0`);
   CI installs the .NET 8, 9 and 10 SDK/runtime toolchains and builds with an installed .NET 10 SDK. Do not
@@ -935,7 +938,7 @@ patch/minor within that major. Package assets contain only the branch's matching
 provider package has a `netstandard` or multi-EF asset.
 
 The build SDK is not part of the package contract: all branches build with an installed .NET 10
-SDK (`.slnx` support; no `global.json` version pin), while tests execute on the branch's target runtime (`net8.0` for EF 8,
+SDK (`.slnx` support; `global.json` selects VSTest without pinning an SDK version), while tests execute on the branch's target runtime (`net8.0` for EF 8,
 `net9.0` for EF 9, `net10.0` for EF 10). Installing only the oldest SDK on an older branch is
 not a supported build setup.
 
@@ -970,7 +973,7 @@ instead of copying code or evidence between branches.
 
 **EF Core 8 branch scope and observed port differences (2026-12-24).** The `efcore/8.0`
 branch is self-contained with TFM `net8.0`, `LangVersion` `12.0`, EF dependency range
-`[8.0.0,9.0.0)` and package version `8.0.0`; its active delivery scope is the 41 P0 rows plus
+`[8.0.0,9.0.0)` and package version `8.0.1`; its active delivery scope is the 41 P0 rows plus
 the 13 branch-applicable promoted P1/P2 rows across all four modes (`QRY-08` and `MIG-03` are
 N/A on EF8 because those APIs are absent; `QRY-09` native AOT and precompiled queries are
 explicitly excluded on all branches as experimental by user decision 2026-12-24). EF Core
@@ -1203,7 +1206,7 @@ implementation contracts are in §12-§13 and branch-local evidence is in the
   `SqlServer`) ship together in the same provider tree and package, each with its own SQL,
   type, DDL and live evidence profile. Never split a mode into a separate project, branch or
   package, and never use one mode as a silent fallback for another.
-- **Packages:** `Sharp.Kingbase.EntityFrameworkCore` `10.0.0`, `9.0.0` and `8.0.0` are published
+- **Packages:** `Sharp.Kingbase.EntityFrameworkCore` `10.0.1`, `9.0.1` and `8.0.1` are published
   on NuGet under the `Sharp` prefix; `KingbasePackagePrefix` remains available for private feeds.
 - **Branches:** `efcore/10.0`, `efcore/9.0` and `efcore/8.0` are self-contained delivered
   lines; `master` remains the stable snapshot. Push, tag and publish operations require
